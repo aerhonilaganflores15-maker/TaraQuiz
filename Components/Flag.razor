@@ -1,0 +1,36 @@
+@if (Code == "ph")
+{
+    <svg class="flag" viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="30" height="10" fill="#0038a8" />
+        <rect y="10" width="30" height="10" fill="#ce1126" />
+        <polygon points="0,0 17.3,10 0,20" fill="#fff" />
+        <circle cx="5.2" cy="10" r="2" fill="#fcd116" />
+        <circle cx="1.6" cy="3.4" r=".9" fill="#fcd116" />
+        <circle cx="1.6" cy="16.6" r=".9" fill="#fcd116" />
+        <circle cx="13" cy="10" r=".9" fill="#fcd116" />
+    </svg>
+}
+else
+{
+    <svg class="flag" viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="30" height="20" fill="#fff" />
+        <g fill="#b22234">
+            <rect y="0" width="30" height="1.54" /><rect y="3.08" width="30" height="1.54" />
+            <rect y="6.15" width="30" height="1.54" /><rect y="9.23" width="30" height="1.54" />
+            <rect y="12.31" width="30" height="1.54" /><rect y="15.38" width="30" height="1.54" />
+            <rect y="18.46" width="30" height="1.54" />
+        </g>
+        <rect width="12" height="10.77" fill="#3c3b6e" />
+        <g fill="#fff">
+            <circle cx="2" cy="2" r=".5" /><circle cx="4.5" cy="2" r=".5" /><circle cx="7" cy="2" r=".5" /><circle cx="9.5" cy="2" r=".5" />
+            <circle cx="3.2" cy="4.5" r=".5" /><circle cx="5.7" cy="4.5" r=".5" /><circle cx="8.2" cy="4.5" r=".5" />
+            <circle cx="2" cy="7" r=".5" /><circle cx="4.5" cy="7" r=".5" /><circle cx="7" cy="7" r=".5" /><circle cx="9.5" cy="7" r=".5" />
+            <circle cx="3.2" cy="9.2" r=".5" /><circle cx="5.7" cy="9.2" r=".5" /><circle cx="8.2" cy="9.2" r=".5" />
+        </g>
+    </svg>
+}
+
+@code {
+    /// <summary>"en" shows the US flag, "ph" shows the Philippine flag.</summary>
+    [Parameter] public string Code { get; set; } = "en";
+}

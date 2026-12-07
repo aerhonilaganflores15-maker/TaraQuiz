@@ -1,0 +1,10 @@
+@inject NavigationManager Nav
+
+@code {
+    // Shown when a page needs an account and nobody is signed in.
+    protected override void OnInitialized()
+    {
+        var back = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+        Nav.NavigateTo("/auth?mode=signin&returnUrl=" + Uri.EscapeDataString(back));
+    }
+}

@@ -1,0 +1,323 @@
+@using System.Security.Claims
+@using global::TaraQuiz.Models
+
+@inject QuizService Quizzes
+@inject NavigationManager Nav
+
+<div class="qz-page qz-form">
+    <div class="qz-head">
+        <div>
+            <h1>@Tr("create.title")</h1>
+            <p class="qz-muted">@Tr("create.sub")</p>
+        </div>
+    </div>
+
+    <!-- ===== Quiz details ===== -->
+    <div class="qz-card">
+        <label class="qz-field">
+            <span>@Tr("create.field.title")</span>
+            <input class="qz-input" maxlength="@QuizRules.TitleMax" placeholder="@Tr("create.field.title.ph")"
+                   @bind="_quiz.Title" @bind:event="oninput" />
+        </label>
+
+        <label class="qz-field">
+            <span>@Tr("create.field.desc")</span>
+            <textarea class="qz-input" rows="2" maxlength="@QuizRules.DescriptionMax"
+                      @bind="_quiz.Description" @bind:event="oninput"></textarea>
+        </label>
+
+        <div class="qz-row">
+            <div class="qz-field">
+                <span>@Tr("create.field.subject")</span>
+                <select class="qz-input" @onchange="OnSubjectChanged">
+                    <option value="" selected="@(!_quiz.IsNewSubject && _quiz.SubjectId is null)">@Tr("create.subject.pick")</option>
+                    @foreach (var s in _subjects)
+                    {
+                        <option value="@s.Id" selected="@(!_quiz.IsNewSubject && _quiz.SubjectId == s.Id)">@s.Name</option>
+                    }
+                    <option value="new" selected="@_quiz.IsNewSubject">@Tr("create.subject.new")</option>
+                </select>
+                @if (_quiz.IsNewSubject)
+                {
+                    <input class="qz-input qz-gap" maxlength="@QuizRules.NameMax" placeholder="@Tr("create.subject.name")"
+                           @bind="_quiz.NewSubjectName" @bind:event="oninput" />
+                }
+            </div>
+
+            <div class="qz-field">
+                <span>@Tr("create.field.topic")</span>
+                @if (_quiz.IsNewSubject)
+                {
+                    <input class="qz-input" maxlength="@QuizRules.NameMax" placeholder="@Tr("create.topic.name")"
+                           @bind="_quiz.NewTopicName" @bind:event="oninput" />
+                }
+                else
+                {
+                    <select class="qz-input" disabled="@(_quiz.SubjectId is null)" @onchange="OnTopicChanged">
+                        <option value="" selected="@(!_quiz.IsNewTopic && _quiz.TopicId is null)">@Tr("create.topic.pick")</option>
+                        @foreach (var t in _topics)
+                        {
+                            <option value="@t.Id" selected="@(!_quiz.IsNewTopic && _quiz.TopicId == t.Id)">@t.Name</option>
+                        }
+                        @if (_quiz.SubjectId is not null)
+                        {
+                            <option value="new" selected="@_quiz.IsNewTopic">@Tr("create.topic.new")</option>
+                        }
+                    </select>
+                    @if (_quiz.IsNewTopic)
+                    {
+                        <input class="qz-input qz-gap" maxlength="@QuizRules.NameMax" placeholder="@Tr("create.topic.name")"
+                               @bind="_quiz.NewTopicName" @bind:event="oninput" />
+                    }
+                }
+            </div>
+
+            <label class="qz-field">
+                <span>@Tr("create.field.lang")</span>
+                <select class="qz-input" @bind="_quiz.Language">
+                    <option value="English">@Tr("create.lang.en")</option>
+                    <option value="Filipino">@Tr("create.lang.ph")</option>
+                </select>
+            </label>
+        </div>
+    </div>
+
+    <!-- ===== Questions ===== -->
+    <h2 class="qz-section">@Tr("create.questions") (@_quiz.Questions.Count)</h2>
+
+    @for (var i = 0; i < _quiz.Questions.Count; i++)
+    {
+        var qi = i;
+        var q = _quiz.Questions[qi];
+
+        <div class="qz-q" @key="q.Key">
+            <div class="qz-q-head">
+                <b>@string.Format(Tr("create.q.n"), qi + 1)</b>
+                <span class="qz-tag">@Tr(q.Type == QuestionType.Identification ? "create.type.id" : "create.type.mc")</span>
+                <button type="button" class="qz-icon" title="@Tr("create.q.remove")" aria-label="@Tr("create.q.remove")"
+                        @onclick="() => RemoveQuestion(qi)">🗑</button>
+            </div>
+
+            <textarea class="qz-input" rows="2" maxlength="@QuizRules.QuestionMax" placeholder="@Tr("create.q.text")"
+                      @bind="q.Text" @bind:event="oninput"></textarea>
+
+            @if (q.Type == QuestionType.Identification)
+            {
+                <label class="qz-field">
+                    <span>@Tr("create.q.answer")</span>
+                    <input class="qz-input" maxlength="@QuizRules.AnswerMax" @bind="q.Answer" @bind:event="oninput" />
+                </label>
+                <div class="qz-clue-row">
+                    <span>@Tr("create.q.clue")</span>
+                    <code class="qz-clue">@(string.IsNullOrWhiteSpace(q.Answer) ? "…" : QuizRules.Clue(q.Answer))</code>
+                </div>
+                <p class="qz-hint">@Tr("create.q.answer.hint")</p>
+            }
+            else
+            {
+                <div class="qz-choices">
+                    @for (var c = 0; c < q.Choices.Count; c++)
+                    {
+                        var ci = c;
+                        var choice = q.Choices[ci];
+
+                        <div class="qz-choice" @key="choice.Key">
+                            <input type="radio" name="@($"correct-{q.Key}")" checked="@(q.Correct == ci)"
+                                   title="@Tr("create.q.correct")" aria-label="@Tr("create.q.correct")"
+                                   @onchange="() => q.Correct = ci" />
+                            <input class="qz-input" maxlength="@QuizRules.ChoiceMax"
+                                   placeholder="@string.Format(Tr("create.q.choice"), ci + 1)"
+                                   @bind="choice.Text" @bind:event="oninput" />
+                            @if (q.Choices.Count > QuizRules.MinChoices)
+                            {
+                                <button type="button" class="qz-icon" title="@Tr("create.q.removechoice")"
+                                        aria-label="@Tr("create.q.removechoice")" @onclick="() => RemoveChoice(q, ci)">✕</button>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <p class="qz-hint">@Tr("create.q.correct.hint")</p>
+
+                @if (q.Choices.Count < QuizRules.MaxChoices)
+                {
+                    <button type="button" class="qz-link" @onclick="() => q.Choices.Add(new ChoiceInput())">@Tr("create.q.addchoice")</button>
+                }
+            }
+
+            <label class="qz-field qz-top">
+                <span>@Tr("create.q.explain")</span>
+                <textarea class="qz-input" rows="2" maxlength="@QuizRules.ExplanationMax"
+                          @bind="q.Explanation" @bind:event="oninput"></textarea>
+            </label>
+        </div>
+    }
+
+    @if (_quiz.Questions.Count < QuizRules.MaxQuestions)
+    {
+        <div class="qz-add">
+            <button type="button" class="qz-btn ghost" @onclick="AddMultipleChoice">@Tr("create.add.mc")</button>
+            <button type="button" class="qz-btn ghost" @onclick="AddIdentification">@Tr("create.add.id")</button>
+        </div>
+    }
+
+    <!-- ===== Save ===== -->
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="qz-alert error" role="alert">@_error</div>
+    }
+
+    <div class="qz-save">
+        <a class="qz-btn ghost" href="/library">@Tr("create.cancel")</a>
+        <button type="button" class="qz-btn" disabled="@_saving" @onclick="SaveAsync">
+            @Tr(_saving ? "create.saving" : "create.save")
+        </button>
+    </div>
+</div>
+
+@code {
+    /// <summary>"en" or "ph". Given by the page, because this live component cannot read the language cookie.</summary>
+    [Parameter] public string Lang { get; set; } = "en";
+
+    // Filled in by AddCascadingAuthenticationState() in Program.cs
+    [CascadingParameter] private Task<AuthenticationState>? AuthTask { get; set; }
+
+    private readonly QuizInput _quiz = new();
+    private List<SubjectOption> _subjects = new();
+    private List<TopicOption> _topics = new();
+    private string? _error;
+    private bool _saving;
+
+    private string Tr(string key) => Strings.Get(key, Lang);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _quiz.Language = Lang == "ph" ? "Filipino" : "English";
+        _quiz.Questions.Add(QuestionInput.NewMultipleChoice());
+
+        try
+        {
+            var userId = await GetUserIdAsync();
+            if (userId is not null)
+                _subjects = await Quizzes.GetSubjectsAsync(userId);
+        }
+        catch (Exception)
+        {
+            _subjects = new();   // the form still works: the user can type a new subject
+        }
+    }
+
+    private async Task<string?> GetUserIdAsync()
+    {
+        var state = AuthTask is null ? null : await AuthTask;
+        return state?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    }
+
+    // ---------------------------------------------------------------- subject and topic
+    private async Task OnSubjectChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+
+        _quiz.TopicId = null;
+        _quiz.IsNewTopic = false;
+        _quiz.NewTopicName = string.Empty;
+        _topics = new();
+
+        if (value == "new")
+        {
+            _quiz.IsNewSubject = true;
+            _quiz.SubjectId = null;
+            return;
+        }
+
+        _quiz.IsNewSubject = false;
+        _quiz.NewSubjectName = string.Empty;
+
+        if (int.TryParse(value, out var subjectId))
+        {
+            _quiz.SubjectId = subjectId;
+            try
+            {
+                var userId = await GetUserIdAsync();
+                if (userId is not null)
+                    _topics = await Quizzes.GetTopicsAsync(userId, subjectId);
+            }
+            catch (Exception)
+            {
+                _topics = new();
+            }
+        }
+        else
+        {
+            _quiz.SubjectId = null;
+        }
+    }
+
+    private void OnTopicChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+
+        _quiz.IsNewTopic = value == "new";
+        _quiz.TopicId = int.TryParse(value, out var id) ? id : null;
+        if (!_quiz.IsNewTopic) _quiz.NewTopicName = string.Empty;
+    }
+
+    // ---------------------------------------------------------------- questions
+    private void AddMultipleChoice() => _quiz.Questions.Add(QuestionInput.NewMultipleChoice());
+
+    private void AddIdentification() => _quiz.Questions.Add(QuestionInput.NewIdentification());
+
+    private void RemoveQuestion(int index)
+    {
+        if (index >= 0 && index < _quiz.Questions.Count)
+            _quiz.Questions.RemoveAt(index);
+    }
+
+    private static void RemoveChoice(QuestionInput q, int index)
+    {
+        if (index < 0 || index >= q.Choices.Count || q.Choices.Count <= QuizRules.MinChoices) return;
+
+        q.Choices.RemoveAt(index);
+
+        // keep the "correct" mark on the same choice
+        if (q.Correct == index) q.Correct = -1;
+        else if (q.Correct > index) q.Correct--;
+    }
+
+    // ---------------------------------------------------------------- save
+    private async Task SaveAsync()
+    {
+        if (_saving) return;
+
+        var problem = QuizRules.Validate(_quiz);
+        if (problem is not null)
+        {
+            _error = string.Format(Tr(problem.Key), problem.Arg);
+            return;
+        }
+
+        _error = null;
+        _saving = true;
+
+        try
+        {
+            var userId = await GetUserIdAsync();
+            if (userId is null)
+            {
+                Nav.NavigateTo("/auth?mode=signin&returnUrl=%2Fcreate", forceLoad: true);
+                return;
+            }
+
+            await Quizzes.SaveAsync(userId, _quiz);
+            Nav.NavigateTo("/library?saved=1", forceLoad: true);
+        }
+        catch (Exception)
+        {
+            _error = Tr("create.err.save");
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

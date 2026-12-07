@@ -1,0 +1,22 @@
+@page "/start/account"
+@layout Components.Layout.EmptyLayout
+
+<PageTitle>@L["account.title"]</PageTitle>
+
+<div class="flow-page">
+    <div class="flow-card">
+        <div class="auth-logo">🦉 Tara<span>Quiz</span></div>
+
+        <h1 class="flow-title">@L["account.title"]</h1>
+        <p class="flow-sub">@L["account.sub"]</p>
+
+        <div class="flow-stack">
+            <a class="flow-btn primary" href="/auth?mode=signin">@L["account.yes"]</a>
+            <a class="flow-btn" href="/welcome">@L["account.no"]</a>
+        </div>
+
+        <p class="flow-note">@L["account.note"]</p>
+
+        <a class="flow-link" href="/start">@L["start.back"]</a>
+    </div>
+</div>

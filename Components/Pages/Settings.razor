@@ -1,0 +1,140 @@
+@page "/settings"
+
+@inject CurrentProfile Profiles
+
+<PageTitle>@L["settings.title"]</PageTitle>
+
+@if (_guest)
+{
+    <div class="qz-page">
+        <div class="qz-guest-card">
+            <div class="qz-guest-emoji" aria-hidden="true">⚙️</div>
+            <h1>@L["settings.guest.title"]</h1>
+            <p>@L["settings.guest.body"]</p>
+            <div class="qz-guest-actions">
+                <a class="qz-btn accent" href="/auth?mode=signup">@L["layout.signup"]</a>
+                <a class="qz-btn ghost" href="/auth?mode=signin">@L["layout.login"]</a>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="st-page">
+        <h1>@L["settings.title"]</h1>
+        <p class="st-sub">@L["settings.sub"]</p>
+
+        <!-- Language -->
+        <section class="st-card st-lang">
+            <div>
+                <h2>🌐 @L["settings.lang"]</h2>
+                <p class="st-muted">@L["settings.lang.d"]</p>
+            </div>
+            <LanguageMenu />
+        </section>
+
+        <!-- Change password: opens its own page -->
+        <section class="st-card st-lang" id="password">
+            <div>
+                <h2>🔐 @L["settings.pw"]</h2>
+                <p class="st-muted">@L["settings.pw.row"]</p>
+                @if (Pw == "done")
+                {
+                    <div class="qz-alert ok" role="status">@L["settings.pw.done"]</div>
+                }
+            </div>
+            <a class="st-primary st-linkbtn" href="/settings/password">@L["settings.pw"]</a>
+        </section>
+
+        <!-- Coming soon -->
+        <section class="st-card">
+            <h2>✨ @L["settings.soon.title"]</h2>
+            <ul class="st-soon">
+                <li><span>🔊 @L["settings.sounds"]</span><em>@L["profile.soon"]</em></li>
+                <li><span>🎵 @L["settings.music"]</span><em>@L["profile.soon"]</em></li>
+                <li><span>📧 @L["settings.reminders"]</span><em>@L["profile.soon"]</em></li>
+                <li><span>📚 @L["settings.public"]</span><em>@L["profile.soon"]</em></li>
+            </ul>
+        </section>
+
+        <!-- Delete account -->
+        <section class="st-card st-danger" id="danger">
+            <h2>⚠️ @L["settings.del.title"]</h2>
+            <p class="st-muted">@L["settings.del.d"]</p>
+
+            <details open="@(Del is not null)">
+                <summary class="st-danger-btn">@L["settings.del.btn"]</summary>
+
+                @if (DelError is not null)
+                {
+                    <div class="st-error" role="alert">@DelError</div>
+                }
+
+                <form method="post" action="/settings/delete" class="st-form">
+                    <AntiforgeryToken />
+                    <label for="delPw">@L["settings.del.pw"]</label>
+                    <input id="delPw" name="password" type="password" class="st-input" autocomplete="current-password" required />
+                    <button type="submit" class="st-danger-submit">@L["settings.del.confirm"]</button>
+                </form>
+            </details>
+        </section>
+    </div>
+}
+
+<style>
+    .st-page { max-width: 680px; margin: 0 auto; padding-bottom: 60px; }
+    .st-page h1 { margin: 0 0 4px; color: var(--tz-ink, #102a2a); }
+    .st-sub { margin: 0 0 22px; color: #64748b; }
+    .st-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px; padding: 22px 24px; margin-bottom: 18px; }
+    .st-card h2 { margin: 0 0 6px; font-size: 1.1rem; color: var(--tz-ink, #102a2a); }
+    .st-muted { margin: 0 0 14px; color: #64748b; line-height: 1.5; }
+    .st-lang { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; position: relative; z-index: 5; }
+    .st-lang .st-muted { margin: 0; }
+
+    .st-form { display: flex; flex-direction: column; gap: 6px; }
+    .st-form label { font-weight: 700; font-size: 0.85rem; color: var(--tz-main, #0f766e); margin-top: 8px; }
+    .st-input { box-sizing: border-box; width: 100%; font: inherit; font-weight: 600; padding: 12px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; }
+    .st-input:focus { outline: none; border-color: var(--tz-main, #0f766e); }
+    .st-code { letter-spacing: 0.4em; font-size: 1.3rem; text-align: center; max-width: 240px; }
+    .st-hint { margin: 0; font-size: 0.8rem; color: #64748b; }
+    .st-primary { margin-top: 12px; padding: 12px 22px; border: none; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    .st-primary:hover { background: #115e59; }
+    .st-linkbtn { display: inline-block; margin-top: 0; text-decoration: none; white-space: nowrap; }
+    .st-inline { margin-top: 12px; }
+    .st-link { background: none; border: none; padding: 0; color: var(--tz-main, #0f766e); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
+    .st-error { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fef2f2; color: #991b1b; font-weight: 600; }
+
+    .st-soon { list-style: none; margin: 8px 0 0; padding: 0; }
+    .st-soon li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--tz-line, #dcebe7); color: #94a3b8; font-weight: 600; }
+    .st-soon li:last-child { border-bottom: none; }
+    .st-soon em { font-style: normal; font-size: 0.8rem; background: var(--tz-bg, #f4faf8); padding: 2px 10px; border-radius: 99px; }
+
+    .st-danger { border-color: #fecaca; }
+    .st-danger h2 { color: #991b1b; }
+    .st-danger-btn { display: inline-block; cursor: pointer; padding: 10px 18px; border: 2px solid #ef4444; border-radius: 12px; color: #b91c1c; font-weight: 700; list-style: none; }
+    .st-danger-btn::-webkit-details-marker { display: none; }
+    .st-danger details[open] .st-danger-btn { margin-bottom: 14px; }
+    .st-danger-submit { margin-top: 12px; padding: 12px 22px; border: none; border-radius: 14px; background: #dc2626; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    .st-danger-submit:hover { background: #b91c1c; }
+</style>
+
+@code {
+    [SupplyParameterFromQuery(Name = "pw")] public string? Pw { get; set; }
+    [SupplyParameterFromQuery(Name = "del")] public string? Del { get; set; }
+
+    private bool _guest;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var profile = await Profiles.GetAsync();
+        _guest = !profile.IsAuthenticated;
+    }
+
+    private string? DelError => Del switch
+    {
+        "password" => L["settings.del.wrong"],
+        "locked" => L["auth.err.locked"],
+        "failed" => L["auth.err.generic"],
+        _ => null
+    };
+}

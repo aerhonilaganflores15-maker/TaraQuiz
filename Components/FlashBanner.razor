@@ -1,0 +1,55 @@
+@inject NavigationManager Nav
+
+@if (_show)
+{
+    <div class="flash-toast" role="status" aria-live="polite">
+        <span aria-hidden="true">✅</span>
+        <span>@Message</span>
+    </div>
+}
+
+<style>
+    .flash-toast {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: calc(100vw - 32px);
+        padding: 14px 20px;
+        border-radius: 16px;
+        background: #fff;
+        border: 1px solid #bbf7d0;
+        color: #15803d;
+        font-weight: 700;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+        animation: flash-life 7s ease forwards;
+    }
+
+    @@keyframes flash-life {
+        0% { opacity: 0; transform: translate(-50%, -12px); }
+        8% { opacity: 1; transform: translate(-50%, 0); }
+        90% { opacity: 1; transform: translate(-50%, 0); }
+        100% { opacity: 0; transform: translate(-50%, -12px); visibility: hidden; }
+    }
+</style>
+
+@code {
+    private bool _show;
+
+    // Follows the language the person chose
+    private string Message => L.IsFilipino
+        ? "Nabura na ang iyong account. Salamat sa paggamit ng TaraQuiz!"
+        : "Your account has been deleted. Thank you for using TaraQuiz!";
+
+    // Shows only when the address has ?deleted=1 (the delete account endpoint sends people there)
+    protected override void OnInitialized()
+    {
+        var query = new Uri(Nav.Uri).Query;
+        _show = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query)
+            .TryGetValue("deleted", out var value) && value == "1";
+    }
+}

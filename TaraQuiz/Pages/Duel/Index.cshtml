@@ -1,0 +1,31 @@
+@page
+@model TaraQuiz.Pages.Duel.IndexModel
+
+@{
+    ViewData["Title"] = "Duel";
+}
+
+<div class="text-center py-5">
+    <h2>Live Quiz Duels ⚔️</h2>
+    <p class="lead text-muted">Challenge friends to 1v1 or 2v2 quiz battles in real-time!</p>
+
+    <div class="row justify-content-center mt-4">
+        <div class="col-md-5 mb-3">
+            <div class="card shadow-sm p-4">
+                <h4>Create Room</h4>
+                <p>Pick a question set and invite friends to join.</p>
+                <button class="btn btn-primary btn-lg mt-2">Create Room</button>
+            </div>
+        </div>
+        <div class="col-md-5 mb-3">
+            <div class="card shadow-sm p-4">
+                <h4>Join Room</h4>
+                <p>Enter a 6-character room code to join an existing duel.</p>
+                <div class="input-group mt-2">
+                    <input type="text" class="form-control" placeholder="Room Code" maxlength="6" />
+                    <button class="btn btn-outline-primary">Join</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

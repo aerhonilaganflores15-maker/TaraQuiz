@@ -1,0 +1,174 @@
+@page "/welcome"
+@layout Components.Layout.EmptyLayout
+@inject CurrentProfile Profiles
+@inject NavigationManager Nav
+
+<PageTitle>@L["welcome.title"]</PageTitle>
+
+<div class="flow-page">
+    <div class="flow-card wizard">
+        <div class="auth-logo">🦉 Tara<span>Quiz</span></div>
+
+        <form id="onboardingForm" method="post" action="/welcome/complete" novalidate
+              data-step-pattern="@(L["welcome.step"])"
+              data-label-next="@(L["welcome.next"])"
+              data-label-finish="@(L["welcome.finish"])"
+              data-err-short="@(L["step1.err.short"])"
+              data-err-chars="@(L["step1.err.chars"])"
+              data-err-taken="@(L["step1.err.taken"])"
+              data-err-check="@(L["step1.err.check"])"
+              data-err-level="@(L["level.err"])"
+              data-err-grade="@(L["grade.err"])">
+            <AntiforgeryToken />
+
+            <input type="hidden" name="nickname" />
+            <input type="hidden" name="level" />
+            <input type="hidden" name="grade" />
+            <input type="hidden" name="purposes" />
+            <input type="hidden" name="interests" />
+            <input type="hidden" name="referral" />
+
+            <div class="wz-progress"><div class="wz-bar" id="wzBar"></div></div>
+            <div class="wz-step-label" id="wzLabel"></div>
+
+            @if (!string.IsNullOrEmpty(ServerError))
+            {
+                <div class="auth-error" role="alert">@ServerError</div>
+            }
+
+            <!-- Step 1: nickname -->
+            <section class="wz-step" data-step="1">
+                <h1 class="flow-title">@L["step1.title"]</h1>
+                <p class="flow-sub">@L["step1.sub"]</p>
+                <input type="text" id="nicknameInput" class="auth-input" maxlength="20" autocomplete="off"
+                       placeholder="@(L["step1.placeholder"])" />
+                <p class="wz-hint">@L["step1.rules"]</p>
+                <p class="wz-error" id="wzError1" role="alert" hidden></p>
+            </section>
+
+            <!-- Step 2: education level and grade -->
+            <section class="wz-step" data-step="2" hidden>
+                <h1 class="flow-title">@L["step2.title"]</h1>
+                <p class="flow-sub">@L["step2.sub"]</p>
+
+                <div class="wz-choices" id="levelChoices">
+                    @foreach (var level in OnboardingOptions.Levels)
+                    {
+                        <button type="button" class="wz-choice" data-level="@level">
+                            <span class="wz-icon">@LevelIcon(level)</span>
+                            <span>@LevelLabel(level)</span>
+                        </button>
+                    }
+                </div>
+
+                <div id="gradeBox" hidden>
+                    <h2 class="wz-sub-title">@L["grade.title"]</h2>
+                    @foreach (var level in new[] { "elementary", "highschool", "college" })
+                    {
+                        <div class="wz-chips" data-grades-for="@level" hidden>
+                            @foreach (var grade in OnboardingOptions.GradesFor(level))
+                            {
+                                <button type="button" class="wz-chip" data-grade="@grade">@GradeLabel(grade)</button>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <p class="wz-error" id="wzError2" role="alert" hidden></p>
+            </section>
+
+            <!-- Step 3: purpose (many answers allowed) -->
+            <section class="wz-step" data-step="3" hidden>
+                <h1 class="flow-title">@L["step3.title"]</h1>
+                <p class="flow-sub">@L["step3.sub"]</p>
+                <div class="wz-chips big" data-multi="purposes">
+                    @foreach (var purpose in OnboardingOptions.Purposes)
+                    {
+                        <button type="button" class="wz-chip" data-value="@purpose">@PurposeLabel(purpose)</button>
+                    }
+                </div>
+            </section>
+
+            <!-- Step 4: interests (many answers allowed) -->
+            <section class="wz-step" data-step="4" hidden>
+                <h1 class="flow-title">@L["step4.title"]</h1>
+                <p class="flow-sub">@L["step4.sub"]</p>
+                <div class="wz-chips big" data-multi="interests">
+                    @foreach (var interest in OnboardingOptions.Interests)
+                    {
+                        <button type="button" class="wz-chip" data-value="@interest">@InterestLabel(interest)</button>
+                    }
+                </div>
+            </section>
+
+            <!-- Step 5: how did they find us (one answer) -->
+            <section class="wz-step" data-step="5" hidden>
+                <h1 class="flow-title">@L["step5.title"]</h1>
+                <p class="flow-sub">@L["step5.sub"]</p>
+                <div class="wz-chips big" data-single="referral">
+                    @foreach (var referral in OnboardingOptions.Referrals)
+                    {
+                        <button type="button" class="wz-chip" data-value="@referral">@ReferralLabel(referral)</button>
+                    }
+                </div>
+            </section>
+
+            <div class="wz-actions">
+                <button type="button" class="wz-btn ghost" id="wzBack" hidden>@L["welcome.back"]</button>
+                <span class="wz-spacer"></span>
+                <button type="button" class="wz-btn ghost" id="wzSkip" hidden>@L["welcome.skip"]</button>
+                <button type="button" class="wz-btn primary" id="wzNext">@L["welcome.next"]</button>
+            </div>
+        </form>
+
+        @if (!_isSignedIn)
+        {
+            <p class="wz-account">
+                @L["welcome.haveaccount"]
+                <a href="/auth?mode=signin">@L["welcome.signin"]</a>
+            </p>
+        }
+    </div>
+</div>
+
+<div class="language-selector">
+    <LanguageMenu Up="true" />
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    private bool _isSignedIn;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var profile = await Profiles.GetAsync();
+        _isSignedIn = profile.IsAuthenticated;
+
+        // Already finished the questions? Go straight to the dashboard.
+        if (profile.IsAuthenticated && profile.OnboardingCompleted)
+            Nav.NavigateTo("/home");
+    }
+
+    private string? ServerError => Error switch
+    {
+        "taken" => L["welcome.err.taken"],
+        "invalid" => L["welcome.err.invalid"],
+        _ => null
+    };
+
+    private string LevelLabel(string code) => L["level." + code];
+    private string PurposeLabel(string code) => L["purpose." + code];
+    private string InterestLabel(string code) => L["interest." + code];
+    private string ReferralLabel(string code) => L["ref." + code];
+    private string GradeLabel(string code) => Strings.Grade(code, L.Lang);
+
+    private static string LevelIcon(string code) => code switch
+    {
+        "elementary" => "🎒",
+        "highschool" => "📘",
+        "college" => "🎓",
+        _ => "✨"
+    };
+}

@@ -1,0 +1,88 @@
+@inherits LayoutComponentBase
+@inject CurrentProfile Profiles
+
+<div class="tz-shell">
+    <aside class="tz-side">
+        <a class="tz-logo" href="home">Tara<span>Quiz</span></a>
+        <nav class="tz-nav">
+            <NavLink href="home" Match="NavLinkMatch.All"><i>🏠</i><span>@L["layout.home"]</span></NavLink>
+            <NavLink href="library"><i>📚</i><span>@L["layout.library"]</span></NavLink>
+            <NavLink href="duel"><i>⚔️</i><span>@L["layout.duel"]</span></NavLink>
+            <NavLink href="profile"><i>👤</i><span>@L["layout.profile"]</span></NavLink>
+        </nav>
+        <a class="tz-create" href="create">@L["layout.create"]</a>
+    </aside>
+
+    <div class="tz-body">
+        <header class="tz-top">
+            <span class="tz-pill">@L.Format("layout.streak", _p.StreakDays)</span>
+            <a class="tz-pill" href="duel">@L["layout.duelroom"]</a>
+
+            @* Signed-in people change the language in Settings. Guests have no Settings, so they keep the menu here. *@
+            @if (!_p.IsAuthenticated)
+            {
+                <LanguageMenu />
+            }
+
+            <details class="tz-user">
+                <summary aria-label="@(L["layout.account"])">
+                    <span class="tz-avatar">@AvatarGlyph</span>
+                    ▾
+                </summary>
+                <div class="tz-menu">
+                    @if (_p.IsAuthenticated)
+                    {
+                        <small><b>@DisplayName</b><br />@_p.Email</small>
+                        <a href="profile">@L["layout.myprofile"]</a>
+                        <a href="settings">@L["layout.settings"]</a>
+                        <form action="/auth/logout" method="post">
+                            <AntiforgeryToken />
+                            <button type="submit">@L["layout.logout"]</button>
+                        </form>
+                    }
+                    else
+                    {
+                        if (_p.IsGuest)
+                        {
+                            <small><b>@DisplayName</b><br />@L["layout.guest"]</small>
+                        }
+                        <a href="/auth?mode=signin">@L["layout.login"]</a>
+                        <a href="/auth?mode=signup">@L["layout.signup"]</a>
+                    }
+                </div>
+            </details>
+        </header>
+
+        <main class="tz-main">@Body</main>
+    </div>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private ProfileInfo _p = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _p = await Profiles.GetAsync();
+    }
+
+    private string DisplayName =>
+        !string.IsNullOrWhiteSpace(_p.Nickname) ? _p.Nickname! : (_p.FullName ?? "");
+
+    // The avatar picked on the Edit profile page, or the first letter of the nickname.
+    private string AvatarGlyph => ProfileOptions.FindAvatar(_p.AvatarUrl)?.Emoji ?? Initial;
+
+    private string Initial
+    {
+        get
+        {
+            var name = DisplayName.Trim();
+            return name.Length == 0 ? "👤" : name.Substring(0, 1).ToUpperInvariant();
+        }
+    }
+}

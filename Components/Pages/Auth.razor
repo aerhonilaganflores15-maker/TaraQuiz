@@ -1,0 +1,92 @@
+@page "/auth"
+@layout Components.Layout.EmptyLayout
+
+<PageTitle>@L["auth.title"]</PageTitle>
+
+<div class="flow-page">
+    <div class="auth-container">
+        <div class="auth-logo">🦉 Tara<span>Quiz</span></div>
+
+        <!-- Mode Switch Tabs -->
+        <div class="auth-tabs">
+            <a class="@(IsSignUp ? "tab-btn active" : "tab-btn")" href="@(TabLink("signup"))">@L["auth.tab.signup"]</a>
+            <a class="@(IsSignUp ? "tab-btn" : "tab-btn active")" href="@(TabLink("signin"))">@L["auth.tab.signin"]</a>
+        </div>
+
+        <div class="auth-title">@(IsSignUp ? L["auth.head.signup"] : L["auth.head.signin"])</div>
+
+        <form class="auth-form" method="post" action="@(IsSignUp ? "/auth/register" : "/auth/login")">
+            <AntiforgeryToken />
+            <input type="hidden" name="returnUrl" value="@SafeReturnUrl" />
+
+            @if (!string.IsNullOrEmpty(ErrorMessage))
+            {
+                <div class="auth-error" role="alert">@ErrorMessage</div>
+            }
+
+            @if (!IsSignUp && Reset == "1")
+            {
+                <div class="auth-ok" role="status">@L["auth.ok.reset"]</div>
+            }
+
+            <input type="email" name="email" class="auth-input" placeholder="@(L["auth.email"])"
+                   required autocomplete="email" />
+            <input type="password" name="password" class="auth-input" placeholder="@(L["auth.password"])"
+                   required autocomplete="@(IsSignUp ? "new-password" : "current-password")" />
+
+            @if (IsSignUp)
+            {
+                <div class="auth-hint">@L["auth.hint"]</div>
+            }
+            else
+            {
+                <div class="forgot-password">
+                    <a href="/forgot-password">@L["auth.forgot"]</a>
+                </div>
+            }
+
+            <button type="submit" class="auth-submit-btn">@(IsSignUp ? L["auth.tab.signup"] : L["auth.tab.signin"])</button>
+        </form>
+    </div>
+</div>
+
+<!-- Language selector (lower right) -->
+<div class="language-selector">
+    <LanguageMenu Up="true" />
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "mode")]
+    public string? Mode { get; set; }
+
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "reset")]
+    public string? Reset { get; set; }
+
+    private bool IsSignUp => string.Equals(Mode, "signup", StringComparison.OrdinalIgnoreCase);
+
+    private string SafeReturnUrl => UrlHelpers.Safe(ReturnUrl, "");
+
+    private string TabLink(string mode)
+    {
+        var link = $"/auth?mode={mode}";
+        if (SafeReturnUrl.Length > 0) link += $"&returnUrl={Uri.EscapeDataString(SafeReturnUrl)}";
+        return link;
+    }
+
+    private string? ErrorMessage => string.IsNullOrEmpty(Error) ? null : Error switch
+    {
+        "invalid" => L["auth.err.invalid"],
+        "locked" => L["auth.err.locked"],
+        "duplicate" => L["auth.err.duplicate"],
+        "weak" => L["auth.err.weak"],
+        "name" => L["auth.err.name"],
+        "email" => L["auth.err.email"],
+        _ => L["auth.err.generic"]
+    };
+}

@@ -1,0 +1,26 @@
+@page "/start"
+@layout Components.Layout.EmptyLayout
+
+<PageTitle>@L["start.title"]</PageTitle>
+
+<div class="flow-page">
+    <div class="flow-card">
+        <div class="auth-logo">🦉 Tara<span>Quiz</span></div>
+
+        <h1 class="flow-title">@L["start.title"]</h1>
+        <p class="flow-sub">@L["start.sub"]</p>
+
+        <div class="flow-choices">
+            <a class="@(L.Lang == "en" ? "flow-choice on" : "flow-choice")" href="/lang/en?returnUrl=%2Fstart%2Faccount" data-enhance-nav="false">
+                <Flag Code="en" />
+                <span>@L["lang.en"]</span>
+            </a>
+            <a class="@(L.Lang == "ph" ? "flow-choice on" : "flow-choice")" href="/lang/ph?returnUrl=%2Fstart%2Faccount" data-enhance-nav="false">
+                <Flag Code="ph" />
+                <span>@L["lang.ph"]</span>
+            </a>
+        </div>
+
+        <a class="flow-link" href="/">@L["start.back"]</a>
+    </div>
+</div>

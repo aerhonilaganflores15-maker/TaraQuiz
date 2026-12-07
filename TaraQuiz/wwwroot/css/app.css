@@ -1,0 +1,45 @@
+body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #f8f9fa;
+    margin: 0;
+}
+
+.sidebar {
+    padding: 2rem 1rem;
+}
+
+.sidebar-heading {
+    font-size: 1.2rem;
+    text-transform: uppercase;
+    color: #555;
+    margin-bottom: 1.5rem;
+}
+
+.nav-link {
+    color: #333;
+}
+
+.nav-link:hover {
+    color: #007bff;
+}
+
+.bottom-bar {
+    display: none;
+}
+
+/* Mobile: show bottom bar, hide sidebar */
+@media (max-width: 767.98px) {
+    .sidebar {
+        display: none;
+    }
+    .bottom-bar {
+        display: block;
+    }
+}
+
+/* Desktop: hide bottom bar */
+@media (min-width: 768px) {
+    .bottom-bar {
+        display: none;
+    }
+}

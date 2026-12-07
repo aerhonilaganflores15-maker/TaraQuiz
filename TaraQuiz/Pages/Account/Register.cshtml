@@ -1,0 +1,45 @@
+@page
+@model TaraQuiz.Pages.Account.RegisterModel
+
+<h2>Register</h2>
+
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title">Create Account</h5>
+
+                @if (!string.IsNullOrEmpty(Model.StatusMessage))
+                {
+                    <div class="alert alert-success mt-3" role="alert">
+                        @Model.StatusMessage
+                    </div>
+                }
+
+                <EditModel model="Model">
+                    <div class="mb-3">
+                        <label asp-for="Input.Email" class="form-label small mb-1">Email address</label>
+                        <input asp-for="Input.Email" class="form-control" />
+                        <span asp-validation-for="Input.Email" class="text-danger small"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Input.Password" class="form-label small mb-1">Password</label>
+                        <input asp-for="Input.Password" class="form-control" />
+                        <span asp-validation-for="Input.Password" class="text-danger small"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Input.FullName" class="form-label small mb-1">Full name (optional)</label>
+                        <input asp-for="Input.FullName" class="form-control" />
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 mt-3">Register</button>
+                </EditModel>
+            </div>
+        </div>
+    </div>
+</div>
+
+<br />
+
+<div class="text-center">
+    <small>Already have an account? <a href="/Account/Login">Login here</a></small>
+</div>

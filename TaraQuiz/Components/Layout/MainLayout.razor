@@ -1,0 +1,51 @@
+@inherits LayoutComponentBase
+
+<div class="tz-shell">
+    <aside class="tz-side">
+        <a class="tz-logo" href="#">
+            <span>Tara</span><span>Quiz</span>
+        </a>
+        <nav class="tz-nav">
+            <a class="active" href="#">
+                <i>🏠</i>
+                <span>Home</span>
+            </a>
+            <a href="#">
+                <i>📚</i>
+                <span>Library</span>
+            </a>
+            <a href="#">
+                <i>⚔️</i>
+                <span>Duel</span>
+            </a>
+            <a href="#">
+                <i>👤</i>
+                <span>Profile</span>
+            </a>
+        </nav>
+        <a class="tz-create" href="#">
+            <i>＋</i>
+            <span>Create Quiz</span>
+        </a>
+    </aside>
+
+    <div class="tz-body">
+        <header class="tz-top">
+            <span class="tz-pill">🔥 0 day streak</span>
+            <a class="tz-pill" href="#">
+                <i>⚔️</i>
+                <span>Duel Room</span>
+            </a>
+        </header>
+
+        <main class="tz-main">
+            @Body
+        </main>
+    </div>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>

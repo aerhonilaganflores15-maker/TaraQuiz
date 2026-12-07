@@ -1,0 +1,114 @@
+@page "/home"
+@inject CurrentProfile Profiles
+@inject NavigationManager Nav
+
+<PageTitle>TaraQuiz</PageTitle>
+
+<style>
+    @@keyframes tq-owl-float {
+        0%, 100% { transform: translateY(0) rotate(0deg); }
+        50% { transform: translateY(-10px) rotate(-3deg); }
+    }
+    @@media (prefers-reduced-motion: no-preference) {
+        .tz-hero .tz-mascot {
+            display: inline-block;
+            animation: tq-owl-float 3s ease-in-out infinite;
+        }
+    }
+</style>
+
+@if (_ready)
+{
+    if (_p.IsGuest)
+    {
+        <div class="tz-guest">
+            <span>@L["home.guest"]</span>
+            <span class="tz-guest-actions">
+                <a href="/auth?mode=signup">@L["home.guest.signup"]</a>
+                <a href="/auth?mode=signin">@L["home.guest.login"]</a>
+            </span>
+        </div>
+    }
+
+    <div class="tz-grid">
+        <section>
+            <div class="tz-hero">
+                <div class="tz-mascot" aria-hidden="true">🦉</div>
+                <div>
+                    <p>@L.Format("home.hi", _p.Nickname ?? "")</p>
+                    <h1>@L["home.title"]</h1>
+                </div>
+            </div>
+
+            <form class="tz-ask" action="create" method="get">
+                <input name="topic" placeholder="@(L["home.ask"])" aria-label="@(L["home.aria.topic"])" />
+                <button type="submit">@L["home.go"]</button>
+            </form>
+
+            <div class="tz-sources">
+                <a href="create?mode=file">@L["home.upload"]</a>
+                <a href="create?mode=paste">@L["home.paste"]</a>
+                <a href="create?mode=manual">@L["home.manual"]</a>
+            </div>
+
+            <h2>@L["home.quick"]</h2>
+            <div class="tz-cards">
+                <a class="tz-card" href="create"><i>✨</i><b>@L["home.card1.t"]</b><small>@L["home.card1.d"]</small></a>
+                <a class="tz-card" href="review"><i>🔁</i><b>@L["home.card2.t"]</b><small>@L["home.card2.d"]</small></a>
+                <a class="tz-card" href="duel"><i>⚔️</i><b>@L["home.card3.t"]</b><small>@L["home.card3.d"]</small></a>
+            </div>
+
+            <div class="tz-head">
+                <h2>@L["home.subjects"]</h2>
+                <a href="library">@L["home.viewall"]</a>
+            </div>
+            <div class="tz-empty">
+                @L["home.empty"]
+                <a href="create">@L["home.empty.link"]</a>
+            </div>
+        </section>
+
+        <aside class="tz-panel">
+            <div class="tz-box tz-exam">
+                <small>@L["home.exam.tag"]</small>
+                <h3>@L["home.exam.t"]</h3>
+                <a href="exam">@L["home.exam.cta"]</a>
+            </div>
+            <div class="tz-box">
+                <h3>@L["home.level"]</h3>
+                <progress value="0" max="100"></progress>
+                <small>@L["home.xp"]</small>
+            </div>
+            <div class="tz-box">
+                <h3>@L["home.weak"]</h3>
+                <small>@L["home.weak.d"]</small>
+            </div>
+        </aside>
+    </div>
+}
+
+@code {
+    private ProfileInfo _p = new();
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _p = await Profiles.GetAsync();
+
+        // Nobody yet? Start from the beginning.
+        if (!_p.IsAuthenticated && !_p.IsGuest)
+        {
+            Nav.NavigateTo("/start");
+            return;
+        }
+
+        // Has an account but did not answer the onboarding yet.
+        if (_p.IsAuthenticated && !_p.OnboardingCompleted)
+        {
+            Nav.NavigateTo("/welcome");
+            return;
+        }
+
+        _ready = true;
+    }
+}

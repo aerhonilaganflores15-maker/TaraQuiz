@@ -1,0 +1,219 @@
+@page "/"
+@layout Components.Layout.EmptyLayout
+@inject CurrentProfile Profiles
+
+<PageTitle>@L["landing.title"]</PageTitle>
+
+<FlashBanner />
+<div class="bg-glow"></div>
+
+<!-- Floating Background Interactive Items -->
+<div class="floating-bg-item item-1">📚</div>
+<div class="floating-bg-item item-2">⭐</div>
+<div class="floating-bg-item item-3">🎮</div>
+<div class="floating-bg-item item-4">🔥</div>
+<div class="floating-bg-item item-5">💡</div>
+<div class="floating-bg-item item-6">🏆</div>
+
+<nav>
+    <a href="#" class="logo">🦉 Tara<span>Quiz</span></a>
+    <div class="nav-links">
+        <a href="#features">@L["nav.features"]</a>
+        <LanguageMenu />
+
+        @if (_p.IsAuthenticated)
+        {
+            <a href="/home" class="btn-login">@L["nav.dashboard"]</a>
+            <form action="/auth/logout" method="post">
+                <AntiforgeryToken />
+                <button type="submit" class="btn-logout">@L["nav.logout"]</button>
+            </form>
+        }
+        else if (_p.IsGuest)
+        {
+            <a href="/auth?mode=signin" class="btn-login">@L["nav.login"]</a>
+            <a href="/home" class="btn-signup">@L["nav.dashboard"]</a>
+        }
+        else
+        {
+            <a href="/auth?mode=signin" class="btn-login">@L["nav.login"]</a>
+            <a href="/start" class="btn-signup">@L["nav.getstarted"]</a>
+        }
+    </div>
+</nav>
+
+<section class="hero">
+    <div class="animated-header">
+        <div class="hero-mascot" aria-hidden="true">🦉</div>
+        <div class="hero-subtitle-box">
+            <p>@L["hero.hi"] <span class="wave-emoji">👋</span></p>
+            <h3 style="margin: 0; color: var(--tz-ink);">@L["hero.sub"]</h3>
+        </div>
+    </div>
+
+    <h1>@L["hero.h1a"] <span>@L["hero.h1b"]</span> @L["hero.h1c"]</h1>
+    <p>@L["hero.p"]</p>
+
+    @if (_p.IsAuthenticated || _p.IsGuest)
+    {
+        <a href="/home" class="btn-cta-primary">@L["hero.cta.dash"]</a>
+    }
+    else
+    {
+        <a href="/start" class="btn-cta-primary">@L["hero.cta"]</a>
+    }
+
+    <!-- Slideshow Quiz Widget with Mistake Simulation (landing.js fills the questions) -->
+    <div class="quiz-preview-wrapper">
+        <div class="quiz-card" id="quizCard" data-slides="@_slidesJson" data-counter="@(L["quiz.counter"])">
+            <div class="quiz-top-bar">
+                <span id="slideTopic" style="font-weight: 700; color: var(--tz-main);">@L["quiz.topic"]</span>
+                <div class="quiz-progress-track">
+                    <div class="quiz-progress-fill" id="slideProgress" style="width: 20%;"></div>
+                </div>
+                <span class="quiz-badge-xp" id="slideXp">@L["quiz.xp"]</span>
+            </div>
+
+            <div class="quiz-question" id="slideQuestion">@_firstQuestion</div>
+
+            <div class="quiz-options" id="slideOptions">
+                <!-- Options injected via JS -->
+            </div>
+
+            <!-- Hint and Reveal buttons -->
+            <div class="quiz-actions">
+                <div class="action-btn" id="hintBtn">@L["quiz.hint"]</div>
+                <div class="action-btn" id="revealBtn">@L["quiz.reveal"]</div>
+            </div>
+
+            <div class="quiz-footer">
+                <span id="slideCounter">@L.Format("quiz.counter", 1, 5)</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="features" id="features">
+    <div class="feature-card">
+        <div class="feature-icon-box">📄</div>
+        <h3>@L["feat1.t"]</h3>
+        <p>@L["feat1.d"]</p>
+    </div>
+    <div class="feature-card">
+        <div class="feature-icon-box">⚔️</div>
+        <h3>@L["feat2.t"]</h3>
+        <p>@L["feat2.d"]</p>
+    </div>
+    <div class="feature-card">
+        <div class="feature-icon-box">🧠</div>
+        <h3>@L["feat3.t"]</h3>
+        <p>@L["feat3.d"]</p>
+    </div>
+</section>
+
+<footer>
+    <p>@L["footer"]</p>
+</footer>
+
+<style>
+    :root { --tz-main: #0f766e; --tz-accent: #f97316; --tz-ink: #102a2a; --tz-bg: #f4faf8; --tz-line: #dcebe7; }
+
+    .bg-glow { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 900px; height: 500px; background: radial-gradient(circle, rgba(15, 118, 110, 0.12) 0%, rgba(249, 115, 22, 0.06) 50%, transparent 80%); z-index: 0; }
+
+    .floating-bg-item { position: absolute; font-size: 2.2rem; opacity: 0.3; z-index: 1; pointer-events: none; animation: float-random 6s ease-in-out infinite; }
+    .item-1 { top: 12%; left: 8%; animation-delay: 0s; }
+    .item-2 { top: 18%; right: 10%; animation-delay: 1.2s; }
+    .item-3 { top: 55%; left: 5%; animation-delay: 2.4s; }
+    .item-4 { top: 65%; right: 7%; animation-delay: 1.8s; }
+    .item-5 { top: 35%; left: 2%; animation-delay: 3s; }
+    .item-6 { top: 40%; right: 3%; animation-delay: 0.6s; }
+
+    @@keyframes float-random {
+        0%, 100% { transform: translateY(0) rotate(0deg); }
+        50% { transform: translateY(-15px) rotate(5deg); }
+    }
+
+    nav { display: flex; justify-content: space-between; align-items: center; padding: 20px 40px; background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); border-bottom: 1px solid var(--tz-line); position: sticky; top: 0; z-index: 100; }
+    .logo { font-size: 1.8rem; font-weight: 900; color: var(--tz-ink); text-decoration: none; display: flex; align-items: center; gap: 8px; }
+    .logo span { color: var(--tz-accent); }
+    .nav-links { display: flex; gap: 20px; align-items: center; }
+    .nav-links a { text-decoration: none; color: var(--tz-ink); font-weight: 600; }
+
+    .btn-login { padding: 10px 20px; border: 2px solid var(--tz-main); color: var(--tz-main); background: transparent; border-radius: 12px; font-weight: 700; text-decoration: none; transition: all 0.2s; }
+    .btn-login:hover { background: var(--tz-main); color: #fff; }
+
+    .nav-links a.btn-signup { padding: 10px 20px; background: var(--tz-main); color: #fff !important; border-radius: 12px; font-weight: 700; text-decoration: none; box-shadow: 0 4px 12px rgba(15, 118, 110, 0.3); transition: all 0.2s; }
+    .nav-links a.btn-signup:hover { background: #115e59; transform: translateY(-2px); color: #fff !important; }
+
+    .hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 50px 20px 30px; max-width: 900px; margin: auto; position: relative; z-index: 2; }
+    .animated-header { display: flex; align-items: center; gap: 15px; margin-bottom: 15px; }
+    .hero-mascot { font-size: 4rem; animation: bounce-owl 2.5s ease-in-out infinite; }
+    .hero-subtitle-box { text-align: left; }
+    .hero-subtitle-box p { margin: 0; color: var(--tz-main); font-weight: 700; font-size: 1.1rem; display: flex; align-items: center; gap: 6px; }
+
+    .wave-emoji { display: inline-block; animation: wave 1.8s infinite; transform-origin: 70% 70%; }
+    @@keyframes wave {
+        0% { transform: rotate(0deg); }
+        10% { transform: rotate(14deg); }
+        20% { transform: rotate(-8deg); }
+        30% { transform: rotate(14deg); }
+        40% { transform: rotate(-4deg); }
+        50% { transform: rotate(10deg); }
+        60% { transform: rotate(0deg); }
+        100% { transform: rotate(0deg); }
+    }
+
+    .hero h1 { font-size: 3rem; margin-bottom: 15px; color: var(--tz-ink); line-height: 1.2; }
+    .hero h1 span { color: var(--tz-main); }
+    .hero p { font-size: 1.15rem; color: #4a5568; margin-bottom: 25px; max-width: 650px; line-height: 1.5; }
+
+    .btn-cta-primary { padding: 15px 32px; background: var(--tz-main); color: #fff; font-size: 1.15rem; font-weight: 700; border-radius: 16px; text-decoration: none; box-shadow: 0 10px 25px rgba(15, 118, 110, 0.35); transition: transform 0.2s; display: inline-block; margin-bottom: 30px; }
+    .btn-cta-primary:hover { transform: translateY(-3px); background: #115e59; }
+
+    .quiz-preview-wrapper { width: 100%; max-width: 720px; margin: 0 auto 80px; }
+    .quiz-card { background: #fff; border: 1px solid var(--tz-line); border-radius: 24px; padding: 30px; box-shadow: 0 20px 50px rgba(16, 42, 42, 0.08); text-align: left; opacity: 1; transform: translateY(0); transition: opacity 0.5s ease, transform 0.5s ease; }
+    .quiz-card.fade-out { opacity: 0; transform: translateY(25px); }
+    .quiz-card.fade-in { opacity: 1; transform: translateY(0); }
+
+    .quiz-top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .quiz-progress-track { flex: 1; height: 10px; background: var(--tz-bg); border-radius: 99px; overflow: hidden; margin-right: 15px; }
+    .quiz-progress-fill { height: 100%; background: var(--tz-main); border-radius: 99px; transition: width 0.5s ease; }
+
+    .quiz-badge-xp { background: #e6f4f1; color: var(--tz-main); padding: 6px 14px; border-radius: 50px; font-weight: 700; font-size: 0.85rem; }
+
+    .quiz-question { font-size: 1.25rem; font-weight: 700; margin-bottom: 25px; color: var(--tz-ink); }
+    .quiz-options { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
+    .quiz-option { padding: 14px 20px; border: 2px solid var(--tz-line); border-radius: 14px; background: #fff; font-weight: 600; color: var(--tz-ink); transition: all 0.3s ease; }
+    .quiz-option.correct { border-color: #10b981; background: #ecfdf5; color: #065f46; box-shadow: 0 0 15px rgba(16, 185, 129, 0.2); }
+    .quiz-option.incorrect { border-color: #ef4444; background: #fef2f2; color: #991b1b; }
+
+    .quiz-actions { display: flex; gap: 12px; margin-top: 15px; }
+    .action-btn { flex: 1; padding: 10px; border: 1px solid var(--tz-line); background: var(--tz-bg); border-radius: 12px; font-weight: 600; color: #4a5568; text-align: center; font-size: 0.95rem; }
+    .action-btn.shake { animation: shake 0.4s ease-in-out; }
+
+    .quiz-footer { display: flex; justify-content: flex-end; align-items: center; border-top: 1px solid var(--tz-line); padding-top: 15px; margin-top: 15px; color: #666; font-size: 0.9rem; font-weight: 600; }
+
+    @@keyframes bounce-owl { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-8px) rotate(-3deg); } }
+    @@keyframes shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 30px; max-width: 1100px; margin: 20px auto 100px; padding: 0 20px; position: relative; z-index: 2; }
+    .feature-card { background: #fff; border: 1px solid var(--tz-line); border-radius: 24px; padding: 35px; text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,0.02); }
+    .feature-icon-box { width: 60px; height: 60px; border-radius: 16px; background: var(--tz-bg); display: grid; place-items: center; font-size: 1.8rem; margin-bottom: 20px; }
+    .feature-card h3 { font-size: 1.4rem; margin-bottom: 10px; color: var(--tz-ink); }
+    .feature-card p { color: #666; line-height: 1.6; margin: 0; }
+
+    footer { text-align: center; padding: 40px; background: #fff; border-top: 1px solid var(--tz-line); color: #666; font-weight: 500; position: relative; z-index: 2; }
+</style>
+
+@code {
+    private ProfileInfo _p = new();
+    private string _slidesJson = "";
+    private string _firstQuestion = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _p = await Profiles.GetAsync();
+        _slidesJson = Strings.SlidesJson(L.Lang);
+        _firstQuestion = Strings.Slides(L.Lang)[0].Q;
+    }
+}

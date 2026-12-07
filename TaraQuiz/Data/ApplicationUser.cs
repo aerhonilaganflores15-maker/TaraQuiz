@@ -1,0 +1,47 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using TaraQuiz.Models;
+
+namespace TaraQuiz.Data
+{
+    // Add profile data for application user
+    [Index(nameof(Nickname), IsUnique = true)]
+    public class ApplicationUser : IdentityUser
+    {
+        public string? FullName { get; set; }
+        public string? AvatarUrl { get; set; }
+        public string? PreferredLanguage { get; set; } = "English";
+        public string? TimeZone { get; set; } = "UTC";
+        public int StreakDays { get; set; } = 0;
+        public DateTime LastActivity { get; set; } = DateTime.UtcNow;
+
+        // Onboarding answers (asked once, right after the first sign up)
+        [MaxLength(30)] public string? Nickname { get; set; }
+        [MaxLength(20)] public string? EducationLevel { get; set; }   // elementary, highschool, college, other
+        [MaxLength(10)] public string? GradeOrYear { get; set; }      // g1..g12 or y1..y5
+        [MaxLength(200)] public string? Purposes { get; set; }        // for example: school,exam
+        [MaxLength(300)] public string? Interests { get; set; }       // for example: math,history
+        [MaxLength(30)] public string? Referral { get; set; }         // how they found TaraQuiz
+        public bool OnboardingCompleted { get; set; }
+
+        // Profile (Batch 3)
+        [MaxLength(2)] public string? Country { get; set; }           // ISO code, for example PH (optional)
+        public bool IsProfilePrivate { get; set; } = true;            // private: nobody can search or see the profile
+
+        // Navigation properties
+        public virtual ICollection<Attempt> Attempts { get; set; } = new List<Attempt>();
+        public virtual ICollection<ReviewSchedule> ReviewSchedules { get; set; } = new List<ReviewSchedule>();
+        public virtual ICollection<ExamPlan> ExamPlans { get; set; } = new List<ExamPlan>();
+        public virtual ICollection<UserBadge> EarnedBadges { get; set; } = new List<UserBadge>();
+        public virtual ICollection<Report> Reports { get; set; } = new List<Report>();
+        public virtual ICollection<AiJob> AiJobs { get; set; } = new List<AiJob>();
+        public virtual ICollection<AiUsageLog> AiUsageLogs { get; set; } = new List<AiUsageLog>();
+        public virtual ICollection<DuelPlayer> DuelPlayers { get; set; } = new List<DuelPlayer>();
+        public virtual ICollection<Document> UploadedDocuments { get; set; } = new List<Document>();
+        public virtual ICollection<QuestionSet> CreatedQuestionSets { get; set; } = new List<QuestionSet>();
+        public virtual ICollection<DuelRoom> HostedDuelRooms { get; set; } = new List<DuelRoom>();
+        public virtual ICollection<DuelAnswer> DuelAnswers { get; set; } = new List<DuelAnswer>();
+    }
+}

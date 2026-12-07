@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - TaraQuiz</title>
+    <base href="/" />
+    <link rel="stylesheet" href="css/bootstrap/bootstrap.min.css" />
+    <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Sidebar on desktop (width >= 768px) -->
+            <nav class="col-md-2 d-none d-md-block bg-light sidebar">
+                <div class="sidebar-sticky">
+                    <h4 class="sidebar-heading">TaraQuiz</h4>
+                    <ul class="nav flex-column">
+                        <li class="nav-item">
+                            <a class="nav-link" href="/">Home</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/Library">Library</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/Duel">Duel</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/Profile">Profile</a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+
+            <!-- Main Content -->
+            <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">
+                <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                    <h1 class="h2">TaraQuiz</h1>
+                    <button class="btn btn-light btn-sm d-md-none collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#sidebar">
+                        <span class="fs-6">Menu</span>
+                    </button>
+                    <a asp-page="/Account/Logout" style="margin-left: 1rem;">Logout</a>
+                </div>
+
+                <partial name="_LoginPartial" />
+
+                <div class="container-fluid">
+                    <nav aria-label="breadcrumb">
+                        <ol class="breadcrumb mb-3">
+                            <li class="breadcrumb-item"><a href="/">Home</a></li>
+                            <li class="breadcrumb-item active" aria-current="page">@ViewData["Title"]</li>
+                        </ol>
+                    </nav>
+                </div>
+
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    <script src="js/bootstrap/bootstrap.bundle.min.js"></script>
+    <script src="_framework/js/bootstrap.js"></script>
+
+    <!-- Bottom bar on mobile (width < 768px) -->
+    <footer class="bottom-bar fixed-bottom text-white" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+        <div class="container">
+            <div class="row py-2">
+                <div class="col-6 text-center text-md-start">
+                    <a href="/" class="text-white text-reset fw-bold">Home</a>
+                </div>
+                <div class="col-6 text-center text-md-end">
+                    <a href="/Library" class="text-white text-reset fw-bold">Library</a>
+                </div>
+            </div>
+            <div class="row py-1 small">
+                <div class="col-6 text-center text-md-start">
+                    <a href="/Duel" class="text-white text-reset">Duel</a>
+                </div>
+                <div class="col-6 text-center text-md-end">
+                    <a href="/Profile" class="text-white text-reset">Profile</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Toggle sidebar on mobile when clicking menu button
+        const sidebar = document.querySelector('.sidebar');
+        const menuBtn = document.querySelector('.d-md-none');
+
+        if (menuBtn && sidebar) {
+            menuBtn.addEventListener('click', () => {
+                sidebar.classList.toggle(' collapsed');
+            });
+        }
+
+        // Hide bottom bar on desktop
+        function checkScreenSize() {
+            if (window.innerWidth >= 768) {
+                const bottomBar = document.querySelector('.bottom-bar');
+                if (bottomBar) bottomBar.style.display = 'none';
+            } else {
+                const bottomBar = document.querySelector('.bottom-bar');
+                if (bottomBar) bottomBar.style.display = 'block';
+            }
+        }
+
+        // Run on load and on resize
+        checkScreenSize();
+        window.addEventListener('resize', checkScreenSize);
+    </script>
+</body>
+</html>

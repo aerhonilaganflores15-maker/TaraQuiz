@@ -1,0 +1,680 @@
+@using System.Globalization
+@using System.Text
+@using Microsoft.EntityFrameworkCore
+@using global::TaraQuiz.Data
+@using global::TaraQuiz.Models
+@using global::TaraQuiz.Services
+@inject ApplicationDbContext Db
+
+@if (_phase == Phase.Loading)
+{
+    <div class="pq-wrap"><p class="pq-muted">…</p></div>
+}
+else if (_phase == Phase.NotFound || _phase == Phase.Empty)
+{
+    <div class="pq-wrap">
+        <div class="pq-card pq-center">
+            <div class="pq-big-emoji" aria-hidden="true">🦉</div>
+            <h1>@(_phase == Phase.NotFound ? T("play.notfound") : T("play.noquestions"))</h1>
+            <a class="pq-primary pq-link" href="/library">@T("play.results.library")</a>
+        </div>
+    </div>
+}
+else if (_phase == Phase.Done)
+{
+    <div class="pq-wrap">
+        <div class="pq-card pq-center">
+            <div class="pq-big-emoji" aria-hidden="true">@(_correct == _total ? "🏆" : "🦉")</div>
+            <h1>@T("play.results.title")</h1>
+            <div class="pq-score">@F("play.results.score", _correct, _total)</div>
+            <div class="pq-pct">@Percent%</div>
+            @if (_correct == _total)
+            {
+                <p class="pq-perfect">@T("play.results.perfect")</p>
+            }
+
+            @if (_saveFailed)
+            {
+                <div class="pq-alert" role="alert">
+                    <span>@T("play.err.save")</span>
+                    <button type="button" class="pq-mini" @onclick="SaveAsync" disabled="@_saving">@T("play.retry")</button>
+                </div>
+            }
+        </div>
+
+        @if (Mistakes.Count > 0)
+        {
+            <h2 class="pq-h2">@T("play.results.mistakes")</h2>
+            @foreach (var m in Mistakes)
+            {
+                var mq = m.Q;
+                <div class="pq-mistake">
+                    <div class="pq-mistake-q">@mq.Text</div>
+                    <div class="pq-mistake-row bad">
+                        <small>@T("play.results.yours")</small>
+                        <span>@MistakeYours(m)</span>
+                    </div>
+                    <div class="pq-mistake-row good">
+                        <small>@(F("play.answer.is", "").TrimEnd(' ', ':'))</small>
+                        <span>@CorrectText(mq)</span>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(mq.Explanation))
+                    {
+                        <div class="pq-explain"><small>@T("play.explain")</small> @mq.Explanation</div>
+                    }
+                    <div class="pq-report-row">
+                        <button type="button" class="pq-report"
+                                disabled="@_reportedIds.Contains(mq.Id)"
+                                @onclick="() => ReportQuestionAsync(mq)">
+                            @(_reportedIds.Contains(mq.Id) ? T("play.reported") : $"🚩 {T("play.report")}")
+                        </button>
+                    </div>
+                </div>
+            }
+        }
+
+        <div class="pq-end-actions">
+            <button type="button" class="pq-primary" @onclick="Restart">@T("play.results.again")</button>
+            <a class="pq-ghost" href="/library">@T("play.results.library")</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="pq-wrap">
+        <a class="pq-back" href="/library">@T("play.back")</a>
+
+        <div class="pq-card">
+            <div class="pq-top">
+                <span class="pq-topic">@_topicLabel</span>
+                <div class="pq-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Progress">
+                    <div class="pq-fill" style="width:@(Progress)%"></div>
+                </div>
+                <span class="pq-xp">@T("quiz.xp")</span>
+            </div>
+
+            <div class="pq-question">@Current.Q.Text</div>
+
+            @if (IsText)
+            {
+                <div class="pq-clue">
+                    <span class="pq-clue-label">@T("play.clue")</span>
+                    <span class="pq-clue-text">@ClueText</span>
+                </div>
+                <input @ref="_input"
+                       class="pq-input @(_checked ? (_isCorrect ? "correct" : "incorrect") : (_inputWrong ? "incorrect" : ""))"
+                       placeholder="@(T("play.type"))"
+                       value="@_typed" @oninput="OnInput"
+                       @onkeydown="OnKeyDown"
+                       disabled="@_checked"
+                       autocomplete="off" autocapitalize="off" spellcheck="false" />
+            }
+            else
+            {
+                <div class="pq-options">
+                    @foreach (var c in Current.Choices)
+                    {
+                        var choice = c;
+                        <button type="button"
+                                class="pq-option @OptionClass(choice)"
+                                disabled="@(_checked || _gone.Contains(choice.Id) || _wrongIds.Contains(choice.Id))"
+                                @onclick="() => Pick(choice)">
+                            @choice.Text
+                        </button>
+                    }
+                </div>
+            }
+
+            @if (!_checked && _wrongCount > 0)
+            {
+                <div class="pq-retry" role="status" aria-live="polite">@F("play.tries", TriesLeft)</div>
+            }
+
+            @if (_checked)
+            {
+                <div class="pq-feedback @(_isCorrect ? "ok" : "bad")" role="status" aria-live="polite">
+                    <b>@(_revealed ? T("play.revealed") : _isCorrect ? T("play.correct") : T("play.wrong"))</b>
+                    @if (!_isCorrect)
+                    {
+                        <div>@F("play.answer.is", CorrectText(Current.Q))</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Current.Q.Explanation))
+                    {
+                        <div class="pq-explain"><small>@T("play.explain")</small> @Current.Q.Explanation</div>
+                    }
+                    <div class="pq-report-row">
+                        <button type="button" class="pq-report"
+                                disabled="@_reportedIds.Contains(Current.Q.Id)"
+                                @onclick="() => ReportQuestionAsync(Current.Q)">
+                            @(_reportedIds.Contains(Current.Q.Id) ? T("play.reported") : $"🚩 {T("play.report")}")
+                        </button>
+                    </div>
+                </div>
+
+                <button type="button" class="pq-primary" @onclick="Next">
+                    @(IsLast ? T("play.finish") : T("play.next"))
+                </button>
+            }
+            else
+            {
+                @if (IsText)
+                {
+                    <button type="button" class="pq-primary" @onclick="CheckText" disabled="@(string.IsNullOrWhiteSpace(_typed))">
+                        @T("play.check")
+                    </button>
+                }
+
+                <div class="pq-actions">
+                    <button type="button" class="pq-action @(_shake ? "shake" : "")" @onclick="Hint" disabled="@(!HintAvailable)">@T("quiz.hint") (@HintsLeft)</button>
+                    <button type="button" class="pq-action" @onclick="Reveal">@T("quiz.reveal")</button>
+                </div>
+            }
+
+            <div class="pq-footer">
+                <span>@F("quiz.counter", _index + 1, _items.Count)</span>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .pq-wrap { max-width: 720px; margin: 0 auto; padding: 8px 4px 60px; }
+    .pq-muted { color: #4a5568; text-align: center; }
+    .pq-back { display: inline-block; margin: 0 0 14px; color: var(--tz-main, #0f766e); font-weight: 700; text-decoration: none; }
+    .pq-back:hover { text-decoration: underline; }
+
+    .pq-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 24px; padding: 30px; box-shadow: 0 20px 50px rgba(16, 42, 42, 0.08); text-align: left; }
+    .pq-center { text-align: center; }
+    .pq-center h1 { font-size: 1.5rem; color: var(--tz-ink, #102a2a); margin: 8px 0 14px; }
+    .pq-big-emoji { font-size: 3.5rem; }
+
+    .pq-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .pq-topic { font-weight: 700; color: var(--tz-main, #0f766e); max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pq-track { flex: 1; height: 10px; background: var(--tz-bg, #f4faf8); border-radius: 99px; overflow: hidden; }
+    .pq-fill { height: 100%; background: var(--tz-main, #0f766e); border-radius: 99px; transition: width 0.5s ease; }
+    .pq-xp { background: #e6f4f1; color: var(--tz-main, #0f766e); padding: 6px 14px; border-radius: 50px; font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
+
+    .pq-question { font-size: 1.25rem; font-weight: 700; margin-bottom: 25px; color: var(--tz-ink, #102a2a); line-height: 1.4; }
+
+    .pq-options { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
+    .pq-option { text-align: left; font: inherit; padding: 14px 20px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; background: #fff; font-weight: 600; color: var(--tz-ink, #102a2a); cursor: pointer; transition: all 0.2s ease; }
+    .pq-option:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); background: #f4faf8; }
+    .pq-option:disabled { cursor: default; }
+    .pq-option.correct { border-color: #10b981; background: #ecfdf5; color: #065f46; box-shadow: 0 0 15px rgba(16, 185, 129, 0.2); }
+    .pq-option.incorrect { border-color: #ef4444; background: #fef2f2; color: #991b1b; }
+    .pq-option.dim { opacity: 0.55; }
+    .pq-option.gone { opacity: 0.35; text-decoration: line-through; }
+
+    .pq-clue { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; padding: 12px 16px; background: var(--tz-bg, #f4faf8); border: 1px dashed var(--tz-line, #dcebe7); border-radius: 14px; }
+    .pq-clue-label { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: var(--tz-main, #0f766e); }
+    .pq-clue-text { font-family: ui-monospace, Consolas, monospace; font-size: 1.2rem; font-weight: 700; letter-spacing: 0.08em; white-space: pre-wrap; color: var(--tz-ink, #102a2a); }
+
+    .pq-input { width: 100%; box-sizing: border-box; font: inherit; font-weight: 600; padding: 14px 20px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; margin-bottom: 16px; color: var(--tz-ink, #102a2a); }
+    .pq-input:focus { outline: none; border-color: var(--tz-main, #0f766e); }
+    .pq-input.correct { border-color: #10b981; background: #ecfdf5; }
+    .pq-input.incorrect { border-color: #ef4444; background: #fef2f2; }
+
+    .pq-feedback { border-radius: 14px; padding: 14px 18px; margin: 4px 0 16px; line-height: 1.5; }
+    .pq-feedback.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .pq-feedback.bad { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .pq-explain { margin-top: 8px; color: #334155; }
+    .pq-explain small { display: block; font-weight: 700; text-transform: uppercase; font-size: 0.7rem; color: var(--tz-main, #0f766e); }
+
+    .pq-report-row { margin-top: 10px; display: flex; justify-content: flex-end; }
+    .pq-report { padding: 5px 11px; border: 1px solid var(--tz-line, #dcebe7); border-radius: 10px; background: #fff; color: #64748b; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .pq-report:hover:not(:disabled) { border-color: #ef4444; color: #991b1b; background: #fef2f2; }
+    .pq-report:disabled { opacity: 0.65; cursor: default; }
+
+    .pq-primary { display: block; width: 100%; box-sizing: border-box; padding: 14px; border: none; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; font: inherit; font-weight: 700; cursor: pointer; text-align: center; text-decoration: none; box-shadow: 0 6px 16px rgba(15, 118, 110, 0.3); transition: transform 0.2s, background 0.2s; }
+    .pq-primary:hover:not(:disabled) { background: #115e59; transform: translateY(-2px); }
+    .pq-primary:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+    .pq-link { margin-top: 10px; }
+
+    .pq-actions { display: flex; gap: 12px; margin-top: 15px; }
+    .pq-action { flex: 1; padding: 10px; border: 1px solid var(--tz-line, #dcebe7); background: var(--tz-bg, #f4faf8); border-radius: 12px; font: inherit; font-weight: 600; color: #4a5568; cursor: pointer; }
+    .pq-action:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); }
+    .pq-action:disabled { opacity: 0.5; cursor: default; }
+    .pq-action.shake { animation: pq-shake 0.4s ease-in-out; }
+    @@keyframes pq-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+    .pq-retry { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fff7ed; color: #9a3412; font-weight: 600; }
+
+    .pq-footer { display: flex; justify-content: flex-end; border-top: 1px solid var(--tz-line, #dcebe7); padding-top: 15px; margin-top: 15px; color: #666; font-size: 0.9rem; font-weight: 600; }
+
+    .pq-score { font-size: 1.6rem; font-weight: 800; color: var(--tz-ink, #102a2a); }
+    .pq-pct { font-size: 3rem; font-weight: 900; color: var(--tz-main, #0f766e); line-height: 1.1; }
+    .pq-perfect { color: var(--tz-accent, #f97316); font-weight: 700; margin: 8px 0 0; }
+    .pq-alert { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 16px; padding: 10px 14px; background: #fef2f2; color: #991b1b; border-radius: 12px; }
+    .pq-mini { padding: 6px 14px; border: none; border-radius: 10px; background: #991b1b; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+
+    .pq-h2 { margin: 28px 0 12px; font-size: 1.15rem; color: var(--tz-ink, #102a2a); }
+    .pq-mistake { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 18px; padding: 18px 20px; margin-bottom: 12px; }
+    .pq-mistake-q { font-weight: 700; color: var(--tz-ink, #102a2a); margin-bottom: 10px; }
+    .pq-mistake-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; }
+    .pq-mistake-row small { min-width: 110px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; }
+    .pq-mistake-row.bad { color: #991b1b; }
+    .pq-mistake-row.good { color: #065f46; }
+
+    .pq-end-actions { display: flex; gap: 12px; margin-top: 22px; }
+    .pq-end-actions .pq-primary { flex: 1; }
+    .pq-ghost { flex: 1; padding: 14px; text-align: center; border: 2px solid var(--tz-main, #0f766e); border-radius: 14px; color: var(--tz-main, #0f766e); font-weight: 700; text-decoration: none; }
+
+    @@media (max-width: 560px) {
+        .pq-card { padding: 20px; }
+        .pq-topic { max-width: 30%; }
+        .pq-end-actions { flex-direction: column; }
+        .pq-mistake-row { flex-direction: column; gap: 2px; }
+    }
+</style>
+
+@code {
+    private readonly HashSet<int> _reportedIds = new();
+
+    private async Task ReportQuestionAsync(Question q)
+    {
+        if (_reportedIds.Contains(q.Id) || string.IsNullOrEmpty(UserId)) return;
+        Db.Reports.Add(new Report
+        {
+            UserId = UserId,
+            QuestionId = q.Id,
+            Subject = "Inaccurate or unclear AI question",
+            Details = $"QuizId={QuizId}; Text={q.Text}",
+            CreatedAt = DateTime.UtcNow
+        });
+        await Db.SaveChangesAsync();
+        _reportedIds.Add(q.Id);
+    }
+
+    [Parameter, EditorRequired] public int QuizId { get; set; }
+    [Parameter, EditorRequired] public string UserId { get; set; } = "";
+    [Parameter] public string Lang { get; set; } = "en";
+
+    private enum Phase { Loading, NotFound, Empty, Playing, Done }
+
+    private sealed record Item(Question Q, List<Choice> Choices);
+    private sealed record Answered(Question Q, int? ChoiceId, string? Text, bool Correct, bool Revealed);
+
+    private Phase _phase = Phase.Loading;
+    private List<Item> _items = new();
+    private readonly List<Answered> _results = new();
+    private string _topicLabel = "";
+    private int _index;
+
+    // state of the current question
+    private bool _checked, _isCorrect, _revealed;
+    private int? _selectedId;
+    private string _typed = "";
+    private int _hintLevel;
+    private readonly HashSet<int> _gone = new();
+    private readonly HashSet<int> _wrongIds = new();   // choices already tried and wrong
+    private int _wrongCount;                           // wrong tries on this question
+    private bool _inputWrong, _shake;
+
+    // Chances per question: multiple choice gets 2, identification gets 3.
+    // A correct answer on a later chance still counts as correct.
+    private int MaxTries => IsText ? 3 : 2;
+    private int TriesLeft => Math.Max(0, MaxTries - _wrongCount);
+
+    // results + saving
+    private int _correct, _total;
+    private DateTime _started = DateTime.UtcNow;
+    private bool _saved, _saving, _saveFailed;
+
+    private ElementReference _input;
+    private bool _focusPending;
+
+    private string T(string key) => Strings.Get(key, Lang);
+    private string F(string key, params object[] args) => string.Format(Strings.Get(key, Lang), args);
+
+    private Item Current => _items[_index];
+    private bool IsLast => _index >= _items.Count - 1;
+    private bool IsText => Current.Q.Type is QuestionType.Identification or QuestionType.Flashcard;
+    private int Progress => _items.Count == 0 ? 0 : (int)Math.Round((_index + 1) * 100.0 / _items.Count);
+    private int Percent => _total == 0 ? 0 : (int)Math.Round(_correct * 100.0 / _total);
+    private List<Answered> Mistakes => _results.Where(r => !r.Correct).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var set = await Db.QuestionSets.AsNoTracking()
+            .Include(s => s.Topic).ThenInclude(t => t!.Subject)
+            .FirstOrDefaultAsync(s => s.Id == QuizId && s.CreatedByUserId == UserId);
+
+        if (set is null)
+        {
+            _phase = Phase.NotFound;
+            return;
+        }
+
+        var questions = await Db.Questions.AsNoTracking()
+            .Include(q => q.Choices)
+            .Where(q => q.QuestionSetId == QuizId)
+            .OrderBy(q => q.Id)
+            .ToListAsync();
+
+        _items = questions
+            .Select(q => new Item(q, q.Choices.OrderBy(c => c.Id).ToList()))
+            .ToList();
+
+        var subject = set.Topic?.Subject?.Name;
+        _topicLabel = (string.IsNullOrWhiteSpace(subject) ? set.Title : subject) + " 📚";
+
+        if (_items.Count == 0)
+        {
+            _phase = Phase.Empty;
+            return;
+        }
+
+        _started = DateTime.UtcNow;
+        _phase = Phase.Playing;
+        _focusPending = IsText;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusPending && _phase == Phase.Playing && IsText && !_checked)
+        {
+            _focusPending = false;
+            try { await _input.FocusAsync(); } catch { /* input not ready, ignore */ }
+        }
+    }
+
+    // ---------- answering ----------
+
+    private async Task Pick(Choice c)
+    {
+        if (_checked || _gone.Contains(c.Id) || _wrongIds.Contains(c.Id)) return;
+
+        _selectedId = c.Id;
+
+        if (c.IsCorrect)
+        {
+            Record(true, revealed: false, choiceId: c.Id, text: null);
+            return;
+        }
+
+        // Wrong: the choice turns red and the Hint button shakes.
+        _wrongIds.Add(c.Id);
+        _wrongCount++;
+        if (_wrongCount >= MaxTries)
+            Record(false, revealed: false, choiceId: c.Id, text: null);
+
+        await ShakeAsync();
+    }
+
+    private async Task CheckText()
+    {
+        if (_checked || string.IsNullOrWhiteSpace(_typed)) return;
+
+        var typed = Norm(_typed);
+        var ok = Current.Choices.Where(c => c.IsCorrect).Any(c => Norm(c.Text) == typed);
+
+        if (ok)
+        {
+            Record(true, revealed: false, choiceId: null, text: _typed.Trim());
+            return;
+        }
+
+        _wrongCount++;
+        _inputWrong = true;
+        if (_wrongCount >= MaxTries)
+            Record(false, revealed: false, choiceId: null, text: _typed.Trim());
+
+        await ShakeAsync();
+    }
+
+    private void OnInput(ChangeEventArgs e)
+    {
+        _typed = e.Value?.ToString() ?? "";
+        _inputWrong = false;
+    }
+
+    // Same as the landing sample: half a second after the mistake, the Hint button shakes.
+    private async Task ShakeAsync()
+    {
+        var question = _index;
+        await Task.Delay(500);
+        if (question != _index) return;
+
+        _shake = true;
+        StateHasChanged();
+        await Task.Delay(400);
+        _shake = false;
+    }
+
+    private void Reveal()
+    {
+        if (_checked) return;
+        _revealed = true;
+        Record(false, revealed: true, choiceId: null, text: null);
+    }
+
+    private void Record(bool correct, bool revealed, int? choiceId, string? text)
+    {
+        _checked = true;
+        _isCorrect = correct;
+        _revealed = revealed;
+        _results.Add(new Answered(Current.Q, choiceId, text, correct, revealed));
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await CheckText();
+    }
+
+    // ---------- hint ----------
+
+    // How many hints a question allows:
+    //  - multiple choice: 1 hint for 3-4 choices, 2 hints for 5+ choices or when there are several correct answers
+    //  - identification: 1 hint for a short answer (6 letters or fewer), 2 hints for a longer one
+    private int MaxHints
+    {
+        get
+        {
+            if (IsText)
+            {
+                var answer = Current.Choices.FirstOrDefault(c => c.IsCorrect)?.Text ?? "";
+                return answer.Count(char.IsLetterOrDigit) <= 6 ? 1 : 2;
+            }
+
+            var correct = Current.Choices.Count(c => c.IsCorrect);
+            return correct > 1 || Current.Choices.Count >= 5 ? 2 : 1;
+        }
+    }
+
+    private int HintsLeft => Math.Max(0, MaxHints - _hintLevel);
+
+    private bool HintAvailable
+    {
+        get
+        {
+            if (_checked || _hintLevel >= MaxHints) return false;
+
+            if (IsText)
+            {
+                var next = BuildClue(_hintLevel + 1);
+                return next != BuildClue(_hintLevel) && next.Contains('_');
+            }
+
+            // keep at least one wrong choice besides the right one
+            return Current.Choices.Count(c => !c.IsCorrect && !_gone.Contains(c.Id) && !_wrongIds.Contains(c.Id)) > 1;
+        }
+    }
+
+    private void Hint()
+    {
+        if (!HintAvailable) return;
+
+        _hintLevel++;
+        if (IsText) return;
+
+        var wrong = Current.Choices.Where(c => !c.IsCorrect && !_gone.Contains(c.Id) && !_wrongIds.Contains(c.Id)).ToList();
+        _gone.Add(wrong[Random.Shared.Next(wrong.Count)].Id);
+    }
+
+    private string ClueText => BuildClue(_hintLevel);
+
+    // Same look as the Create form (QuizRules.Clue): "banana rider" -> "b_____ r____".
+    // Each Hint shows just ONE more letter in total (the next hidden letter, left to right),
+    // and never the whole answer: 1 hint -> "ba____ r____", 2 hints -> "ban___ r____".
+    private string BuildClue(int extra)
+    {
+        var answer = (Current.Choices.FirstOrDefault(c => c.IsCorrect)?.Text ?? "").Trim();
+        var sb = new StringBuilder();
+        var pos = 0;              // position of the letter inside its word
+        var toReveal = extra;     // hint letters still to show
+
+        foreach (var ch in answer)
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                if (pos == 0)
+                {
+                    sb.Append(ch);                  // first letter of every word is always shown
+                }
+                else if (toReveal > 0)
+                {
+                    sb.Append(ch);
+                    toReveal--;
+                }
+                else
+                {
+                    sb.Append('_');
+                }
+                pos++;
+            }
+            else
+            {
+                sb.Append(ch);
+                if (char.IsWhiteSpace(ch) || ch == '-') pos = 0;
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    // ---------- moving on ----------
+
+    private async Task Next()
+    {
+        if (!_checked) return;
+
+        if (IsLast)
+        {
+            await FinishAsync();
+            return;
+        }
+
+        _index++;
+        ResetQuestion();
+    }
+
+    private void ResetQuestion()
+    {
+        _checked = false;
+        _isCorrect = false;
+        _revealed = false;
+        _selectedId = null;
+        _typed = "";
+        _hintLevel = 0;
+        _gone.Clear();
+        _wrongIds.Clear();
+        _wrongCount = 0;
+        _inputWrong = false;
+        _shake = false;
+        _focusPending = IsText;
+    }
+
+    private async Task FinishAsync()
+    {
+        _total = _items.Count;
+        _correct = _results.Count(r => r.Correct);
+        _phase = Phase.Done;
+        await SaveAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saved || _saving) return;
+        _saving = true;
+        _saveFailed = false;
+        StateHasChanged();
+
+        try
+        {
+            var attempt = new Attempt
+            {
+                UserId = UserId,
+                QuestionSetId = QuizId,
+                Score = _total == 0 ? 0 : Math.Round(_correct * 100m / _total, 2),
+                TimeSpentSeconds = (int)(DateTime.UtcNow - _started).TotalSeconds,
+                IsCompleted = true,
+                CompletedAt = DateTime.UtcNow,
+                Answers = _results.Select(r => new AttemptAnswer
+                {
+                    QuestionId = r.Q.Id,
+                    SelectedChoiceId = r.ChoiceId,
+                    AnswerText = r.Text is { Length: > 500 } ? r.Text[..500] : r.Text,
+                    IsCorrect = r.Correct,
+                    Revealed = r.Revealed
+                }).ToList()
+            };
+
+            Db.Attempts.Add(attempt);
+            await Db.SaveChangesAsync();
+            _saved = true;
+        }
+        catch
+        {
+            Db.ChangeTracker.Clear();
+            _saveFailed = true;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Restart()
+    {
+        _results.Clear();
+        _index = 0;
+        _correct = _total = 0;
+        _saved = _saving = _saveFailed = false;
+        _started = DateTime.UtcNow;
+        ResetQuestion();
+        _phase = Phase.Playing;
+    }
+
+    // ---------- helpers ----------
+
+    private string OptionClass(Choice c)
+    {
+        if (_gone.Contains(c.Id)) return "gone";
+        if (_checked && c.IsCorrect) return "correct";
+        if (_wrongIds.Contains(c.Id)) return "incorrect";
+        return _checked ? "dim" : "";
+    }
+
+    private string CorrectText(Question q) =>
+        string.Join(" / ", _items.First(i => i.Q.Id == q.Id).Choices.Where(c => c.IsCorrect).Select(c => c.Text));
+
+    private string MistakeYours(Answered a)
+    {
+        if (a.Revealed) return T("play.results.skipped");
+        if (a.ChoiceId is int id)
+            return _items.First(i => i.Q.Id == a.Q.Id).Choices.FirstOrDefault(c => c.Id == id)?.Text ?? "";
+        return a.Text ?? "";
+    }
+
+    // Ignores capital letters, accents and extra spaces.
+    private static string Norm(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return "";
+        var sb = new StringBuilder();
+        foreach (var ch in s.Normalize(NormalizationForm.FormD))
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
+                sb.Append(ch);
+
+        return string.Join(' ', sb.ToString().ToLowerInvariant()
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+}

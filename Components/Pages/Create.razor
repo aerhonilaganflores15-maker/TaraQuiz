@@ -1,0 +1,71 @@
+@page "/create"
+
+@inject CurrentProfile Profiles
+@inject NavigationManager Nav
+
+<PageTitle>@L["create.title"]</PageTitle>
+
+@if (_mode == Mode.Guest)
+{
+    <div class="qz-page">
+        <div class="qz-guest-card">
+            <div class="qz-guest-emoji" aria-hidden="true">✏️</div>
+            <h1>@L["create.guest.title"]</h1>
+            <p>@L["create.guest.body"]</p>
+            <div class="qz-guest-actions">
+                <a class="qz-btn accent" href="/auth?mode=signup">@L["layout.signup"]</a>
+                <a class="qz-btn ghost" href="/auth?mode=signin">@L["layout.login"]</a>
+            </div>
+        </div>
+    </div>
+}
+else if (_mode == Mode.Ready)
+{
+    <div class="qz-page" style="padding-bottom:0">
+    <div class="tz-sources" style="margin-bottom:0">
+        <a href="/create?mode=file">@L["ai.tab.file"]</a>
+        <a href="/create?mode=paste">@L["ai.tab.paste"]</a>
+        <a href="/create?mode=manual">@L["ai.tab.manual"]</a>
+    </div>
+</div>
+@if (ModeParam == "file" || ModeParam == "paste" || !string.IsNullOrWhiteSpace(TopicParam))
+{
+    <AiQuizGenerator @rendermode="InteractiveServer"
+                     Mode="@(ModeParam == "paste" ? "paste" : "file")"
+                     InitialTopic="@TopicParam"
+                     Lang="@L.Lang" />
+}
+else
+{
+    <CreateQuizForm @rendermode="InteractiveServer" Lang="@L.Lang" />
+}
+}
+
+@code {
+
+    [SupplyParameterFromQuery(Name = "mode")] public string? ModeParam { get; set; }
+    [SupplyParameterFromQuery(Name = "topic")] public string? TopicParam { get; set; }
+
+    private enum Mode { Loading, Guest, Ready }
+
+    private Mode _mode = Mode.Loading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var profile = await Profiles.GetAsync();
+
+        if (!profile.IsAuthenticated)
+        {
+            _mode = Mode.Guest;
+            return;
+        }
+
+        if (!profile.OnboardingCompleted)
+        {
+            Nav.NavigateTo("/welcome");
+            return;
+        }
+
+        _mode = Mode.Ready;
+    }
+}

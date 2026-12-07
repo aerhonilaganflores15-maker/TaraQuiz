@@ -1,0 +1,194 @@
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Forms
+@inject AiQuizGeneratorService Generator
+@inject AuthenticationStateProvider Auth
+@implements IDisposable
+
+<div class="qz-page qz-form">
+    <div class="qz-head">
+        <div>
+            <h1>@(Mode == "paste" ? Tr("ai.tab.paste") : Tr("ai.tab.file"))</h1>
+            <p class="qz-muted">@Tr("ai.sub")</p>
+        </div>
+        <span class="qz-tag">@F("ai.quota", _usedToday, _dailyLimit)</span>
+    </div>
+
+    <div class="qz-card">
+        @if (Mode == "file")
+        {
+            <label class="qz-field">
+                <span>@Tr("ai.pdf.label")</span>
+                <InputFile OnChange="OnFileSelected" accept=".pdf,application/pdf" class="qz-input" />
+            </label>
+            @if (!string.IsNullOrEmpty(_fileName))
+            {
+                <p class="qz-muted">📄 @_fileName</p>
+            }
+        }
+        else
+        {
+            <label class="qz-field">
+                <span>@Tr("ai.paste.label")</span>
+                <textarea class="qz-input" rows="8" @bind="_pastedText" @bind:event="oninput"></textarea>
+            </label>
+        }
+
+        <label class="qz-field">
+            <span>@Tr("ai.instruction")</span>
+            <input class="qz-input" maxlength="300" @bind="_instruction" @bind:event="oninput" />
+        </label>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="qz-alert bad" role="alert">@_error</div>
+        }
+
+        @if (_job is not null)
+        {
+            <div class="qz-alert @(_job.Status == "failed" ? "bad" : "ok")" role="status">
+                <b>@_job.Status.ToUpperInvariant():</b> @_job.ProgressMessage
+                @if (_job.Status == "completed")
+                {
+                    <div style="margin-top:8px">
+                        <a class="qz-btn accent small" href="/library">@Tr("ai.viewlib") (@_job.CreatedQuizIds.Count)</a>
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="qz-actions">
+            <button type="button" class="qz-btn accent" @onclick="SubmitAsync"
+                    disabled="@(_submitting || _usedToday >= _dailyLimit)">
+                @(_submitting ? Tr("ai.generating") : Tr("ai.generate"))
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Mode { get; set; } = "file";
+    [Parameter] public string? InitialTopic { get; set; }
+    [Parameter] public string Lang { get; set; } = "en";
+
+    private string _userId = "";
+    private int _usedToday;
+    private int _dailyLimit = 5;
+    private string _pastedText = "";
+    private string _instruction = "";
+    private string _fileName = "";
+    private byte[]? _pdfBytes;
+    private string? _error;
+    private bool _submitting;
+    private AiJobStatusView? _job;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _cts;
+
+    private string Tr(string key) => Strings.Get(key, Lang);
+    private string F(string key, params object[] args) => string.Format(Tr(key), args);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await Auth.GetAuthenticationStateAsync();
+        _userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+        if (!string.IsNullOrWhiteSpace(InitialTopic))
+            _instruction = InitialTopic;
+
+        if (!string.IsNullOrEmpty(_userId))
+        {
+            (_usedToday, _dailyLimit) = await Generator.GetDailyUsageAsync(_userId);
+            _job = await Generator.GetLatestJobAsync(_userId);
+            if (_job is not null && _job.Status is "queued" or "running")
+            {
+                StartPolling(_job.JobId);
+            }
+        }
+    }
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        var file = e.File;
+        const long maxBytes = 10 * 1024 * 1024;
+        if (file.Size > maxBytes)
+        {
+            _error = Tr("ai.err.toobig");
+            _pdfBytes = null;
+            return;
+        }
+        _fileName = file.Name;
+        using var ms = new MemoryStream();
+        await file.OpenReadStream(maxBytes).CopyToAsync(ms);
+        _pdfBytes = ms.ToArray();
+    }
+
+    private async Task SubmitAsync()
+    {
+        _error = null;
+        if (_submitting || string.IsNullOrEmpty(_userId)) return;
+        _submitting = true;
+
+        try
+        {
+            string text;
+            string name;
+            string contentType;
+
+            if (Mode == "file")
+            {
+                if (_pdfBytes is null) { _error = Tr("ai.err.emptyfile"); return; }
+                var ext = PdfTextExtractor.Extract(_pdfBytes);
+                if (!ext.Ok) { _error = Tr(ext.ErrorKey!); return; }
+                text = ext.Text;
+                name = _fileName;
+                contentType = "application/pdf";
+            }
+            else
+            {
+                text = _pastedText.Trim();
+                name = "pasted-notes.txt";
+                contentType = "text/plain";
+            }
+
+            var res = await Generator.EnqueueFromTextAsync(_userId, name, contentType, text, _instruction, Lang);
+            if (!res.Ok)
+            {
+                _error = res.Arg > 0 ? F(res.ErrorKey!, res.Arg) : Tr(res.ErrorKey!);
+                return;
+            }
+
+            (_usedToday, _dailyLimit) = await Generator.GetDailyUsageAsync(_userId);
+            StartPolling(res.JobId);
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private void StartPolling(int jobId)
+    {
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        _timer?.Dispose();
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+
+        _ = InvokeAsync(async () =>
+        {
+            var token = _cts.Token;
+            while (!token.IsCancellationRequested)
+            {
+                _job = await Generator.GetJobAsync(_userId, jobId);
+                StateHasChanged();
+                if (_job is null || _job.Status is "completed" or "failed") break;
+                if (!await _timer.WaitForNextTickAsync(token)) break;
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _timer?.Dispose();
+    }
+}

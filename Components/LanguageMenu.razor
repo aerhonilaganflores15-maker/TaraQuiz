@@ -1,0 +1,29 @@
+@inject NavigationManager Nav
+
+<details class="@(Up ? "lang-wrap up" : "lang-wrap")">
+    <summary class="lang-btn" aria-label="Language">
+        <Flag Code="@L.Lang" />
+        <span>@(L.IsFilipino ? L["lang.ph"] : L["lang.en"])</span>
+        <span class="lang-caret">▲</span>
+    </summary>
+    <div class="lang-list">
+        <a class="@(L.Lang == "en" ? "lang-opt on" : "lang-opt")" href="@(LinkFor("en"))" data-enhance-nav="false">
+            <Flag Code="en" /><span>@L["lang.en"]</span>
+        </a>
+        <a class="@(L.Lang == "ph" ? "lang-opt on" : "lang-opt")" href="@(LinkFor("ph"))" data-enhance-nav="false">
+            <Flag Code="ph" /><span>@L["lang.ph"]</span>
+        </a>
+    </div>
+</details>
+
+@code {
+    /// <summary>true = the list opens upward (used at the bottom of the page).</summary>
+    [Parameter] public bool Up { get; set; }
+
+    // After the language is saved, come back to the same page.
+    private string LinkFor(string code)
+    {
+        var back = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+        return $"/lang/{code}?returnUrl={Uri.EscapeDataString(back)}";
+    }
+}

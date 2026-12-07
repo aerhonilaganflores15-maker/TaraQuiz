@@ -1,0 +1,63 @@
+@page "/profile/edit"
+
+@inject CurrentProfile Profiles
+@inject NavigationManager Nav
+
+<PageTitle>@L["edit.title"]</PageTitle>
+
+@if (_mode == Mode.Guest)
+{
+    <div class="qz-page">
+        <div class="qz-guest-card">
+            <div class="qz-guest-emoji" aria-hidden="true">👤</div>
+            <h1>@L["profile.guest.title"]</h1>
+            <p>@L["profile.guest.body"]</p>
+            <div class="qz-guest-actions">
+                <a class="qz-btn accent" href="/auth?mode=signup">@L["layout.signup"]</a>
+                <a class="qz-btn ghost" href="/auth?mode=signin">@L["layout.login"]</a>
+            </div>
+        </div>
+    </div>
+}
+else if (_mode == Mode.Ready)
+{
+    <EditProfileForm @rendermode="InteractiveServer" UserId="@_userId" Lang="@L.Lang" />
+}
+
+@code {
+    private enum Mode { Loading, Guest, Ready }
+
+    // Filled in by AddCascadingAuthenticationState() in Program.cs
+    [CascadingParameter] private Task<AuthenticationState>? AuthTask { get; set; }
+
+    private Mode _mode = Mode.Loading;
+    private string _userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var profile = await Profiles.GetAsync();
+
+        if (!profile.IsAuthenticated)
+        {
+            _mode = Mode.Guest;
+            return;
+        }
+
+        if (!profile.OnboardingCompleted)
+        {
+            Nav.NavigateTo("/welcome");
+            return;
+        }
+
+        var state = AuthTask is null ? null : await AuthTask;
+        var userId = state?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (userId is null)
+        {
+            _mode = Mode.Guest;
+            return;
+        }
+
+        _userId = userId;
+        _mode = Mode.Ready;
+    }
+}

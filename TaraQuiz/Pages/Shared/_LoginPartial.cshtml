@@ -1,0 +1,17 @@
+@using Microsoft.AspNetCore.Identity
+@using TaraQuiz.Data
+@inject SignInManager<ApplicationUser> SignInManager
+@inject UserManager<ApplicationUser> UserManager
+
+@if (SignInManager.IsSignedIn(User))
+{
+    <text>Hello, @UserManager.GetUserName(User)!</text>
+    <form method="post" asp-page="/Account/Logout" class="d-inline">
+        <button type="submit" class="btn btn-link btn-sm text-danger">Logout</button>
+    </form>
+}
+else
+{
+    <a href="/Account/Register" class="btn btn-link btn-sm">Register</a>
+    <a href="/Account/Login" class="btn btn-link btn-sm ms-2">Login</a>
+}
