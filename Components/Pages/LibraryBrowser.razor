@@ -1,0 +1,496 @@
+@using global::TaraQuiz.Services
+@inject QuizService Quizzes
+
+@if (_loading)
+{
+    <div class="lb-empty"><p class="qz-muted">…</p></div>
+}
+else if (_items.Count == 0)
+{
+    <div class="tz-empty">
+        <p>@Tr("library.empty")</p>
+        <a href="create">@Tr("library.empty.link")</a>
+    </div>
+}
+else
+{
+    @if (Compact && SelectedSubject is null && string.IsNullOrWhiteSpace(_query))
+    {
+        <div class="lb-prof-head">
+            <h2>@Tr("library.my")</h2>
+            <a class="lb-plus-btn" href="/create" title="@Tr("library.new")" aria-label="@Tr("library.new")">＋</a>
+        </div>
+    }
+    else
+    {
+        <div class="lb-toolbar">
+            <div class="lb-search-wrap">
+                <span class="lb-search-icon" aria-hidden="true">🔍</span>
+                <input class="lb-search"
+                       type="search"
+                       placeholder="@Tr("library.search")"
+                       @bind="_query"
+                       @bind:event="oninput" />
+            </div>
+            <div class="lb-summary">
+                <span class="lb-pill">@F("library.subjects.count", SubjectGroups.Count)</span>
+                <span class="lb-pill soft">@F("library.quizzes.count", _items.Count)</span>
+            </div>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_query))
+    {
+        var matches = SearchMatches.ToList();
+        if (matches.Count == 0)
+        {
+            <div class="tz-empty"><p>@Tr("library.noresults")</p></div>
+        }
+        else
+        {
+            <div class="lb-stack">
+                @foreach (var item in matches)
+                {
+                    @RenderQuizRow(item, showContext: true)
+                }
+            </div>
+        }
+    }
+    else if (SelectedSubject is not null)
+    {
+        var subj = SelectedSubject;
+        var totalInSubj = subj.Quizzes.Count;
+        var doneInSubj = subj.Quizzes.Count(q => _done.ContainsKey(q.Id));
+        var pct = Percent(doneInSubj, totalInSubj);
+        var allDone = totalInSubj > 0 && doneInSubj == totalInSubj;
+
+        <div class="lb-breadcrumb">
+            <button type="button" class="lb-back-btn" @onclick="CloseSubject">
+                @Tr("library.back")
+            </button>
+        </div>
+
+        <section class="lb-row-card lb-subj-banner">
+            <span class="lb-spine colored" style="--spine-color:@subj.Color" aria-hidden="true"></span>
+            <div class="lb-row-body">
+                <div class="lb-row-main">
+                    <h2 class="lb-banner-title">@(subj.Name.Length == 0 ? Tr("library.nosubject") : subj.Name)</h2>
+                    <div class="lb-row-sub">
+                        @(subj.Topics.Count == 1 ? Tr("library.topic.one") : F("library.topics.count", subj.Topics.Count))
+                        · @(totalInSubj == 1 ? Tr("library.quiz.one") : F("library.quizzes.count", totalInSubj))
+                        · @F("library.progress", doneInSubj, totalInSubj)
+                    </div>
+                </div>
+                <div class="lb-row-right">
+                    @RenderStatusRing(pct, allDone)
+                </div>
+            </div>
+        </section>
+
+        @if (subj.Topics.Count > 1)
+        {
+            <div class="lb-topic-pills" role="tablist">
+                <button type="button"
+                        class="lb-topic-pill @(_selectedTopic is null ? "on" : "")"
+                        @onclick="() => _selectedTopic = null">
+                    @Tr("library.alltopics") (@totalInSubj)
+                </button>
+                @foreach (var t in subj.Topics)
+                {
+                    var tName = t.Name;
+                    <button type="button"
+                            class="lb-topic-pill @(_selectedTopic == tName ? "on" : "")"
+                            @onclick="() => _selectedTopic = tName">
+                        @(tName.Length == 0 ? Tr("library.notopic") : tName) (@t.Items.Count)
+                    </button>
+                }
+            </div>
+        }
+
+        @foreach (var topic in subj.Topics.Where(t => _selectedTopic is null || t.Name == _selectedTopic))
+        {
+            <div class="lb-topic-section">
+                <h3 class="lb-topic-title">
+                    @(topic.Name.Length == 0 ? Tr("library.notopic") : topic.Name)
+                    <small>@topic.Items.Count</small>
+                </h3>
+                <div class="lb-stack">
+                    @foreach (var item in topic.Items)
+                    {
+                        @RenderQuizRow(item, showContext: false)
+                    }
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        var allSubjects = SubjectGroups;
+        var visibleSubjects = (Compact && !_showAllInProfile)
+            ? allSubjects.Take(3).ToList()
+            : allSubjects;
+
+        <div class="lb-stack">
+            @foreach (var subj in visibleSubjects)
+            {
+                var totalQ = subj.Quizzes.Count;
+                var doneQ = subj.Quizzes.Count(q => _done.ContainsKey(q.Id));
+                var totalQuestions = subj.Quizzes.Sum(q => q.QuestionCount);
+                var pct = Percent(doneQ, totalQ);
+                var allDone = totalQ > 0 && doneQ == totalQ;
+                var key = subj.Key;
+
+                <div class="lb-row-card lb-clickable"
+                     role="button"
+                     tabindex="0"
+                     @onclick="() => OpenSubject(key)"
+                     @onkeydown="@(e => OnCardKey(e, key))">
+                    <span class="lb-spine colored" style="--spine-color:@subj.Color" aria-hidden="true"></span>
+                    <div class="lb-row-body">
+                        <div class="lb-row-main">
+                            <h3 class="lb-row-title">@(subj.Name.Length == 0 ? Tr("library.nosubject") : subj.Name)</h3>
+                            <p class="lb-row-sub">
+                                @(subj.Topics.Count == 1 ? Tr("library.topic.one") : F("library.topics.count", subj.Topics.Count))
+                                · @(totalQ == 1 ? Tr("library.quiz.one") : F("library.quizzes.count", totalQ))
+                                · @F("library.q.many", totalQuestions)
+                            </p>
+                        </div>
+                        <div class="lb-row-right">
+                            @RenderStatusRing(pct, allDone)
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (Compact && allSubjects.Count > 3)
+        {
+            <div class="lb-viewall-wrap">
+                <button type="button" class="lb-viewall-btn" @onclick="() => _showAllInProfile = !_showAllInProfile">
+                    @(_showAllInProfile ? $"{Tr("library.showless")} ⌃" : $"{Tr("home.viewall")} ⌄")
+                </button>
+            </div>
+        }
+    }
+}
+
+@code {
+    [Parameter] public string? InitialSubject { get; set; }
+    [Parameter, EditorRequired] public string UserId { get; set; } = "";
+    [Parameter] public string Lang { get; set; } = "en";
+    [Parameter] public bool Compact { get; set; }
+
+    private static readonly string[] SpinePalette =
+    {
+        "#84cc16", "#818cf8", "#14b8a6", "#0ea5e9",
+        "#f97316", "#ec4899", "#eab308", "#3b82f6"
+    };
+
+    private sealed record TopicGroup(string Name, List<LibraryItem> Items);
+    private sealed record SubjectGroup(string Key, string Name, string Color, List<TopicGroup> Topics, List<LibraryItem> Quizzes);
+
+    private bool _loading = true;
+    private List<LibraryItem> _items = new();
+    private Dictionary<int, AttemptSummary> _done = new();
+    private string _query = "";
+    private string? _selectedSubjectKey;
+    private string? _selectedTopic;
+    private int? _menuOpenId;
+    private int? _confirmDeleteId;
+    private bool _deleting;
+    private bool _showAllInProfile;
+
+    private string Tr(string key) => Strings.Get(key, Lang);
+    private string F(string key, params object[] args) => string.Format(Tr(key), args);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.IsNullOrEmpty(UserId) || !_loading) return;
+        _items = await Quizzes.GetLibraryAsync(UserId);
+        _done = await Quizzes.GetAttemptSummariesAsync(UserId);
+        _loading = false;
+        if (!string.IsNullOrWhiteSpace(InitialSubject) &&
+    SubjectGroups.Any(s => s.Key.Equals(InitialSubject, StringComparison.OrdinalIgnoreCase)))
+{
+    _selectedSubjectKey = SubjectGroups.First(s => s.Key.Equals(InitialSubject, StringComparison.OrdinalIgnoreCase)).Key;
+}
+    }
+
+    private List<SubjectGroup> SubjectGroups =>
+        _items
+            .GroupBy(i => i.SubjectName ?? string.Empty)
+            .OrderBy(g => g.Key.Length == 0)
+            .ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
+            .Select((g, idx) =>
+            {
+                var dbColor = g.Select(i => i.SubjectColor).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
+                var color = !string.IsNullOrWhiteSpace(dbColor) ? dbColor! : SpinePalette[idx % SpinePalette.Length];
+                var topics = g.GroupBy(i => i.TopicName ?? string.Empty)
+                    .OrderBy(t => t.Key.Length == 0)
+                    .ThenBy(t => t.Key, StringComparer.CurrentCultureIgnoreCase)
+                    .Select(t => new TopicGroup(t.Key, t.ToList()))
+                    .ToList();
+                return new SubjectGroup(g.Key, g.Key, color, topics, g.ToList());
+            })
+            .ToList();
+
+    private SubjectGroup? SelectedSubject =>
+        _selectedSubjectKey is null
+            ? null
+            : SubjectGroups.FirstOrDefault(s => s.Key == _selectedSubjectKey);
+
+    private IEnumerable<LibraryItem> SearchMatches
+    {
+        get
+        {
+            var q = _query.Trim();
+            return _items.Where(i =>
+                (i.Title?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (i.Description?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (i.SubjectName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (i.TopicName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+    }
+
+    private void OpenSubject(string key)
+    {
+        _selectedSubjectKey = key;
+        _selectedTopic = null;
+        _menuOpenId = null;
+        _confirmDeleteId = null;
+    }
+
+    private void CloseSubject()
+    {
+        _selectedSubjectKey = null;
+        _selectedTopic = null;
+        _menuOpenId = null;
+        _confirmDeleteId = null;
+    }
+
+    private void OnCardKey(KeyboardEventArgs e, string key)
+    {
+        if (e.Key is "Enter" or " ") OpenSubject(key);
+    }
+
+    private void ToggleMenu(int id)
+    {
+        _confirmDeleteId = null;
+        _menuOpenId = _menuOpenId == id ? null : id;
+    }
+
+    private async Task ConfirmDeleteAsync(int quizId)
+    {
+        if (_deleting) return;
+        _deleting = true;
+        try
+        {
+            if (await Quizzes.DeleteAsync(UserId, quizId))
+            {
+                _items.RemoveAll(i => i.Id == quizId);
+                _done.Remove(quizId);
+                _confirmDeleteId = null;
+                _menuOpenId = null;
+                if (SelectedSubject is null) _selectedSubjectKey = null;
+            }
+        }
+        finally
+        {
+            _deleting = false;
+        }
+    }
+
+    private RenderFragment RenderStatusRing(int pct, bool isDone) => __builder =>
+    {
+        if (isDone)
+        {
+            <span class="lb-ring done" title="100%">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17 2l4 4-4 4" />
+                    <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                    <path d="M7 22l-4-4 4-4" />
+                    <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                </svg>
+            </span>
+        }
+        else
+        {
+            <span class="lb-ring" style="--pct:@pct" title="@pct%">
+                <span class="lb-ring-inner"></span>
+            </span>
+        }
+    };
+
+    private RenderFragment RenderQuizRow(LibraryItem item, bool showContext) => __builder =>
+    {
+        var isDone = _done.TryGetValue(item.Id, out var summary);
+
+        <article class="lb-row-card @(isDone ? "done" : "todo")">
+            <span class="lb-spine" aria-hidden="true"></span>
+            <div class="lb-row-body">
+                <div class="lb-row-main">
+                    @if (showContext && (!string.IsNullOrWhiteSpace(item.SubjectName) || !string.IsNullOrWhiteSpace(item.TopicName)))
+                    {
+                        <div class="lb-ctx">
+                            @(string.IsNullOrWhiteSpace(item.SubjectName) ? Tr("library.nosubject") : item.SubjectName)
+                            @if (!string.IsNullOrWhiteSpace(item.TopicName))
+                            {
+                                <span> · @item.TopicName</span>
+                            }
+                        </div>
+                    }
+
+                    <h4 class="lb-row-title">@item.Title</h4>
+
+                    <p class="lb-row-sub">
+                        @(item.QuestionCount == 1 ? Tr("library.q.one") : F("library.q.many", item.QuestionCount))
+                        @if (isDone && summary is not null)
+                        {
+                            <span> · @F("library.best", Math.Round(summary.Best))</span>
+                            <span> · @(summary.Count == 1 ? Tr("library.try.one") : F("library.try.many", summary.Count))</span>
+                        }
+                    </p>
+
+                    @if (_confirmDeleteId == item.Id)
+                    {
+                        <div class="lb-del-confirm">
+                            <span>@Tr("library.delete.ask")</span>
+                            <button type="button" class="qz-btn danger small" disabled="@_deleting" @onclick="() => ConfirmDeleteAsync(item.Id)">
+                                @Tr("library.delete.yes")
+                            </button>
+                            <button type="button" class="qz-btn ghost small" @onclick="() => _confirmDeleteId = null">
+                                @Tr("library.cancel")
+                            </button>
+                        </div>
+                    }
+                </div>
+
+                <div class="lb-row-right quiz-actions">
+                    @if (item.QuestionCount > 0)
+                    {
+                        <a class="lb-play-btn @(isDone ? "done" : "")" href="/play/@item.Id">
+                            @(isDone ? Tr("play.results.again") : Tr("play.start"))
+                        </a>
+                    }
+
+                    <div class="lb-dots-wrap">
+                        @if (!Compact)
+                        {
+                            <button type="button" class="lb-dots" aria-label="More" @onclick="() => ToggleMenu(item.Id)">⋮</button>
+                            @if (_menuOpenId == item.Id)
+                            {
+                                <div class="lb-popover">
+                                    <button type="button" class="lb-pop-del" @onclick="() => { _confirmDeleteId = item.Id; _menuOpenId = null; }">
+                                        @Tr("library.delete")
+                                    </button>
+                                </div>
+                            }
+                        }
+                        @RenderStatusRing(isDone ? 100 : 0, isDone)
+                    </div>
+                </div>
+            </div>
+        </article>
+    };
+
+    private static int Percent(int done, int total) => total == 0 ? 0 : (int)Math.Round(done * 100.0 / total);
+}
+
+<style>
+    .lb-prof-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 14px; }
+    .lb-prof-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; color: var(--tz-ink, #102a2a); }
+    .lb-plus-btn {
+        width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+        background: #fff; border: 1px solid var(--tz-line, #dcebe7); color: var(--tz-main, #0f766e);
+        font-size: 1.25rem; font-weight: 700; text-decoration: none; transition: all .15s;
+    }
+    .lb-plus-btn:hover { background: var(--tz-main, #0f766e); color: #fff; border-color: var(--tz-main, #0f766e); }
+
+    .lb-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .lb-search-wrap { position: relative; flex: 1; min-width: 220px; }
+    .lb-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 0.95rem; opacity: 0.65; }
+    .lb-search { width: 100%; box-sizing: border-box; padding: 11px 14px 11px 40px; border: 1px solid var(--tz-line, #dcebe7); border-radius: 14px; background: #fff; color: var(--tz-ink, #102a2a); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+    .lb-search:focus { border-color: var(--tz-main, #0f766e); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1); }
+    .lb-summary { display: flex; gap: 8px; flex-wrap: wrap; }
+    .lb-pill { padding: 6px 13px; border-radius: 99px; background: var(--tz-main, #0f766e); color: #fff; font-size: 0.83rem; font-weight: 700; }
+    .lb-pill.soft { background: #fff; color: var(--tz-ink, #102a2a); border: 1px solid var(--tz-line, #dcebe7); }
+
+    .lb-stack { display: flex; flex-direction: column; gap: 12px; }
+    .lb-row-card {
+        position: relative; display: flex; align-items: stretch;
+        background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px;
+        overflow: visible; box-shadow: 0 6px 18px rgba(16, 42, 42, 0.04);
+        transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+    }
+    .lb-clickable { cursor: pointer; }
+    .lb-clickable:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(16, 42, 42, 0.09); }
+
+    .lb-spine { width: 12px; flex-shrink: 0; border-radius: 19px 0 0 19px; transition: background-color .2s ease; }
+    .lb-spine.colored { background: var(--spine-color, #0f766e); }
+    .lb-row-card.todo .lb-spine { background: #ffffff; border-right: 1px solid var(--tz-line, #dcebe7); }
+    .lb-row-card.done .lb-spine { background: var(--tz-main, #0f766e); }
+
+    .lb-row-body { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 20px; }
+    .lb-row-main { flex: 1; min-width: 0; }
+    .lb-row-title { margin: 0 0 4px; font-size: 1.08rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.3; overflow-wrap: anywhere; }
+    .lb-row-sub { margin: 0; color: #64748b; font-size: 0.88rem; font-weight: 600; }
+    .lb-ctx { font-size: 0.76rem; font-weight: 700; color: var(--tz-main, #0f766e); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 4px; }
+
+    .lb-row-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+
+    /* Teal Progress / Completed Circle */
+    .lb-ring {
+        width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
+        background: conic-gradient(var(--tz-main, #0f766e) calc(var(--pct, 0) * 1%), #e2ece9 0);
+        border: 1px solid var(--tz-line, #dcebe7);
+    }
+    .lb-ring-inner { width: 24px; height: 24px; border-radius: 50%; background: #ffffff; }
+    .lb-ring.done { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }
+
+    .lb-breadcrumb { margin-bottom: 12px; }
+    .lb-back-btn { border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-main, #0f766e); font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 12px; cursor: pointer; }
+    .lb-back-btn:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); }
+    .lb-subj-banner { margin-bottom: 18px; }
+    .lb-banner-title { margin: 0 0 4px; font-size: 1.32rem; font-weight: 800; color: var(--tz-ink, #102a2a); }
+
+    .lb-topic-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .lb-topic-pill { border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: #475569; font: inherit; font-size: 0.85rem; font-weight: 700; padding: 7px 14px; border-radius: 99px; cursor: pointer; }
+    .lb-topic-pill:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); }
+    .lb-topic-pill.on { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }
+
+    .lb-topic-section { margin-bottom: 24px; }
+    .lb-topic-title { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 0.96rem; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.03em; }
+    .lb-topic-title small { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 99px; padding: 1px 9px; color: var(--tz-main, #0f766e); font-size: 0.78rem; }
+
+    .lb-play-btn {
+        display: inline-block; padding: 8px 16px; border-radius: 12px; text-decoration: none;
+        background: var(--tz-accent, #f97316); color: #fff; font-weight: 700; font-size: 0.86rem; transition: background .15s;
+    }
+    .lb-play-btn:hover { background: #ea580c; }
+    .lb-play-btn.done { background: var(--tz-main, #0f766e); }
+    .lb-play-btn.done:hover { background: #115e59; }
+
+    .lb-dots-wrap { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .lb-dots { border: 0; background: none; color: #64748b; font-size: 1.2rem; line-height: 1; padding: 2px 6px; border-radius: 8px; cursor: pointer; }
+    .lb-dots:hover { background: var(--tz-bg, #f4faf8); color: var(--tz-ink, #102a2a); }
+    .lb-popover {
+        position: absolute; top: 26px; right: 0; z-index: 20;
+        background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 12px;
+        padding: 4px; box-shadow: 0 10px 25px rgba(16, 42, 42, 0.12); min-width: 120px;
+    }
+    .lb-pop-del { width: 100%; text-align: left; border: 0; background: none; color: #b91c1c; font: inherit; font-size: 0.85rem; font-weight: 700; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+    .lb-pop-del:hover { background: #fef2f2; }
+    .lb-del-confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 0.86rem; color: #991b1b; font-weight: 600; }
+
+    .lb-viewall-wrap { display: flex; justify-content: center; margin-top: 14px; }
+    .lb-viewall-btn {
+        border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-ink, #102a2a);
+        font: inherit; font-weight: 700; font-size: 0.9rem; padding: 9px 22px; border-radius: 99px; cursor: pointer;
+    }
+    .lb-viewall-btn:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); }
+
+    @@media (max-width: 560px) {
+        .lb-row-body { padding: 14px 16px; }
+        .lb-row-right.quiz-actions { gap: 8px; }
+    }
+</style>

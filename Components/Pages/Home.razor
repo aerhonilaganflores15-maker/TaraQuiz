@@ -1,5 +1,6 @@
 @page "/home"
 @inject CurrentProfile Profiles
+@inject QuizService Quizzes
 @inject NavigationManager Nav
 
 <PageTitle>TaraQuiz</PageTitle>
@@ -15,6 +16,40 @@
             animation: tq-owl-float 3s ease-in-out infinite;
         }
     }
+
+    .hm-stack { display: flex; flex-direction: column; gap: 12px; }
+    .tz-shell a.hm-subj-card {
+        display: flex; align-items: stretch; text-decoration: none; color: inherit;
+        background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px;
+        box-shadow: 0 6px 18px rgba(16, 42, 42, 0.04);
+        transition: transform .16s ease, box-shadow .16s ease;
+    }
+    .tz-shell a.hm-subj-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 26px rgba(16, 42, 42, 0.09);
+    }
+    .hm-spine {
+        width: 12px; flex-shrink: 0; border-radius: 19px 0 0 19px;
+        background: var(--spine-color, #0f766e);
+    }
+    .hm-body {
+        flex: 1; min-width: 0; display: flex; align-items: center;
+        justify-content: space-between; gap: 14px; padding: 18px 22px;
+    }
+    .hm-main { flex: 1; min-width: 0; }
+    .hm-title {
+        margin: 0 0 4px; font-size: 1.08rem; font-weight: 800;
+        color: var(--tz-ink, #102a2a); line-height: 1.3; overflow-wrap: anywhere;
+    }
+    .hm-sub { margin: 0; color: #64748b; font-size: 0.88rem; font-weight: 600; }
+
+    .hm-ring {
+        width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
+        background: conic-gradient(var(--tz-main, #0f766e) calc(var(--pct, 0) * 1%), #e2ece9 0);
+        border: 1px solid var(--tz-line, #dcebe7);
+    }
+    .hm-ring-inner { width: 24px; height: 24px; border-radius: 50%; background: #ffffff; }
+    .hm-ring.done { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }
 </style>
 
 @if (_ready)
@@ -62,10 +97,57 @@
                 <h2>@L["home.subjects"]</h2>
                 <a href="library">@L["home.viewall"]</a>
             </div>
-            <div class="tz-empty">
-                @L["home.empty"]
-                <a href="create">@L["home.empty.link"]</a>
-            </div>
+
+            @if (_subjects.Count == 0)
+            {
+                <div class="tz-empty">
+                    @L["home.empty"]
+                    <a href="create">@L["home.empty.link"]</a>
+                </div>
+            }
+            else
+            {
+                <div class="hm-stack">
+                    @foreach (var subj in _subjects.Take(5))
+                    {
+                        var href = string.IsNullOrEmpty(subj.Name)
+                            ? "/library"
+                            : $"/library?subject={Uri.EscapeDataString(subj.Name)}";
+
+                        <a class="hm-subj-card" href="@href">
+                            <span class="hm-spine" style="--spine-color:@subj.Color" aria-hidden="true"></span>
+                            <div class="hm-body">
+                                <div class="hm-main">
+                                    <h3 class="hm-title">@(subj.Name.Length == 0 ? L["library.nosubject"] : subj.Name)</h3>
+                                    <p class="hm-sub">
+                                        @(subj.TopicCount == 1 ? L["library.topic.one"] : L.Format("library.topics.count", subj.TopicCount))
+                                        · @(subj.QuizCount == 1 ? L["library.quiz.one"] : L.Format("library.quizzes.count", subj.QuizCount))
+                                        · @L.Format("library.q.many", subj.QuestionCount)
+                                    </p>
+                                </div>
+
+                                @if (subj.AllDone)
+                                {
+                                    <span class="hm-ring done" title="100%">
+                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M17 2l4 4-4 4" />
+                                            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                                            <path d="M7 22l-4-4 4-4" />
+                                            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                                        </svg>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="hm-ring" style="--pct:@subj.Pct" title="@subj.Pct%">
+                                        <span class="hm-ring-inner"></span>
+                                    </span>
+                                }
+                            </div>
+                        </a>
+                    }
+                </div>
+            }
         </section>
 
         <aside class="tz-panel">
@@ -88,25 +170,63 @@
 }
 
 @code {
+    private static readonly string[] SpinePalette =
+    {
+        "#84cc16", "#818cf8", "#14b8a6", "#0ea5e9",
+        "#f97316", "#ec4899", "#eab308", "#3b82f6"
+    };
+
+    private sealed record HomeSubject(string Name, string Color, int TopicCount, int QuizCount, int QuestionCount, int Pct, bool AllDone);
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthTask { get; set; }
+
     private ProfileInfo _p = new();
     private bool _ready;
+    private List<HomeSubject> _subjects = new();
 
     protected override async Task OnInitializedAsync()
     {
         _p = await Profiles.GetAsync();
 
-        // Nobody yet? Start from the beginning.
         if (!_p.IsAuthenticated && !_p.IsGuest)
         {
             Nav.NavigateTo("/start");
             return;
         }
 
-        // Has an account but did not answer the onboarding yet.
         if (_p.IsAuthenticated && !_p.OnboardingCompleted)
         {
             Nav.NavigateTo("/welcome");
             return;
+        }
+
+        if (_p.IsAuthenticated)
+        {
+            var state = AuthTask is null ? null : await AuthTask;
+            var userId = state?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (!string.IsNullOrEmpty(userId))
+            {
+                var items = await Quizzes.GetLibraryAsync(userId);
+                var done = await Quizzes.GetAttemptSummariesAsync(userId);
+
+                _subjects = items
+                    .GroupBy(i => i.SubjectName ?? string.Empty)
+                    .OrderBy(g => g.Key.Length == 0)
+                    .ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
+                    .Select((g, idx) =>
+                    {
+                        var dbColor = g.Select(i => i.SubjectColor).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
+                        var color = !string.IsNullOrWhiteSpace(dbColor) ? dbColor! : SpinePalette[idx % SpinePalette.Length];
+                        var topicCount = g.Select(i => i.TopicName ?? string.Empty).Distinct(StringComparer.CurrentCultureIgnoreCase).Count();
+                        var quizCount = g.Count();
+                        var doneCount = g.Count(q => done.ContainsKey(q.Id));
+                        var qCount = g.Sum(q => q.QuestionCount);
+                        var pct = quizCount == 0 ? 0 : (int)Math.Round(doneCount * 100.0 / quizCount);
+                        var allDone = quizCount > 0 && doneCount == quizCount;
+                        return new HomeSubject(g.Key, color, topicCount, quizCount, qCount, pct, allDone);
+                    })
+                    .ToList();
+            }
         }
 
         _ready = true;

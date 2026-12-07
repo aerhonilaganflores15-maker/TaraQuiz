@@ -1,7 +1,5 @@
 @page "/library"
-
 @inject CurrentProfile Profiles
-@inject QuizService Quizzes
 @inject NavigationManager Nav
 
 <PageTitle>@L["library.title"]</PageTitle>
@@ -24,65 +22,12 @@
         <div class="qz-alert ok" role="status">@L["library.deleted"]</div>
     }
 
-    @if (_items.Count == 0)
+    @if (!string.IsNullOrEmpty(_userId))
     {
-        <div class="tz-empty">
-            <p>@L["library.empty"]</p>
-            <a href="create">@L["library.empty.link"]</a>
-        </div>
-    }
-    else
-    {
-        @foreach (var subject in SubjectGroups)
-        {
-            <section class="qz-group">
-                <h2 class="qz-group-title">
-                    <span class="qz-dot" style="background:@(string.IsNullOrWhiteSpace(subject.Color) ? "#0f766e" : subject.Color)"></span>
-                    @(subject.Name.Length == 0 ? L["library.nosubject"] : subject.Name)
-                </h2>
-
-                @foreach (var topic in subject.Topics)
-                {
-                    <h3 class="qz-topic">@(topic.Name.Length == 0 ? L["library.notopic"] : topic.Name)</h3>
-                    <div class="qz-sets">
-                        @foreach (var item in topic.Items)
-                        {
-                            <article class="qz-set" style="border-left-color:@(string.IsNullOrWhiteSpace(item.SubjectColor) ? "#0f766e" : item.SubjectColor)">
-                                <h4>@item.Title</h4>
-                                @if (!string.IsNullOrWhiteSpace(item.Description))
-                                {
-                                    <p>@item.Description</p>
-                                }
-                                <div class="qz-tags">
-                                    <span class="qz-tag">@(item.QuestionCount == 1 ? L["library.q.one"] : L.Format("library.q.many", item.QuestionCount))</span>
-                                    @if (_done.TryGetValue(item.Id, out var summary))
-                                    {
-                                        <span class="qz-tag" style="background:#ecfdf5;color:#065f46;font-weight:700">✅ @L["library.done"]</span>
-                                        <span class="qz-tag">@L.Format("library.best", Math.Round(summary.Best))</span>
-                                        <span class="qz-tag">@(summary.Count == 1 ? L["library.try.one"] : L.Format("library.try.many", summary.Count))</span>
-                                    }
-                                </div>
-
-                                @if (item.QuestionCount > 0)
-                                {
-                                    <a class="qz-btn accent small" style="margin-top:12px;display:inline-block" href="/play/@item.Id">@(_done.ContainsKey(item.Id) ? L["play.results.again"] : L["play.start"])</a>
-                                }
-
-                                <details class="qz-del">
-                                    <summary>@L["library.delete"]</summary>
-                                    <form method="post" action="/library/delete">
-                                        <AntiforgeryToken />
-                                        <input type="hidden" name="id" value="@item.Id" />
-                                        <span>@L["library.delete.ask"]</span>
-                                        <button type="submit" class="qz-btn danger small">@L["library.delete.yes"]</button>
-                                    </form>
-                                </details>
-                            </article>
-                        }
-                    </div>
-                }
-            </section>
-        }
+        <LibraryBrowser @rendermode="InteractiveServer"
+                        UserId="@_userId"
+                        Lang="@L.Lang"
+                        InitialSubject="@SubjectParam" />
     }
 </div>
 
@@ -93,40 +38,22 @@
     [SupplyParameterFromQuery(Name = "deleted")]
     public string? Deleted { get; set; }
 
-    private sealed record TopicGroup(string Name, List<LibraryItem> Items);
-    private sealed record SubjectGroup(string Name, string? Color, List<TopicGroup> Topics);
+    [SupplyParameterFromQuery(Name = "subject")]
+    public string? SubjectParam { get; set; }
 
-    // Filled in by AddCascadingAuthenticationState() in Program.cs
-    [CascadingParameter] private Task<AuthenticationState>? AuthTask { get; set; }
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthTask { get; set; }
 
-    private List<LibraryItem> _items = new();
-    private Dictionary<int, AttemptSummary> _done = new();
-
-    // Subject, then topic, both A to Z. Quizzes without a subject or topic go last.
-    private IEnumerable<SubjectGroup> SubjectGroups =>
-        _items
-            .GroupBy(i => i.SubjectName ?? string.Empty)
-            .OrderBy(g => g.Key.Length == 0)
-            .ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
-            .Select(g => new SubjectGroup(
-                g.Key,
-                g.Select(i => i.SubjectColor).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)),
-                g.GroupBy(i => i.TopicName ?? string.Empty)
-                    .OrderBy(t => t.Key.Length == 0)
-                    .ThenBy(t => t.Key, StringComparer.CurrentCultureIgnoreCase)
-                    .Select(t => new TopicGroup(t.Key, t.ToList()))
-                    .ToList()));
+    private string? _userId;
 
     protected override async Task OnInitializedAsync()
     {
         var profile = await Profiles.GetAsync();
-
         if (!profile.IsAuthenticated)
         {
             Nav.NavigateTo("/auth?mode=signin&returnUrl=%2Flibrary");
             return;
         }
-
         if (!profile.OnboardingCompleted)
         {
             Nav.NavigateTo("/welcome");
@@ -134,10 +61,6 @@
         }
 
         var state = AuthTask is null ? null : await AuthTask;
-        var userId = state?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        if (userId is null) return;
-
-        _items = await Quizzes.GetLibraryAsync(userId);
-        _done = await Quizzes.GetAttemptSummariesAsync(userId);
+        _userId = state?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
     }
 }

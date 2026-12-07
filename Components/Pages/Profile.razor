@@ -1,6 +1,5 @@
 @page "/profile"
 @using System.Globalization
-
 @inject CurrentProfile Profiles
 @inject ProfileService Service
 @inject NavigationManager Nav
@@ -31,9 +30,7 @@ else if (_view is not null)
 
         <section class="pf-card pf-head">
             <a class="pf-pencil" href="/profile/edit" title="@(L["profile.edit"])" aria-label="@(L["profile.edit"])">✏️</a>
-
             <div class="pf-avatar" style="background:@AvatarColor" aria-hidden="true">@AvatarGlyph</div>
-
             <div class="pf-info">
                 <h1>@NickName</h1>
                 @if (LevelText.Length > 0)
@@ -50,7 +47,6 @@ else if (_view is not null)
                     <span class="pf-priv">@(_view.IsPrivate ? L["profile.private"] : L["profile.public"])</span>
                 </div>
             </div>
-
             <div class="pf-actions">
                 <button type="button" class="qz-btn ghost" disabled title="@(L["profile.soon"])">🔍 @L["profile.find"]</button>
                 <button type="button" class="qz-btn ghost" disabled title="@(L["profile.soon"])">🔗 @L["profile.share"]</button>
@@ -58,11 +54,16 @@ else if (_view is not null)
         </section>
 
         <nav class="pf-tabs" aria-label="@(L["profile.title"])">
-            <a class="@(IsHistory ? "" : "on")" href="/profile">@L["profile.tab.done"]</a>
+            <a class="@(!IsHistory && !IsLibrary ? "on" : "")" href="/profile">@L["profile.tab.done"]</a>
+            <a class="@(IsLibrary ? "on" : "")" href="/profile?tab=library">@L["profile.tab.library"]</a>
             <a class="@(IsHistory ? "on" : "")" href="/profile?tab=history">@L["profile.tab.history"]</a>
         </nav>
 
-        @if (!IsHistory)
+        @if (IsLibrary)
+        {
+            <LibraryBrowser @rendermode="InteractiveServer" UserId="@_userId" Lang="@L.Lang" Compact="true" />
+        }
+        else if (!IsHistory)
         {
             @if (_done.Count == 0)
             {
@@ -147,11 +148,9 @@ else if (_view is not null)
     .pf-priv { padding: 2px 10px; border-radius: 99px; background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7); font-size: 0.85rem; font-weight: 600; }
     .pf-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; }
     .pf-actions .qz-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-
     .pf-tabs { display: flex; gap: 8px; margin-bottom: 18px; border-bottom: 1px solid var(--tz-line, #dcebe7); }
     .pf-tabs a { padding: 10px 16px; text-decoration: none; color: #4a5568; font-weight: 700; border-bottom: 3px solid transparent; margin-bottom: -1px; }
     .pf-tabs a.on { color: var(--tz-main, #0f766e); border-bottom-color: var(--tz-main, #0f766e); }
-
     .pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
     .pf-quiz { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 18px; padding: 18px; }
     .pf-quiz h3 { margin: 0 0 4px; font-size: 1.05rem; color: var(--tz-ink, #102a2a); }
@@ -159,14 +158,12 @@ else if (_view is not null)
     .pf-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
     .pf-tag { padding: 3px 10px; border-radius: 99px; background: var(--tz-bg, #f4faf8); font-size: 0.8rem; font-weight: 600; color: #4a5568; }
     .pf-tag.good { background: #ecfdf5; color: #065f46; }
-
     .pf-table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 18px; }
     .pf-table { width: 100%; border-collapse: collapse; }
     .pf-table th, .pf-table td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--tz-line, #dcebe7); white-space: nowrap; }
     .pf-table th { font-size: 0.8rem; text-transform: uppercase; color: #64748b; }
     .pf-table tr:last-child td { border-bottom: none; }
     .pf-more { text-align: center; margin-top: 16px; }
-
     @@media (max-width: 560px) {
         .pf-head { grid-template-columns: 1fr; justify-items: center; text-align: center; }
         .pf-stats, .pf-actions { justify-content: center; }
@@ -178,28 +175,27 @@ else if (_view is not null)
     [SupplyParameterFromQuery(Name = "take")] public int? Take { get; set; }
     [SupplyParameterFromQuery(Name = "saved")] public string? Saved { get; set; }
 
-    // Filled in by AddCascadingAuthenticationState() in Program.cs
     [CascadingParameter] private Task<AuthenticationState>? AuthTask { get; set; }
 
     private bool _guest;
+    private string _userId = "";
     private ProfileView? _view;
     private List<CompletedQuiz> _done = new();
     private List<HistoryRow> _history = new();
     private int _historyTotal;
 
     private bool IsHistory => string.Equals(Tab, "history", StringComparison.OrdinalIgnoreCase);
+    private bool IsLibrary => string.Equals(Tab, "library", StringComparison.OrdinalIgnoreCase);
     private int TakeCount => Math.Clamp(Take ?? 10, 10, 200);
 
     protected override async Task OnInitializedAsync()
     {
         var profile = await Profiles.GetAsync();
-
         if (!profile.IsAuthenticated)
         {
             _guest = true;
             return;
         }
-
         if (!profile.OnboardingCompleted)
         {
             Nav.NavigateTo("/welcome");
@@ -214,6 +210,7 @@ else if (_view is not null)
             return;
         }
 
+        _userId = userId;
         _view = await Service.GetProfileAsync(userId);
         if (_view is null)
         {
@@ -227,7 +224,7 @@ else if (_view is not null)
             _history = rows;
             _historyTotal = total;
         }
-        else
+        else if (!IsLibrary)
         {
             _done = await Service.GetCompletedAsync(userId);
         }

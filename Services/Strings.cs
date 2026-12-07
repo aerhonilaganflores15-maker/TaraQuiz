@@ -503,7 +503,22 @@ public static class Strings
         ["ai.err.dailylimit"] = ("You reached today's limit of {0} uploads. Come back tomorrow!",
                          "Naabot mo na ang limit na {0} upload ngayong araw. Balik ka bukas!"),
         ["play.report"] = ("Report question", "I-report ang tanong"),
-        ["play.reported"] = ("Reported — thank you!", "Na-report na — salamat!")
+        ["play.reported"] = ("Reported — thank you!", "Na-report na — salamat!"),
+        ["library.search"] = ("Search subjects, topics, or quizzes…", "Maghanap ng subject, paksa, o quiz…"),
+        ["library.subjects.count"] = ("{0} subjects", "{0} na subject"),
+        ["library.quizzes.count"] = ("{0} quizzes", "{0} na quiz"),
+        ["library.topics.count"] = ("{0} topics", "{0} na paksa"),
+        ["library.topic.one"] = ("1 topic", "1 paksa"),
+        ["library.quiz.one"] = ("1 quiz", "1 quiz"),
+        ["library.open"] = ("Open folder →", "Buksan →"),
+        ["library.back"] = ("← All subjects", "← Lahat ng subjects"),
+        ["library.progress"] = ("{0} of {1} completed", "{0} sa {1} tapos na"),
+        ["library.noresults"] = ("No matching subjects or quizzes found.", "Walang nahanap na tugmang subject o quiz."),
+        ["library.alltopics"] = ("All topics", "Lahat ng paksa"),
+        ["library.cancel"] = ("Cancel", "Kanselahin"),
+        ["library.my"] = ("My library", "Aking mga library"),
+        ["library.showless"] = ("Show less", "Itago ang iba"),
+        ["profile.tab.library"] = ("Library", "Library")
     };
+};
 
-}
