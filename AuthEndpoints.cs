@@ -206,7 +206,7 @@ public static class AuthEndpoints
         });
 
         // ---------------- GUEST: CLEAR & CHECK (used by wwwroot/js/guest-tab.js) ----------------
-        // Wipes guest session when a new tab opens, while leaving real signed-in accounts untouched.
+        // Wipes guest session when opened in another tab or after 1h idle, leaving real accounts untouched.
         app.MapPost("/guest/clear", async (
             HttpContext ctx,
             SignInManager<ApplicationUser> signInManager,
@@ -248,10 +248,10 @@ public static class AuthEndpoints
             {
                 var user = await userManager.GetUserAsync(ctx.User);
                 if (user is not null && user.IsGuestAccount)
-                    return Results.Text("1");
+                    return Results.Text(user.Id);
             }
 
-            return Results.Text(GuestCookie.Read(ctx) is not null ? "1" : "0");
+            return Results.Text(GuestCookie.Read(ctx) is not null ? "legacy" : "");
         });
     }
 

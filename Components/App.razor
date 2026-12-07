@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-tq-guest="@GuestFlag">
+<html lang="en" data-tq-guest="@GuestToken">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -95,7 +95,7 @@
 		<script src='@Assets["_framework/blazor.web.js"]'></script>
 		<script type="module" src="lib/bootstrap/dist/js/landing.js"></script>
 		<script type="module" src="js/onboarding.js"></script>
-		<script src="js/guest-tab.js?v=2"></script>
+		<script src="js/guest-tab.js?v=4"></script>
 	</body>
 </html>
 
@@ -103,8 +103,14 @@
 [CascadingParameter]
 private HttpContext? HttpContext { get; set; }
 
-private string GuestFlag =>
-(HttpContext?.User.HasClaim("tq_guest", "1") == true || GuestCookie.Read(HttpContext) is not null)
-? "1"
-: "0";
+private string GuestToken
+{
+get
+{
+if (HttpContext?.User.HasClaim("tq_guest", "1") == true)
+return HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "guest";
+
+return GuestCookie.Read(HttpContext) is not null ? "guest" : "";
+}
+}
 }
