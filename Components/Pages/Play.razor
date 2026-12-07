@@ -1,5 +1,4 @@
 @page "/play/{Id:int}"
-
 @inject CurrentProfile Profiles
 @inject NavigationManager Nav
 
@@ -9,7 +8,9 @@
 {
     <div class="qz-page">
         <div class="qz-guest-card">
-            <div class="qz-guest-emoji" aria-hidden="true">🎯</div>
+            <div class="qz-guest-emoji" aria-hidden="true" style="display:flex;justify-content:center;">
+                <TaraOwlMascot Pose="cheer" Anim="cheer" Size="76" />
+            </div>
             <h1>@L["play.guest.title"]</h1>
             <p>@L["play.guest.body"]</p>
             <div class="qz-guest-actions">
@@ -28,38 +29,23 @@ else if (_mode == Mode.Ready)
     private enum Mode { Loading, Guest, Ready }
 
     [Parameter] public int Id { get; set; }
-
-    // Filled in by AddCascadingAuthenticationState() in Program.cs
-    [CascadingParameter] private Task<AuthenticationState>? AuthTask { get; set; }
-
     private Mode _mode = Mode.Loading;
     private string _userId = "";
 
     protected override async Task OnInitializedAsync()
     {
         var profile = await Profiles.GetAsync();
-
-        if (!profile.IsAuthenticated)
+        if (string.IsNullOrEmpty(profile.UserId) || (!profile.IsAuthenticated && !profile.IsGuest))
         {
             _mode = Mode.Guest;
             return;
         }
-
         if (!profile.OnboardingCompleted)
         {
             Nav.NavigateTo("/welcome");
             return;
         }
-
-        var state = AuthTask is null ? null : await AuthTask;
-        var userId = state?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        if (userId is null)
-        {
-            _mode = Mode.Guest;
-            return;
-        }
-
-        _userId = userId;
+        _userId = profile.UserId;
         _mode = Mode.Ready;
     }
 }

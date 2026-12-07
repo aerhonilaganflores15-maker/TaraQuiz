@@ -47,6 +47,8 @@ public sealed class StudyChatSession
 
 public sealed class StudyChatService
 {
+    public const int GuestChatLimit = 10;
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
@@ -77,9 +79,9 @@ public sealed class StudyChatService
 
     public async Task<(int UsedToday, int Limit)> GetDailyUsageAsync(string? userId, bool isAuthenticated)
     {
-        var limit = _options.CurrentValue.DailyChatLimit;
-        if (!isAuthenticated || string.IsNullOrEmpty(userId))
-            return (_session.GuestMessagesUsed, 5);
+        var limit = isAuthenticated ? _options.CurrentValue.DailyChatLimit : GuestChatLimit;
+        if (string.IsNullOrEmpty(userId))
+            return (_session.GuestMessagesUsed, GuestChatLimit);
 
         var startUtc = DateTime.UtcNow.AddHours(8).Date.AddHours(-8);
         using var scope = _scopes.CreateScope();
@@ -138,10 +140,10 @@ public sealed class StudyChatService
             return;
         }
 
-        if (!isAuthenticated || string.IsNullOrEmpty(userId))
+        if (string.IsNullOrEmpty(userId))
             _session.GuestMessagesUsed++;
 
-        var library = (isAuthenticated && !string.IsNullOrEmpty(userId))
+        var library = !string.IsNullOrEmpty(userId)
             ? await _quizzes.GetLibraryAsync(userId)
             : new List<LibraryItem>();
 
@@ -255,7 +257,7 @@ public sealed class StudyChatService
                 : _session.PendingQuizCount;
             var qMode = parsed.QuizRequest.QuestionType ?? "both";
 
-            await CreateQuizIntoChatAsync(userId, isAuthenticated, lang, qTopic, qSubj, qMode, qCount, ct);
+            await CreateQuizIntoChatAsync(userId, lang, qTopic, qSubj, qMode, qCount, ct);
             return;
         }
 
@@ -290,12 +292,11 @@ public sealed class StudyChatService
         var subj = _session.PendingQuizSubject;
         var count = _session.PendingQuizCount > 0 ? _session.PendingQuizCount : 10;
 
-        await CreateQuizIntoChatAsync(userId, isAuthenticated, lang, topic, subj, questionMode, count, ct);
+        await CreateQuizIntoChatAsync(userId, lang, topic, subj, questionMode, count, ct);
     }
 
     private async Task CreateQuizIntoChatAsync(
         string? userId,
-        bool isAuthenticated,
         string lang,
         string topic,
         string? subject,
@@ -306,7 +307,7 @@ public sealed class StudyChatService
         _session.PendingQuizTopic = null;
         _session.PendingQuizSubject = null;
 
-        if (!isAuthenticated || string.IsNullOrEmpty(userId))
+        if (string.IsNullOrEmpty(userId))
         {
             _session.Messages.Add(new StudyChatMessage
             {
@@ -322,15 +323,44 @@ public sealed class StudyChatService
             return;
         }
 
+        var (qCount, qLimit) = await _quizzes.GetQuizQuotaAsync(userId);
+        if (qLimit is int gl && qCount >= gl)
+        {
+            _session.Messages.Add(new StudyChatMessage
+            {
+                Role = "assistant",
+                Text = string.Format(Strings.Get("chat.guest.quizlimit", lang), gl),
+                Shortcuts = new List<ChatShortcut>
+                {
+                    new(Strings.Get("layout.signup", lang), "/auth?mode=signup", "quiz"),
+                    new(Strings.Get("layout.login", lang), "/auth?mode=signin", "subject")
+                }
+            });
+            _session.Notify();
+            return;
+        }
+
         var result = await _generator.GenerateTopicQuizFromChatAsync(
             userId, topic, subject, questionMode, count, lang, ct);
 
         if (!result.Ok)
         {
+            var errMsg = result.Error == "GUEST_QUIZ_LIMIT"
+                ? string.Format(Strings.Get("chat.guest.quizlimit", lang), QuizService.GuestMaxQuizzes)
+                : (result.Error ?? Strings.Get("chat.err.ai", lang));
+            var errShortcuts = result.Error == "GUEST_QUIZ_LIMIT"
+                ? new List<ChatShortcut>
+                {
+                    new(Strings.Get("layout.signup", lang), "/auth?mode=signup", "quiz"),
+                    new(Strings.Get("layout.login", lang), "/auth?mode=signin", "subject")
+                }
+                : new List<ChatShortcut>();
+
             _session.Messages.Add(new StudyChatMessage
             {
                 Role = "assistant",
-                Text = result.Error ?? Strings.Get("chat.err.ai", lang)
+                Text = errMsg,
+                Shortcuts = errShortcuts
             });
             _session.Notify();
             return;

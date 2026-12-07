@@ -16,7 +16,7 @@
 <div class="floating-bg-item item-6">🏆</div>
 
 <nav>
-    <a href="#" class="logo">🦉 Tara<span>Quiz</span></a>
+    <a href="#" class="logo"><TaraOwlMascot Pose="wave" Anim="wave" Size="40" /> Tara<span>Quiz</span></a>
     <div class="nav-links">
         <a href="#features">@L["nav.features"]</a>
         <LanguageMenu />
@@ -44,7 +44,7 @@
 
 <section class="hero">
     <div class="animated-header">
-        <div class="hero-mascot" aria-hidden="true">🦉</div>
+        <TaraOwlMascot Pose="wave" Anim="wave" Size="76" />
         <div class="hero-subtitle-box">
             <p>@L["hero.hi"] <span class="wave-emoji">👋</span></p>
             <h3 style="margin: 0; color: var(--tz-ink);">@L["hero.sub"]</h3>
@@ -147,7 +147,6 @@
 
     .hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 50px 20px 30px; max-width: 900px; margin: auto; position: relative; z-index: 2; }
     .animated-header { display: flex; align-items: center; gap: 15px; margin-bottom: 15px; }
-    .hero-mascot { font-size: 4rem; animation: bounce-owl 2.5s ease-in-out infinite; }
     .hero-subtitle-box { text-align: left; }
     .hero-subtitle-box p { margin: 0; color: var(--tz-main); font-weight: 700; font-size: 1.1rem; display: flex; align-items: center; gap: 6px; }
 
@@ -193,7 +192,6 @@
 
     .quiz-footer { display: flex; justify-content: flex-end; align-items: center; border-top: 1px solid var(--tz-line); padding-top: 15px; margin-top: 15px; color: #666; font-size: 0.9rem; font-weight: 600; }
 
-    @@keyframes bounce-owl { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-8px) rotate(-3deg); } }
     @@keyframes shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
 
     .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 30px; max-width: 1100px; margin: 20px auto 100px; padding: 0 20px; position: relative; z-index: 2; }

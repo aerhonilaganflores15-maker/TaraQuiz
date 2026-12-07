@@ -10,7 +10,9 @@
 {
     <div class="qz-page">
         <div class="qz-guest-card">
-            <div class="qz-guest-emoji" aria-hidden="true">👤</div>
+            <div class="qz-guest-emoji" aria-hidden="true" style="display:flex;justify-content:center;">
+                <TaraOwlMascot Pose="wave" Anim="wave" Size="76" />
+            </div>
             <h1>@L["profile.guest.title"]</h1>
             <p>@L["profile.guest.body"]</p>
             <div class="qz-guest-actions">
@@ -31,6 +33,7 @@ else if (_view is not null)
         <section class="pf-card pf-head">
             <a class="pf-pencil" href="/profile/edit" title="@(L["profile.edit"])" aria-label="@(L["profile.edit"])">✏️</a>
             <div class="pf-avatar" style="background:@AvatarColor" aria-hidden="true">@AvatarGlyph</div>
+
             <div class="pf-info">
                 <h1>@NickName</h1>
                 @if (LevelText.Length > 0)
@@ -47,9 +50,13 @@ else if (_view is not null)
                     <span class="pf-priv">@(_view.IsPrivate ? L["profile.private"] : L["profile.public"])</span>
                 </div>
             </div>
+
             <div class="pf-actions">
                 <button type="button" class="qz-btn ghost" disabled title="@(L["profile.soon"])">🔍 @L["profile.find"]</button>
                 <button type="button" class="qz-btn ghost" disabled title="@(L["profile.soon"])">🔗 @L["profile.share"]</button>
+                <div style="margin-left:auto;">
+                    <TaraOwlMascot Pose="cheer" Anim="cheer" Size="56" />
+                </div>
             </div>
         </section>
 
@@ -146,15 +153,15 @@ else if (_view is not null)
     .pf-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; color: #4a5568; }
     .pf-stats b { color: var(--tz-ink, #102a2a); }
     .pf-priv { padding: 2px 10px; border-radius: 99px; background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7); font-size: 0.85rem; font-weight: 600; }
-    .pf-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; }
+    .pf-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .pf-actions .qz-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .pf-tabs { display: flex; gap: 8px; margin-bottom: 18px; border-bottom: 1px solid var(--tz-line, #dcebe7); }
-    .pf-tabs a { padding: 10px 16px; text-decoration: none; color: #4a5568; font-weight: 700; border-bottom: 3px solid transparent; margin-bottom: -1px; }
-    .pf-tabs a.on { color: var(--tz-main, #0f766e); border-bottom-color: var(--tz-main, #0f766e); }
-    .pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
-    .pf-quiz { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 18px; padding: 18px; }
-    .pf-quiz h3 { margin: 0 0 4px; font-size: 1.05rem; color: var(--tz-ink, #102a2a); }
-    .pf-muted { margin: 2px 0 8px; color: #64748b; font-size: 0.9rem; }
+    .pf-tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+    .pf-tabs a { padding: 9px 18px; border-radius: 99px; text-decoration: none; font-weight: 700; color: #4a5568; background: #fff; border: 1px solid var(--tz-line, #dcebe7); }
+    .pf-tabs a.on { background: var(--tz-main, #0f766e); color: #fff; border-color: var(--tz-main, #0f766e); }
+    .pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+    .pf-quiz { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px; padding: 18px; }
+    .pf-quiz h3 { margin: 0 0 6px; font-size: 1.1rem; color: var(--tz-ink, #102a2a); }
+    .pf-muted { margin: 0 0 10px; color: #64748b; font-size: 0.9rem; }
     .pf-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
     .pf-tag { padding: 3px 10px; border-radius: 99px; background: var(--tz-bg, #f4faf8); font-size: 0.8rem; font-weight: 600; color: #4a5568; }
     .pf-tag.good { background: #ecfdf5; color: #065f46; }

@@ -258,8 +258,8 @@ public static class Strings
         ["home.xp"] = ("0 / 100 XP", "0 / 100 XP"),
         ["home.weak"] = ("Weak topics", "Mga mahinang paksa"),
         ["home.weak.d"] = ("Answer a quiz first to see this.", "Sumagot muna ng quiz para makita ito."),
-        ["home.guest"] = ("👋 You're using TaraQuiz as a guest. Create a free account to save your progress.",
-                          "👋 Guest ka ngayon. Gumawa ng libreng account para ma-save ang progress mo."),
+        ["home.guest"] = ("👋 Guest mode: you can create up to 5 quizzes and send 10 TaraOwl chats. Sign up free to save forever!",
+                          "👋 Guest mode: puwede kang gumawa ng hanggang 5 quiz at 10 chat kay TaraOwl. Mag-sign up nang libre para ma-save habambuhay!"),
         ["home.guest.signup"] = ("Sign up", "Mag-sign up"),
         ["home.guest.login"] = ("Log in", "Mag-log in"),
         ["home.aria.topic"] = ("Subject or topic", "Subject o paksa"),
@@ -543,7 +543,8 @@ public static class Strings
         ["chat.welcome"] = ("Hi {0}! I'm TaraOwl 🦉 Ask me to find your subjects, explain a lesson, or create a new quiz!",
                             "Hi {0}! Ako si TaraOwl 🦉 Sabihan mo lang ako kung may hahanaping subject, may ipapaliwanag na lesson, o gagawa tayo ng quiz!"),
         ["chat.chip.subjects"] = ("📁 Find my subjects", "📁 Hanapin ang subjects ko"),
-        ["chat.chip.rizal"] = ("✨ Quiz on Jose Rizal", "✨ Quiz tungkol kay Jose Rizal"),
+        ["chat.chip.create"] = ("✨ Create a quiz", "✨ Gumawa ng quiz"),
+        ["chat.chip.create.prompt"] = ("Help me create a new quiz", "Tulungan mo akong gumawa ng bagong quiz"),
         ["chat.chip.motivate"] = ("💪 Motivate me to study", "💪 I-motivate ako mag-aral"),
         ["chat.thinking"] = ("TaraOwl is thinking...", "Nag-iisip si TaraOwl..."),
         ["chat.quiz.created"] = ("Done! I created \"{0}\" ({1} questions) under {2}.",
@@ -562,7 +563,16 @@ public static class Strings
         ["chat.err.ai"] = ("TaraOwl couldn't connect right now. Please try again in a moment!",
                            "Hindi maka-connect si TaraOwl ngayon. Subukan ulit maya-maya!"),
         ["chat.err.empty"] = ("Could you rephrase that study question for me?",
-                              "Puwede mo bang ulitin nang mas malinaw yung tanong mo?")
+                              "Puwede mo bang ulitin nang mas malinaw yung tanong mo?"),
+        ["guest.quiz.quota"] = ("Guest: {0} / {1} quizzes", "Guest: {0} / {1} na quiz"),
+        ["create.guest.limit"] = ("You reached the guest limit of {0} quizzes! Sign up for free to create unlimited quizzes.",
+                                  "Naabot mo na ang guest limit na {0} quiz! Mag-sign up nang libre para makagawa nang walang limit."),
+        ["ai.err.guestlimit"] = ("Guest accounts can create up to {0} quizzes. Sign up for free to generate more!",
+                                 "Hanggang {0} quiz lang ang puwede sa guest account. Mag-sign up nang libre para makagawa pa!"),
+        ["chat.guest.quizlimit"] = ("You already used all {0} guest quizzes! Create a free account so I can make unlimited quizzes for you.",
+                                    "Nagamit mo na ang lahat ng {0} guest quiz! Gumawa ng libreng account para magawan pa kita nang walang limit."),
+        ["library.guest.quota"] = ("Guest Library: {0} / {1} quizzes used — Sign up anytime to keep them permanently!",
+                                   "Guest Library: {0} / {1} na quiz ang nagamit — Mag-sign up kahit kailan para hindi mawala!")
 
     };
 };

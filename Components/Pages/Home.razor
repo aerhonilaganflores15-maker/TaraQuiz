@@ -188,7 +188,7 @@
             return;
         }
 
-        if (_p.IsAuthenticated && !string.IsNullOrEmpty(_p.UserId))
+        if (!string.IsNullOrEmpty(_p.UserId))
         {
             var items = await Quizzes.GetLibraryAsync(_p.UserId);
             var done = await Quizzes.GetAttemptSummariesAsync(_p.UserId);

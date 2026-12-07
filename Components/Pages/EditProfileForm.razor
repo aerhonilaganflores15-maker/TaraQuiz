@@ -12,8 +12,13 @@ else
         <a class="ep-back" href="/profile">← @T("profile.title")</a>
 
         <div class="ep-card">
-            <h1>@T("edit.title")</h1>
-            <p class="ep-muted">@T("edit.sub")</p>
+            <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
+                <TaraOwlMascot Pose="cheer" Anim="cheer" Size="56" />
+                <div>
+                    <h1>@T("edit.title")</h1>
+                    <p class="ep-muted" style="margin:0;">@T("edit.sub")</p>
+                </div>
+            </div>
 
             @if (!string.IsNullOrEmpty(_error))
             {
@@ -114,32 +119,25 @@ else
     .ep-card section { margin-bottom: 22px; }
     .ep-card h2 { margin: 0 0 10px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tz-main, #0f766e); }
     .ep-card h2.ep-sub { margin-top: 16px; }
-
     .ep-avatars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
     .ep-avatar { aspect-ratio: 1; border-radius: 50%; border: 3px solid transparent; font-size: 1.8rem; cursor: pointer; }
     .ep-avatar:hover { transform: translateY(-2px); }
     .ep-avatar.on { border-color: var(--tz-main, #0f766e); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.2); }
-
     .ep-input { width: 100%; box-sizing: border-box; font: inherit; font-weight: 600; padding: 12px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; background: #fff; color: var(--tz-ink, #102a2a); }
     .ep-input:focus { outline: none; border-color: var(--tz-main, #0f766e); }
     .ep-hint { margin: 6px 0 0; font-size: 0.85rem; color: #64748b; }
-
     .ep-chips { display: flex; flex-wrap: wrap; gap: 8px; }
     .ep-chip { font: inherit; font-weight: 600; padding: 10px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 99px; background: #fff; color: var(--tz-ink, #102a2a); cursor: pointer; }
     .ep-chip:hover { border-color: var(--tz-main, #0f766e); }
     .ep-chip.on { border-color: var(--tz-main, #0f766e); background: #e6f4f1; color: var(--tz-main, #0f766e); }
-
     .ep-switch { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--tz-line, #dcebe7); border-radius: 14px; background: var(--tz-bg, #f4faf8); cursor: pointer; }
     .ep-switch input { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--tz-main, #0f766e); }
     .ep-switch small { color: #64748b; }
-
     .ep-error { margin: 0 0 18px; padding: 12px 16px; border-radius: 12px; background: #fef2f2; color: #991b1b; font-weight: 600; }
-
     .ep-actions { display: flex; gap: 12px; }
     .ep-primary { flex: 2; padding: 14px; border: none; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 6px 16px rgba(15, 118, 110, 0.3); }
     .ep-primary:disabled { opacity: 0.6; cursor: default; }
     .ep-ghost { flex: 1; padding: 14px; text-align: center; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; color: #4a5568; font-weight: 700; text-decoration: none; }
-
     @@media (max-width: 480px) {
         .ep-avatars { grid-template-columns: repeat(4, 1fr); }
         .ep-card { padding: 20px; }
@@ -152,7 +150,6 @@ else
 
     private bool _loaded, _saving;
     private string? _error;
-
     private string _nick = "";
     private string _level = "";
     private string? _grade;
@@ -180,7 +177,6 @@ else
         _loaded = true;
     }
 
-    // Changing the level clears the grade, so a high school student can never keep "Fifth year".
     private void PickLevel(string code)
     {
         if (_level == code) return;
@@ -204,7 +200,6 @@ else
 
         if (result == ProfileSaveResult.Ok)
         {
-            // full reload so the top bar and sidebar show the new nickname and avatar too
             Nav.NavigateTo("/profile?saved=1", forceLoad: true);
             return;
         }

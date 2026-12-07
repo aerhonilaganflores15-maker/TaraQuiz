@@ -11,7 +11,7 @@
     </form>
     <div class="hm-chips">
         <button type="button" class="hm-chip" @onclick="QuickSubjectsAsync">@Tr("chat.chip.subjects")</button>
-        <button type="button" class="hm-chip" @onclick="QuickRizalAsync">@Tr("chat.chip.rizal")</button>
+        <button type="button" class="hm-chip" @onclick="QuickCreateAsync">@Tr("chat.chip.create")</button>
         <button type="button" class="hm-chip" @onclick="QuickMotivateAsync">@Tr("chat.chip.motivate")</button>
     </div>
 }
@@ -20,7 +20,7 @@ else
     <section class="tq-chat-stage" aria-label="@(Tr("chat.name"))">
         <header class="tq-chat-top">
             <div class="tq-chat-brand">
-                <TaraOwlMascot Pose="@OwlPose" Anim="@OwlAnim" Size="42" />
+                <TaraOwlMascot Pose="@OwlPose" Anim="@OwlAnim" Size="46" />
                 <div>
                     <b>@Tr("chat.name")</b>
                     <small>@Tr("chat.sub")</small>
@@ -37,7 +37,7 @@ else
             @if (Session.Messages.Count == 0)
             {
                 <div class="tq-msg assistant">
-                    <TaraOwlMascot Pose="wave" Anim="wave" Size="36" />
+                    <TaraOwlMascot Pose="wave" Anim="wave" Size="40" />
                     <div class="tq-bubble">@F("chat.welcome", Nickname ?? "")</div>
                 </div>
             }
@@ -47,7 +47,7 @@ else
                 <div class="tq-msg @msg.Role">
                     @if (msg.Role == "assistant")
                     {
-                        <TaraOwlMascot Pose="@MsgPose(msg)" Anim="none" Size="34" />
+                        <TaraOwlMascot Pose="@MsgPose(msg)" Anim="none" Size="38" />
                     }
                     <div class="tq-bubble">
                         @msg.Text
@@ -78,7 +78,7 @@ else
             @if (_sending)
             {
                 <div class="tq-msg assistant">
-                    <TaraOwlMascot Pose="think" Anim="think" Size="34" />
+                    <TaraOwlMascot Pose="think" Anim="think" Size="38" />
                     <div class="tq-bubble">@Tr("chat.thinking")</div>
                 </div>
             }
@@ -130,7 +130,7 @@ else
     private Task SubmitBarAsync() => SendTextAsync(_input);
     private Task SubmitExpandedAsync() => SendTextAsync(_input);
     private Task QuickSubjectsAsync() => SendTextAsync(Tr("chat.chip.subjects"));
-    private Task QuickRizalAsync() => SendTextAsync(Tr("chat.chip.rizal"));
+    private Task QuickCreateAsync() => SendTextAsync(Tr("chat.chip.create.prompt"));
     private Task QuickMotivateAsync() => SendTextAsync(Tr("chat.chip.motivate"));
 
     private Task ChooseMcAsync() => ChooseFormatAsync("multiple_choice");

@@ -10,6 +10,20 @@ namespace TaraQuiz.Services;
 /// </summary>
 public class QuizService
 {
+    public const int GuestMaxQuizzes = 5;
+
+    public virtual async Task<(int Count, int? Limit)> GetQuizQuotaAsync(string userId)
+    {
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var isGuest = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.IsGuestAccount)
+            .FirstOrDefaultAsync();
+        var count = await db.QuestionSets.AsNoTracking()
+            .CountAsync(q => q.CreatedByUserId == userId);
+        return (count, isGuest ? GuestMaxQuizzes : null);
+    }
     // Colors given to a new subject, one after the other
     private static readonly string[] Palette =
         { "#0f766e", "#f97316", "#2563eb", "#9333ea", "#dc2626", "#ca8a04", "#0891b2", "#16a34a" };
@@ -92,13 +106,23 @@ public class QuizService
     /// <summary>Saves a new quiz with its questions and choices in one go. Returns the new quiz id.</summary>
     public virtual async Task<int> SaveAsync(string userId, QuizInput input)
     {
+
         var problem = QuizRules.Validate(input);
         if (problem is not null)
             throw new InvalidOperationException($"Quiz is not valid: {problem.Key}");
 
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-
+        var isGuest = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.IsGuestAccount)
+            .FirstOrDefaultAsync();
+        if (isGuest)
+        {
+            var existingCount = await db.QuestionSets.CountAsync(q => q.CreatedByUserId == userId);
+            if (existingCount >= GuestMaxQuizzes)
+                throw new InvalidOperationException("GUEST_QUIZ_LIMIT");
+        }
         // ----- subject -----
         Subject subject;
         if (input.IsNewSubject)

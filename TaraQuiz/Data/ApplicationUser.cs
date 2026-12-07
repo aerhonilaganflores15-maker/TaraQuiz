@@ -30,6 +30,7 @@ namespace TaraQuiz.Data
         [MaxLength(2)] public string? Country { get; set; }           // ISO code, for example PH (optional)
         public bool IsProfilePrivate { get; set; } = true;            // private: nobody can search or see the profile
         public bool ShowFloatingAi { get; set; } = true;
+        public bool IsGuestAccount { get; set; } = false;
 
         // Navigation properties
         public virtual ICollection<Attempt> Attempts { get; set; } = new List<Attempt>();

@@ -35,6 +35,10 @@
 .flow-card.wizard { max-width: 560px; }
 
 .auth-logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
     font-size: 2rem;
     font-weight: 900;
     margin-bottom: 24px;
@@ -418,58 +422,82 @@ h1:focus-visible {
 #tq-top-fill { height: 100%; width: 0; background: linear-gradient(90deg, #0f766e, #f97316); transition: width 0.2s ease; }
 .st-card:has(.lang-wrap) { position: relative; z-index: 30 !important; }
 .tz-shell a.st-primary,
-.tz-shell a.st-linkbtn { color: #fff !important; 
+.tz-shell a.st-linkbtn { color: #fff !important; }
 
-/* ---------- TaraOwl Mascot Sprites & Page Animations ---------- */
-.tq-owl-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    overflow: hidden;
-    background: #e1e7e7;
-    border: 2px solid rgba(15, 118, 110, 0.16);
-    box-shadow: 0 8px 20px rgba(16, 42, 42, 0.08);
-    flex-shrink: 0;
+/* ---------- TaraOwl Animated SVG Character & Gestures ---------- */
+.owl-svg { display: block; flex-shrink: 0; overflow: visible; }
+.owl-whole, .owl-shadow, .owl-eyes, .owl-wing-wave, .owl-wing-think,
+.owl-wing-cheer-l, .owl-wing-cheer-r, .owl-wing-trophy-l, .owl-wing-trophy-r,
+.owl-wing-fly-l, .owl-wing-fly-r, .owl-foot-l, .owl-foot-r,
+.owl-book, .owl-think-dots, .owl-sparkles, .owl-wind {
+    transform-box: fill-box;
 }
-.tq-owl-sprite {
-    width: 100%;
-    height: 100%;
-    background-image: url('/images/taraowl.png');
-    background-repeat: no-repeat;
-    background-size: 200% 300%;
-}
-.tq-owl-sprite.pose-wave   { background-position: 0% 0%; }
-.tq-owl-sprite.pose-think  { background-position: 100% 0%; }
-.tq-owl-sprite.pose-cheer  { background-position: 0% 50%; }
-.tq-owl-sprite.pose-read   { background-position: 100% 50%; }
-.tq-owl-sprite.pose-trophy { background-position: 0% 100%; }
-.tq-owl-sprite.pose-fly    { background-position: 100% 100%; }
 
-@keyframes tq-owl-wave-anim {
-    0%, 100% { transform: translateY(0) rotate(0deg); }
-    50% { transform: translateY(-7px) rotate(-3deg); }
+@keyframes owl-blink {
+    0%, 92%, 100% { transform: scaleY(1); }
+    96% { transform: scaleY(0.08); }
 }
-@keyframes tq-owl-think-anim {
+@keyframes owl-bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+}
+@keyframes owl-wave-wing {
+    0%, 100% { transform: rotate(-14deg); }
+    25% { transform: rotate(18deg); }
+    50% { transform: rotate(-10deg); }
+    75% { transform: rotate(16deg); }
+}
+@keyframes owl-think-tap {
+    0%, 100% { transform: rotate(0deg); }
+    50% { transform: rotate(-6deg); }
+}
+@keyframes owl-dots-pulse {
+    0%, 100% { opacity: 0.35; transform: translateY(0); }
+    50% { opacity: 1; transform: translateY(-3px); }
+}
+@keyframes owl-read-sway {
+    0%, 100% { transform: rotate(-2deg) translateY(0); }
+    50% { transform: rotate(2deg) translateY(-2px); }
+}
+@keyframes owl-book-tilt {
     0%, 100% { transform: rotate(0deg) scale(1); }
-    50% { transform: rotate(4deg) scale(1.04); }
+    50% { transform: rotate(-1.5deg) scale(1.02); }
 }
-@keyframes tq-owl-read-anim {
-    0%, 100% { transform: translateY(0) rotate(-1.5deg); }
-    50% { transform: translateY(-4px) rotate(1.5deg); }
+@keyframes owl-jump {
+    0%, 100% { transform: translateY(0); }
+    45% { transform: translateY(-10px); }
 }
-@keyframes tq-owl-cheer-anim {
-    0%, 100% { transform: translateY(0) scale(1); }
-    40% { transform: translateY(-10px) scale(1.06); }
-    70% { transform: translateY(-3px) scale(0.98); }
+@keyframes owl-shadow-jump {
+    0%, 100% { transform: scaleX(1); opacity: 0.85; }
+    45% { transform: scaleX(0.7); opacity: 0.45; }
 }
-@keyframes tq-owl-trophy-anim {
-    0%, 100% { transform: translateY(0) rotate(0deg); box-shadow: 0 8px 20px rgba(249,115,22,0.22); }
-    50% { transform: translateY(-6px) rotate(2deg); box-shadow: 0 14px 28px rgba(249,115,22,0.34); }
+@keyframes owl-flap-l {
+    0%, 100% { transform: rotate(8deg); }
+    50% { transform: rotate(-26deg); }
 }
-@keyframes tq-owl-stride {
-    0%, 100% { transform: translateY(0) rotate(-4deg); }
-    50% { transform: translateY(-10px) rotate(5deg); }
+@keyframes owl-flap-r {
+    0%, 100% { transform: rotate(-8deg); }
+    50% { transform: rotate(26deg); }
+}
+@keyframes owl-foot-stride-l {
+    0%, 100% { transform: translateY(0) rotate(-14deg); }
+    50% { transform: translateY(-7px) rotate(18deg); }
+}
+@keyframes owl-foot-stride-r {
+    0%, 100% { transform: translateY(-7px) rotate(18deg); }
+    50% { transform: translateY(0) rotate(-14deg); }
+}
+@keyframes owl-trophy-lift {
+    0%, 100% { transform: rotate(0deg) translateY(0); }
+    50% { transform: rotate(-10deg) translateY(-4px); }
+}
+@keyframes owl-sparkle {
+    0%, 100% { opacity: 0.35; transform: scale(0.85); }
+    50% { opacity: 1; transform: scale(1.18); }
+}
+@keyframes owl-wind-streak {
+    0%, 100% { opacity: 0.3; transform: translateX(0); }
+    50% { opacity: 0.85; transform: translateX(-5px); }
 }
 @keyframes tq-owl-dash-x {
     0% { transform: translateX(-85px); }
@@ -478,14 +506,36 @@ h1:focus-visible {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .tq-anim-wave   { animation: tq-owl-wave-anim 2.8s ease-in-out infinite; }
-    .tq-anim-think  { animation: tq-owl-think-anim 2.4s ease-in-out infinite; }
-    .tq-anim-read   { animation: tq-owl-read-anim 3.2s ease-in-out infinite; }
-    .tq-anim-cheer  { animation: tq-owl-cheer-anim 1.9s ease-in-out infinite; }
-    .tq-anim-trophy { animation: tq-owl-trophy-anim 2.5s ease-in-out infinite; }
-    .tq-anim-run    { animation: tq-owl-stride 0.55s ease-in-out infinite; }
+    .owl-svg:not(.owl-static) .owl-eyes { transform-origin: center; animation: owl-blink 4s infinite; }
+
+    .owl-state-wave .owl-whole { transform-origin: bottom center; animation: owl-bob 2.6s ease-in-out infinite; }
+    .owl-state-wave .owl-wing-wave { transform-origin: 15% 85%; animation: owl-wave-wing 1.8s ease-in-out infinite; }
+
+    .owl-state-think .owl-whole { transform-origin: bottom center; animation: owl-bob 3s ease-in-out infinite; }
+    .owl-state-think .owl-wing-think { transform-origin: 85% 40%; animation: owl-think-tap 2s ease-in-out infinite; }
+    .owl-state-think .owl-think-dots { transform-origin: center; animation: owl-dots-pulse 1.5s ease-in-out infinite; }
+
+    .owl-state-read .owl-whole { transform-origin: bottom center; animation: owl-read-sway 3s ease-in-out infinite; }
+    .owl-state-read .owl-book { transform-origin: center; animation: owl-book-tilt 2.4s ease-in-out infinite; }
+
+    .owl-state-cheer .owl-whole { transform-origin: bottom center; animation: owl-jump 1.3s ease-in-out infinite; }
+    .owl-state-cheer .owl-shadow { transform-origin: center; animation: owl-shadow-jump 1.3s ease-in-out infinite; }
+    .owl-state-cheer .owl-wing-cheer-l { transform-origin: 85% 80%; animation: owl-flap-l 0.65s ease-in-out infinite; }
+    .owl-state-cheer .owl-wing-cheer-r { transform-origin: 15% 80%; animation: owl-flap-r 0.65s ease-in-out infinite; }
+
+    .owl-state-trophy .owl-whole { transform-origin: bottom center; animation: owl-bob 2.4s ease-in-out infinite; }
+    .owl-state-trophy .owl-wing-trophy-l { transform-origin: 85% 80%; animation: owl-trophy-lift 2s ease-in-out infinite; }
+    .owl-state-trophy .owl-wing-trophy-r { transform-origin: 15% 80%; animation: owl-flap-r 2.2s ease-in-out infinite; }
+    .owl-state-trophy .owl-sparkles { transform-origin: center; animation: owl-sparkle 1.6s ease-in-out infinite; }
+
+    .owl-state-fly .owl-whole { transform-origin: center; animation: owl-bob 0.45s ease-in-out infinite; }
+    .owl-state-fly .owl-wing-fly-l { transform-origin: 88% 85%; animation: owl-flap-l 0.4s ease-in-out infinite; }
+    .owl-state-fly .owl-wing-fly-r { transform-origin: 12% 85%; animation: owl-flap-r 0.4s ease-in-out infinite; }
+    .owl-state-fly .owl-foot-l { transform-origin: top center; animation: owl-foot-stride-l 0.4s ease-in-out infinite; }
+    .owl-state-fly .owl-foot-r { transform-origin: top center; animation: owl-foot-stride-r 0.4s ease-in-out infinite; }
+    .owl-state-fly .owl-wind { animation: owl-wind-streak 0.5s ease-in-out infinite; }
+
     .tq-splash-runner { animation: tq-owl-dash-x 2.2s ease-in-out infinite; }
-    .tq-owl-run { animation: tq-owl-stride 0.45s ease-in-out infinite; }
 }
 
 .tq-splash-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
@@ -571,46 +621,130 @@ h1:focus-visible {
 }
 .tq-chat-form input:focus { border-color: var(--tz-main, #0f766e); }
 
-/* ---------- Floating TaraOwl Widget ---------- */
-.tq-fab {
-    position: fixed; right: 24px; bottom: 24px; z-index: 900;
-    display: flex; align-items: center; gap: 8px;
-    padding: 6px 14px 6px 6px; border-radius: 99px;
-    background: #fff; border: 2px solid var(--tz-main, #0f766e);
+/* ---------- Floating TaraOwl Morphing Widget ---------- */
+.tq-dock {
+    position: fixed;
+    right: 24px;
+    bottom: 20px;
+    z-index: 940;
+    width: 158px;
+    height: 54px;
+    border-radius: 99px;
+    background: #fff;
+    border: 2px solid var(--tz-main, #0f766e);
     box-shadow: 0 10px 28px rgba(15, 118, 110, 0.22);
-    cursor: pointer; font: inherit; font-weight: 800; color: var(--tz-ink, #102a2a);
-    transition: transform 0.16s ease;
+    overflow: hidden;
+    transform-origin: bottom right;
+    transition:
+        width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 0.26s ease,
+        border-color 0.26s ease,
+        box-shadow 0.34s ease,
+        transform 0.16s ease;
 }
-.tq-fab:hover { transform: translateY(-3px); }
-@media (max-width: 700px) { .tq-fab { bottom: 76px; right: 14px; } }
+.tq-dock:not(.open):hover { transform: translateY(-3px); }
+.tq-dock.open {
+    width: 370px;
+    max-width: calc(100vw - 24px);
+    height: 440px;
+    max-height: calc(100vh - 96px);
+    border-radius: 22px;
+    background: var(--tz-bg, #f4faf8);
+    border: 1px solid var(--tz-line, #dcebe7);
+    box-shadow: 0 18px 46px rgba(16, 42, 42, 0.22);
+}
+@media (max-width: 700px) {
+    .tq-dock { right: 12px; bottom: 72px; }
+    .tq-dock.open { height: 420px; max-height: calc(100vh - 140px); }
+}
 
-.tq-pop {
-    position: fixed; right: 24px; bottom: 92px; z-index: 940;
-    width: min(370px, calc(100vw - 24px)); height: min(510px, calc(100vh - 120px));
-    background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7);
-    border-radius: 22px; box-shadow: 0 18px 46px rgba(16, 42, 42, 0.2);
-    display: flex; flex-direction: column; overflow: hidden;
-    animation: tq-chat-pop 0.18s ease-out;
+.tq-fab-face {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 14px 0 6px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 800;
+    color: var(--tz-ink, #102a2a);
+    opacity: 1;
+    transform: scale(1);
+    transition: opacity 0.16s ease 0.08s, transform 0.2s ease;
 }
-@media (max-width: 700px) { .tq-pop { right: 12px; bottom: 138px; } }
+.tq-dock.open .tq-fab-face {
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.86);
+    transition: opacity 0.12s ease, transform 0.16s ease;
+}
+
+.tq-pop-face {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.95);
+    transition: opacity 0.14s ease, transform 0.2s ease;
+}
+.tq-dock.open .tq-pop-face {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+    transition: opacity 0.22s ease 0.1s, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.04s;
+}
 .tq-pop-head {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--tz-line, #dcebe7);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    background: #fff;
+    border-bottom: 1px solid var(--tz-line, #dcebe7);
+    flex-shrink: 0;
+}
+.tq-pop-head .tq-chat-top-right {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
 }
 .tq-pop-body {
-    flex: 1; overflow-y: auto; padding: 14px;
-    display: flex; flex-direction: column; gap: 10px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
 }
 .tq-pop-foot {
-    display: flex; gap: 8px; padding: 10px 12px;
-    background: #fff; border-top: 1px solid var(--tz-line, #dcebe7);
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+    background: #fff;
+    border-top: 1px solid var(--tz-line, #dcebe7);
+    flex-shrink: 0;
 }
 .tq-pop-foot input {
-    flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--tz-line, #dcebe7);
-    border-radius: 12px; font: inherit; font-size: 0.9rem; outline: none;
+    flex: 1;
+    min-width: 0;
+    padding: 9px 12px;
+    border: 1px solid var(--tz-line, #dcebe7);
+    border-radius: 12px;
+    font: inherit;
+    font-size: 0.9rem;
+    outline: none;
 }
 .tq-pop-foot input:focus { border-color: var(--tz-main, #0f766e); }
-
 /* Question Mode Segmented Pills */
 .ai-qmode { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .ai-qmode-btn {
@@ -618,4 +752,4 @@ h1:focus-visible {
     border-radius: 12px; padding: 8px 14px; font: inherit; font-size: 0.9rem; font-weight: 700;
     cursor: pointer; transition: all 0.15s ease;
 }
-.ai-qmode-btn.on { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }}
+.ai-qmode-btn.on { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }

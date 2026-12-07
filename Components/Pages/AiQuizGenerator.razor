@@ -1,6 +1,7 @@
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Forms
 @inject AiQuizGeneratorService Generator
+@inject QuizService Quizzes
 @inject AuthenticationStateProvider Auth
 @implements IDisposable
 
@@ -13,7 +14,13 @@
                 <p class="qz-muted">@Tr("ai.sub")</p>
             </div>
         </div>
-        <span class="qz-tag">@F("ai.quota", _usedToday, _dailyLimit)</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            @if (_guestLimit is int gl)
+            {
+                <span class="qz-tag">@F("guest.quiz.quota", _quizCount, gl)</span>
+            }
+            <span class="qz-tag">@F("ai.quota", _usedToday, _dailyLimit)</span>
+        </div>
     </div>
 
     <div class="qz-card">
@@ -69,8 +76,7 @@
         }
 
         <div class="qz-actions">
-            <button type="button" class="qz-btn accent" @onclick="SubmitAsync"
-                    disabled="@(_submitting || _usedToday >= _dailyLimit)">
+            <button type="button" class="qz-btn accent" @onclick="SubmitAsync" disabled="@IsGenerateDisabled">
                 @(_submitting ? Tr("ai.generating") : Tr("ai.generate"))
             </button>
         </div>
@@ -85,6 +91,8 @@
     private string _userId = "";
     private int _usedToday;
     private int _dailyLimit = 5;
+    private int _quizCount;
+    private int? _guestLimit;
     private string _pastedText = "";
     private string _instruction = "";
     private string _questionMode = "both";
@@ -104,6 +112,8 @@
     private string McClass => _questionMode == "multiple_choice" ? "on" : "";
     private string IdClass => _questionMode == "identification" ? "on" : "";
     private string JobAlertClass => _job?.Status == "failed" ? "bad" : "ok";
+    private bool AtGuestLimit => _guestLimit is int gl && _quizCount >= gl;
+    private bool IsGenerateDisabled => _submitting || _usedToday >= _dailyLimit || AtGuestLimit;
 
     private void SelectBoth() => _questionMode = "both";
     private void SelectMc() => _questionMode = "multiple_choice";
@@ -116,12 +126,17 @@
     {
         var state = await Auth.GetAuthenticationStateAsync();
         _userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+
         if (!string.IsNullOrWhiteSpace(InitialTopic))
             _instruction = InitialTopic;
 
         if (!string.IsNullOrEmpty(_userId))
         {
             (_usedToday, _dailyLimit) = await Generator.GetDailyUsageAsync(_userId);
+            (_quizCount, _guestLimit) = await Quizzes.GetQuizQuotaAsync(_userId);
+            if (_guestLimit is int gl && _quizCount >= gl)
+                _error = F("ai.err.guestlimit", gl);
+
             _job = await Generator.GetLatestJobAsync(_userId);
             if (_job is not null && _job.Status is "queued" or "running")
                 StartPolling(_job.JobId);
@@ -148,7 +163,7 @@
     private async Task SubmitAsync()
     {
         _error = null;
-        if (_submitting || string.IsNullOrEmpty(_userId)) return;
+        if (_submitting || string.IsNullOrEmpty(_userId) || AtGuestLimit) return;
         _submitting = true;
         try
         {
@@ -194,15 +209,21 @@
         _cts = new CancellationTokenSource();
         _timer?.Dispose();
         _timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
-
         _ = InvokeAsync(async () =>
         {
             var token = _cts.Token;
             while (!token.IsCancellationRequested)
             {
-                _job = await Generator.GetJobAsync(_userId, jobId);
+                _job = await Generator.GetLatestJobAsync(_userId) is { JobId: var latestId } && latestId == jobId
+                    ? await Generator.GetJobAsync(_userId, jobId)
+                    : await Generator.GetJobAsync(_userId, jobId);
                 StateHasChanged();
-                if (_job is null || _job.Status is "completed" or "failed") break;
+                if (_job is null || _job.Status is "completed" or "failed")
+                {
+                    (_quizCount, _guestLimit) = await Quizzes.GetQuizQuotaAsync(_userId);
+                    StateHasChanged();
+                    break;
+                }
                 if (!await _timer.WaitForNextTickAsync(token)) break;
             }
         });

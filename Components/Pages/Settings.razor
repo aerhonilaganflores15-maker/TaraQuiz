@@ -7,7 +7,9 @@
 {
     <div class="qz-page">
         <div class="qz-guest-card">
-            <div class="qz-guest-emoji" aria-hidden="true">⚙️</div>
+            <div class="qz-guest-emoji" aria-hidden="true" style="display:flex;justify-content:center;">
+                <TaraOwlMascot Pose="wave" Anim="wave" Size="76" />
+            </div>
             <h1>@L["settings.guest.title"]</h1>
             <p>@L["settings.guest.body"]</p>
             <div class="qz-guest-actions">
@@ -20,8 +22,13 @@
 else
 {
     <div class="st-page">
-        <h1>@L["settings.title"]</h1>
-        <p class="st-sub">@L["settings.sub"]</p>
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px;">
+            <TaraOwlMascot Pose="wave" Anim="wave" Size="60" />
+            <div>
+                <h1>@L["settings.title"]</h1>
+                <p class="st-sub" style="margin:0;">@L["settings.sub"]</p>
+            </div>
+        </div>
 
         @if (Ai == "saved")
         {

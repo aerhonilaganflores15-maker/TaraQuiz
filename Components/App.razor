@@ -8,7 +8,7 @@
 		<link rel="stylesheet" href='@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]' />
 		<link rel="stylesheet" href='@Assets["app.css"]' />
 		<link rel="stylesheet" href='@Assets["TaraQuiz.styles.css"]' />
-		<link rel="stylesheet" href="tara.css?v=5" />
+		<link rel="stylesheet" href="tara.css?v=7" />
 		<ImportMap />
 		<link rel="icon" type="image/png" href="favicon.png" />
 		<script src="js/splash.js"></script>
@@ -18,9 +18,62 @@
 		<div id="tq-splash" data-permanent="" aria-label="Loading">
 			<div class="tq-splash-stage">
 				<div class="tq-splash-runner" aria-hidden="true">
-					<div class="tq-owl-badge tq-owl-run" style="width:76px;height:76px;">
-						<div class="tq-owl-sprite pose-fly"></div>
-					</div>
+					<svg class="owl-svg owl-state-fly" width="96" height="96" viewBox="0 0 120 120" fill="none">
+						<defs>
+							<radialGradient id="spBody" cx="42%" cy="32%" r="68%">
+								<stop offset="0%" stop-color="#7c4727" />
+								<stop offset="65%" stop-color="#583018" />
+								<stop offset="100%" stop-color="#3e200f" />
+							</radialGradient>
+							<radialGradient id="spFace" cx="50%" cy="40%" r="65%">
+								<stop offset="0%" stop-color="#f8b25d" />
+								<stop offset="100%" stop-color="#e37c24" />
+							</radialGradient>
+							<radialGradient id="spBelly" cx="50%" cy="35%" r="65%">
+								<stop offset="0%" stop-color="#fce0be" />
+								<stop offset="100%" stop-color="#ebb988" />
+							</radialGradient>
+						</defs>
+						<ellipse class="owl-shadow" cx="60" cy="110" rx="26" ry="5" fill="rgba(16,42,42,0.13)" />
+						<g class="owl-whole">
+							<g class="owl-wind" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round">
+								<line x1="6" y1="48" x2="22" y2="48" />
+								<line x1="2" y1="62" x2="18" y2="62" />
+								<line x1="9" y1="76" x2="23" y2="76" />
+							</g>
+							<g class="owl-foot-l">
+								<path d="M44 97 L40 105 M47 97 L47 106 M50 97 L53 105" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" />
+							</g>
+							<g class="owl-foot-r">
+								<path d="M70 97 L67 105 M73 97 L73 106 M76 97 L80 105" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" />
+							</g>
+							<g class="owl-wing-fly-l">
+								<path d="M31 66 C14 54, 8 36, 17 31 C24 38, 30 48, 35 60 Z" fill="url(#spBody)" />
+							</g>
+							<ellipse cx="60" cy="64" rx="31" ry="34" fill="url(#spBody)" />
+							<path d="M35 37 C26 28, 24 20, 31 23 C33 25, 37 30, 40 34 Z" fill="url(#spBody)" />
+							<path d="M40 33 C34 24, 35 17, 40 21 C42 24, 44 29, 45 33 Z" fill="url(#spBody)" />
+							<path d="M85 37 C94 28, 96 20, 89 23 C87 25, 83 30, 80 34 Z" fill="url(#spBody)" />
+							<path d="M80 33 C86 24, 85 17, 80 21 C78 24, 76 29, 75 33 Z" fill="url(#spBody)" />
+							<ellipse cx="60" cy="79" rx="21.5" ry="18.5" fill="url(#spBelly)" />
+							<path d="M48 73 Q51 77 54 73 M57 73 Q60 77 63 73 M66 73 Q69 77 72 73" stroke="#d99b6c" stroke-width="2.2" stroke-linecap="round" fill="none" />
+							<path d="M52 82 Q55 86 58 82 M62 82 Q65 86 68 82" stroke="#d99b6c" stroke-width="2.2" stroke-linecap="round" fill="none" />
+							<circle cx="47.5" cy="49" r="14.5" fill="url(#spFace)" />
+							<circle cx="72.5" cy="49" r="14.5" fill="url(#spFace)" />
+							<path d="M44 59 Q60 66 76 59 L74 44 L46 44 Z" fill="url(#spFace)" />
+							<g class="owl-eyes">
+								<circle cx="47.5" cy="48.5" r="8.2" fill="#2c1509" />
+								<circle cx="72.5" cy="48.5" r="8.2" fill="#2c1509" />
+								<circle cx="45" cy="45.5" r="2.9" fill="#ffffff" />
+								<circle cx="70" cy="45.5" r="2.9" fill="#ffffff" />
+							</g>
+							<path d="M56.5 56 Q60 64 63.5 56 Z" fill="#991b1b" />
+							<path d="M55 53 Q60 50 65 53 L60 60 Z" fill="#fbbf24" stroke="#d97706" stroke-width="0.9" stroke-linejoin="round" />
+							<g class="owl-wing-fly-r">
+								<path d="M89 66 C106 54, 112 36, 103 31 C96 38, 90 48, 85 60 Z" fill="url(#spBody)" />
+							</g>
+						</g>
+					</svg>
 				</div>
 				<div class="tq-splash-bar">
 					<div id="tq-splash-fill"></div>

@@ -97,6 +97,7 @@ else
 
         <div class="pq-card">
             <div class="pq-top">
+                <TaraOwlMascot Pose="@PlayOwlPose" Anim="@PlayOwlAnim" Size="38" />
                 <span class="pq-topic">@_topicLabel</span>
                 <div class="pq-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Progress">
                     <div class="pq-fill" style="width:@(Progress)%"></div>
@@ -318,6 +319,9 @@ else
     private readonly HashSet<int> _wrongIds = new();
     private int _wrongCount;
     private bool _inputWrong, _shake;
+
+    private string PlayOwlPose => !_checked ? "read" : (_isCorrect ? "cheer" : "think");
+    private string PlayOwlAnim => !_checked ? "read" : (_isCorrect ? "cheer" : "think");
 
     private int MaxTries => IsText ? 3 : 2;
     private int TriesLeft => Math.Max(0, MaxTries - _wrongCount);

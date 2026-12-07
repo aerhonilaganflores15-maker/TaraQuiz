@@ -195,6 +195,9 @@ namespace TaraQuiz.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("varchar(300)");
 
+                    b.Property<bool>("IsGuestAccount")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<bool>("IsProfilePrivate")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("tinyint(1)")

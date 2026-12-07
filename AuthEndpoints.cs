@@ -66,6 +66,44 @@ public static class AuthEndpoints
 
             var lang = Localizer.Normalize(ctx.Request.Cookies[Localizer.CookieName]);
 
+            // If currently browsing as a Guest, upgrade that guest account in-place
+            // so all quizzes, attempts, and TaraOwl history are preserved.
+            var currentGuest = ctx.User.Identity?.IsAuthenticated == true
+                ? await userManager.GetUserAsync(ctx.User)
+                : null;
+
+            if (currentGuest is not null && currentGuest.IsGuestAccount)
+            {
+                foreach (var validator in userManager.PasswordValidators)
+                {
+                    var vr = await validator.ValidateAsync(userManager, currentGuest, password);
+                    if (!vr.Succeeded)
+                        return Fail("signup", "weak", null);
+                }
+
+                var existingEmail = await userManager.FindByEmailAsync(cleanEmail!);
+                if (existingEmail is not null)
+                    return Fail("signup", "duplicate", null);
+
+                currentGuest.UserName = cleanEmail;
+                currentGuest.Email = cleanEmail;
+                currentGuest.IsGuestAccount = false;
+                currentGuest.PreferredLanguage = Localizer.ToStored(lang);
+
+                var updRes = await userManager.UpdateAsync(currentGuest);
+                if (!updRes.Succeeded)
+                {
+                    var dup = updRes.Errors.Any(e => e.Code == "DuplicateUserName" || e.Code == "DuplicateEmail");
+                    return Fail("signup", dup ? "duplicate" : "generic", null);
+                }
+
+                if (string.IsNullOrEmpty(currentGuest.PasswordHash))
+                    await userManager.AddPasswordAsync(currentGuest, password);
+
+                await signInManager.SignInAsync(currentGuest, isPersistent: true);
+                return Results.Redirect("/home");
+            }
+
             var user = new ApplicationUser
             {
                 UserName = cleanEmail,
@@ -168,9 +206,7 @@ public static class AuthEndpoints
         });
 
         // ---------------- GUEST: CLEAR (used by wwwroot/js/guest-tab.js) ----------------
-        // A guest only lives in one tab. When a new tab opens, the old guest cookie is removed.
-        // Returns "1" when there was a guest cookie (the page then reloads), otherwise "0".
-        // This never touches the sign-in cookie, so signed-in users are not affected.
+        // Clears legacy guest cookie without disturbing session-authenticated guest or real accounts.
         app.MapPost("/guest/clear", (HttpContext ctx) =>
         {
             var had = GuestCookie.Read(ctx) is not null;

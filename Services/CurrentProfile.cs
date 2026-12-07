@@ -44,7 +44,8 @@ public sealed class CurrentProfile
                 return new ProfileInfo
                 {
                     UserId = user.Id,
-                    IsAuthenticated = true,
+                    IsAuthenticated = !user.IsGuestAccount,
+                    IsGuest = user.IsGuestAccount,
                     OnboardingCompleted = user.OnboardingCompleted,
                     Nickname = user.Nickname,
                     FullName = user.FullName,

@@ -80,6 +80,17 @@ public sealed class AiQuizGeneratorService
 
         var normMode = NormalizeQuestionMode(questionMode);
 
+        var isGuest = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.IsGuestAccount)
+            .FirstOrDefaultAsync();
+        if (isGuest)
+        {
+            var guestQuizCount = await db.QuestionSets.CountAsync(q => q.CreatedByUserId == userId);
+            if (guestQuizCount >= QuizService.GuestMaxQuizzes)
+                return new(false, 0, "ai.err.guestlimit", QuizService.GuestMaxQuizzes);
+        }
+
         var doc = new Document
         {
             FileName = $"{Guid.NewGuid():N}_{SanitizeName(fileName)}",
@@ -169,7 +180,9 @@ public sealed class AiQuizGeneratorService
         var normMode = NormalizeQuestionMode(questionMode);
         var lang = DetectSimpleLanguage(topic, fallbackUiLang);
         var modeInstruction = GetQuestionModePrompt(normMode, count);
-
+        var (existingCount, guestLimit) = await _quizzes.GetQuizQuotaAsync(userId);
+        if (guestLimit is int gl && existingCount >= gl)
+            return new(false, 0, null, null, 0, "GUEST_QUIZ_LIMIT");
         var sys = $$"""
             You are TaraOwl, TaraQuiz's study quiz generator.
             Create an accurate, well-structured study quiz on the requested topic.
@@ -282,7 +295,16 @@ public sealed class AiQuizGeneratorService
 
             subjectName = Clamp(plan.SubjectName, QuizRules.NameMax, "Study Notes");
             var language = plan.Language.Equals("Filipino", StringComparison.OrdinalIgnoreCase) ? "Filipino" : "English";
-            var batches = plan.Batches.Take(maxForLength).ToList();
+            var (existingQuizCount, guestLimit) = await _quizzes.GetQuizQuotaAsync(userId);
+            var maxRoom = guestLimit is int gl
+                ? Math.Max(0, gl - existingQuizCount)
+                : maxForLength;
+            if (maxRoom <= 0)
+            {
+                await UpdateJobAsync(jobId, "failed", "Guest limit reached (5 quizzes max).", new JobResponsePayload(subjectName, createdIds));
+                return;
+            }
+            var batches = plan.Batches.Take(Math.Min(maxForLength, maxRoom)).ToList();
             var seenQuestions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string? lastBatchError = null;
 

@@ -60,7 +60,8 @@ public static class AppEndpoints
             [FromForm] string? purposes,
             [FromForm] string? interests,
             [FromForm] string? referral,
-            UserManager<ApplicationUser> userManager) =>
+            UserManager<ApplicationUser> userManager,
+            SignInManager<ApplicationUser> signInManager) =>
         {
             var cleanNickname = OnboardingOptions.CleanNickname(nickname);
             var cleanLevel = OnboardingOptions.CleanLevel(level);
@@ -86,7 +87,7 @@ public static class AppEndpoints
 
             if (user is not null)
             {
-                // Has an account: save the answers in the database.
+                // Existing account or guest session: update onboarding answers in the database.
                 user.Nickname = cleanNickname;
                 user.EducationLevel = cleanLevel;
                 user.GradeOrYear = cleanGrade;
@@ -110,16 +111,38 @@ public static class AppEndpoints
             }
             else
             {
-                // Guest: keep the answers in a cookie only. Nothing goes to the database.
-                GuestCookie.Write(ctx, new GuestProfile
+                // Guest: create a lightweight guest account (5 quizzes max, 10 TaraOwl chats)
+                // and sign in for this session so quizzes & attempts save cleanly.
+                user = new ApplicationUser
                 {
+                    UserName = $"guest_{Guid.NewGuid():N}",
+                    IsGuestAccount = true,
                     Nickname = cleanNickname,
                     EducationLevel = cleanLevel,
                     GradeOrYear = cleanGrade,
                     Purposes = cleanPurposes,
                     Interests = cleanInterests,
-                    Referral = cleanReferral
-                });
+                    Referral = cleanReferral,
+                    OnboardingCompleted = true,
+                    PreferredLanguage = Localizer.ToStored(
+                        Localizer.Normalize(ctx.Request.Cookies[Localizer.CookieName])),
+                    LastActivity = DateTime.UtcNow,
+                    ShowFloatingAi = true
+                };
+
+                try
+                {
+                    var createRes = await userManager.CreateAsync(user);
+                    if (!createRes.Succeeded)
+                        return Results.Redirect("/welcome?error=invalid");
+                }
+                catch (DbUpdateException)
+                {
+                    return Results.Redirect("/welcome?error=taken");
+                }
+
+                GuestCookie.Clear(ctx);
+                await signInManager.SignInAsync(user, isPersistent: false);
             }
 
             return Results.Redirect("/home");

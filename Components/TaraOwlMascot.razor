@@ -1,30 +1,229 @@
-<div class="tq-owl-badge @AnimClass" style="width:@(Size)px;height:@(Size)px;" aria-hidden="true">
-	<div class="tq-owl-sprite @PoseClass"></div>
-</div>
+<svg class="owl-svg @RootStateClass" width="@Size" height="@Size" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+	<defs>
+		<radialGradient id="@IdBody" cx="42%" cy="32%" r="68%">
+			<stop offset="0%" stop-color="#7c4727" />
+			<stop offset="65%" stop-color="#583018" />
+			<stop offset="100%" stop-color="#3e200f" />
+		</radialGradient>
+		<radialGradient id="@IdFace" cx="50%" cy="40%" r="65%">
+			<stop offset="0%" stop-color="#f8b25d" />
+			<stop offset="100%" stop-color="#e37c24" />
+		</radialGradient>
+		<radialGradient id="@IdBelly" cx="50%" cy="35%" r="65%">
+			<stop offset="0%" stop-color="#fce0be" />
+			<stop offset="100%" stop-color="#ebb988" />
+		</radialGradient>
+		<linearGradient id="@IdGold" x1="0%" y1="0%" x2="100%" y2="100%">
+			<stop offset="0%" stop-color="#fde047" />
+			<stop offset="100%" stop-color="#d97706" />
+		</linearGradient>
+	</defs>
 
-@code{
+	<!-- Dynamic floor shadow -->
+	<ellipse class="owl-shadow" cx="60" cy="110" rx="26" ry="5" fill="rgba(16,42,42,0.13)" />
+
+	<g class="owl-whole">
+		@if (NormPose == "fly")
+		{
+		<!-- Speed wind lines -->
+		<g class="owl-wind" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round">
+			<line x1="6" y1="48" x2="22" y2="48" />
+			<line x1="2" y1="62" x2="18" y2="62" />
+			<line x1="9" y1="76" x2="23" y2="76" />
+		</g>
+		}
+
+		<!-- Feet -->
+		<g class="owl-foot-l" fill="#f59e0b" stroke="#c2410c" stroke-width="1.2">
+			<path d="M44 97 L40 105 M47 97 L47 106 M50 97 L53 105" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" />
+		</g>
+		<g class="owl-foot-r" fill="#f59e0b" stroke="#c2410c" stroke-width="1.2">
+			<path d="M70 97 L67 105 M73 97 L73 106 M76 97 L80 105" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" />
+		</g>
+
+		<!-- Left Wing -->
+		@if (NormPose == "fly")
+		{
+		<g class="owl-wing-fly-l">
+			<path d="M31 66 C14 54, 8 36, 17 31 C24 38, 30 48, 35 60 Z" fill="@FillBody" />
+			<path d="M18 39 C22 46, 26 52, 31 59" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" opacity="0.55" />
+		</g>
+		}
+		else if (NormPose == "cheer")
+		{
+		<g class="owl-wing-cheer-l">
+			<path d="M31 64 C16 54, 11 36, 20 33 C27 39, 32 50, 35 60 Z" fill="@FillBody" />
+		</g>
+		}
+		else if (NormPose == "trophy")
+		{
+		<g class="owl-wing-trophy-l">
+			<path d="M31 66 C20 62, 16 52, 22 47 C27 51, 32 58, 34 64 Z" fill="@FillBody" />
+			<!-- Gold Trophy -->
+			<g transform="translate(8,28)">
+				<path d="M6 12 H18 L16 22 C15 26, 9 26, 8 22 Z" fill="@FillGold" />
+				<path d="M6 14 C2 14, 2 20, 6 20 M18 14 C22 14, 22 20, 18 20" stroke="#f59e0b" stroke-width="2" fill="none" />
+				<rect x="10.5" y="24" width="3" height="5" fill="#d97706" />
+				<rect x="7" y="29" width="10" height="3.5" rx="1.2" fill="#583018" />
+			</g>
+		</g>
+		}
+		else if (NormPose == "read")
+		{
+		<g class="owl-wing-rest-l">
+			<path d="M33 65 C24 72, 27 86, 39 83 C39 76, 37 69, 35 65 Z" fill="@FillBody" />
+		</g>
+		}
+		else
+		{
+		<g class="owl-wing-rest-l">
+			<path d="M31 58 C23 68, 25 84, 33 86 C35 77, 35 66, 33 58 Z" fill="@FillBody" />
+		</g>
+		}
+
+		<!-- Body & Head -->
+		<ellipse cx="60" cy="64" rx="31" ry="34" fill="@FillBody" />
+
+		<!-- Ear Tufts -->
+		<path d="M35 37 C26 28, 24 20, 31 23 C33 25, 37 30, 40 34 Z" fill="@FillBody" />
+		<path d="M40 33 C34 24, 35 17, 40 21 C42 24, 44 29, 45 33 Z" fill="@FillBody" />
+		<path d="M85 37 C94 28, 96 20, 89 23 C87 25, 83 30, 80 34 Z" fill="@FillBody" />
+		<path d="M80 33 C86 24, 85 17, 80 21 C78 24, 76 29, 75 33 Z" fill="@FillBody" />
+
+		<!-- Belly & Feather Tufts -->
+		<ellipse cx="60" cy="79" rx="21.5" ry="18.5" fill="@FillBelly" />
+		<path d="M48 73 Q51 77 54 73 M57 73 Q60 77 63 73 M66 73 Q69 77 72 73" stroke="#d99b6c" stroke-width="2.2" stroke-linecap="round" fill="none" />
+		<path d="M52 82 Q55 86 58 82 M62 82 Q65 86 68 82" stroke="#d99b6c" stroke-width="2.2" stroke-linecap="round" fill="none" />
+
+		<!-- Orange Facial Disc -->
+		<circle cx="47.5" cy="49" r="14.5" fill="@FillFace" />
+		<circle cx="72.5" cy="49" r="14.5" fill="@FillFace" />
+		<path d="M44 59 Q60 66 76 59 L74 44 L46 44 Z" fill="@FillFace" />
+
+		<!-- Eyes -->
+		@if (NormPose is "cheer" or "trophy")
+		{
+		<path d="M40 50 Q47.5 41 55 50" stroke="#2c1509" stroke-width="3.6" stroke-linecap="round" fill="none" />
+		<path d="M65 50 Q72.5 41 80 50" stroke="#2c1509" stroke-width="3.6" stroke-linecap="round" fill="none" />
+		}
+		else
+		{
+		<g class="owl-eyes">
+			<circle cx="47.5" cy="48.5" r="8.2" fill="#2c1509" />
+			<circle cx="72.5" cy="48.5" r="8.2" fill="#2c1509" />
+			<circle cx="45" cy="45.5" r="2.9" fill="#ffffff" />
+			<circle cx="70" cy="45.5" r="2.9" fill="#ffffff" />
+			<circle cx="50.5" cy="51.2" r="1.3" fill="#ffffff" opacity="0.85" />
+			<circle cx="75.5" cy="51.2" r="1.3" fill="#ffffff" opacity="0.85" />
+		</g>
+		}
+
+		<!-- Beak & Smile -->
+		@if (NormPose is "wave" or "cheer" or "trophy" or "fly")
+		{
+		<path d="M56.5 56 Q60 64 63.5 56 Z" fill="#991b1b" />
+		}
+		<path d="M55 53 Q60 50 65 53 L60 60 Z" fill="#fbbf24" stroke="#d97706" stroke-width="0.9" stroke-linejoin="round" />
+
+		<!-- Right Wing / Gesture -->
+		@if (NormPose == "wave")
+		{
+		<g class="owl-wing-wave">
+			<path d="M87 64 C99 56, 108 42, 100 37 C94 41, 89 51, 86 60 Z" fill="@FillBody" />
+		</g>
+		}
+		else if (NormPose == "think")
+		{
+		<g class="owl-wing-think">
+			<path d="M88 62 C95 72, 87 84, 76 80 C68 74, 64 63, 63 59 C68 58, 76 62, 85 66 Z" fill="@FillBody" />
+		</g>
+		<g class="owl-think-dots" fill="#0f766e">
+			<circle cx="98" cy="28" r="2.5" />
+			<circle cx="105" cy="21" r="3.2" />
+			<circle cx="112" cy="13" r="4" />
+		</g>
+		}
+		else if (NormPose == "cheer")
+		{
+		<g class="owl-wing-cheer-r">
+			<path d="M89 64 C104 54, 109 36, 100 33 C93 39, 88 50, 85 60 Z" fill="@FillBody" />
+		</g>
+		}
+		else if (NormPose == "trophy")
+		{
+		<g class="owl-wing-trophy-r">
+			<path d="M89 66 C99 61, 104 51, 98 46 C93 50, 88 58, 86 64 Z" fill="@FillBody" />
+			<!-- Gold Medal -->
+			<path d="M100 50 L97 42 M100 50 L103 42" stroke="#2563eb" stroke-width="2" />
+			<circle cx="100" cy="54" r="5.5" fill="@FillGold" stroke="#b45309" stroke-width="1" />
+		</g>
+		<g class="owl-sparkles" fill="#f97316">
+			<path d="M24 20 L25.5 23.5 L29 25 L25.5 26.5 L24 30 L22.5 26.5 L19 25 L22.5 23.5 Z" />
+			<path d="M98 24 L99 26.5 L101.5 27.5 L99 28.5 L98 31 L97 28.5 L94.5 27.5 L97 26.5 Z" />
+		</g>
+		}
+		else if (NormPose == "fly")
+		{
+		<g class="owl-wing-fly-r">
+			<path d="M89 66 C106 54, 112 36, 103 31 C96 38, 90 48, 85 60 Z" fill="@FillBody" />
+			<path d="M102 39 C98 46, 94 52, 89 59" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" opacity="0.55" />
+		</g>
+		}
+		else if (NormPose == "read")
+		{
+		<g class="owl-wing-rest-r">
+			<path d="M87 65 C96 72, 93 86, 81 83 C81 76, 83 69, 85 65 Z" fill="@FillBody" />
+		</g>
+		}
+
+		<!-- Open Book for Read Pose -->
+		@if (NormPose == "read")
+		{
+		<g class="owl-book">
+			<path d="M37 71 L60 76 L83 71 L86 92 L60 98 L34 92 Z" fill="#8b5cf6" />
+			<path d="M37 71 L60 76 L60 98 L34 92 Z" fill="#ec4899" />
+			<path d="M40 69 L60 74 L60 94 L38 89 Z" fill="#fffaf0" />
+			<path d="M80 69 L60 74 L60 94 L82 89 Z" fill="#ffffff" />
+			<line x1="60" y1="74" x2="60" y2="96" stroke="#6d28d9" stroke-width="2" />
+			<path d="M44 76 L56 79 M44 82 L56 85 M64 79 L76 76 M64 85 L76 82" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round" />
+		</g>
+		}
+	</g>
+</svg>
+
+@code {
 [Parameter] public string Pose { get; set; } = "wave";   // wave | think | cheer | read | trophy | fly
 [Parameter] public string Anim { get; set; } = "wave";   // wave | think | cheer | read | trophy | run | none
 [Parameter] public int Size { get; set; } = 64;
 
-private string PoseClass => Pose.ToLowerInvariant() switch
+private readonly string _uid = $"o{Guid.NewGuid():N}"[..9];
+
+private string IdBody => $"{_uid}b";
+private string IdFace => $"{_uid}f";
+private string IdBelly => $"{_uid}l";
+private string IdGold => $"{_uid}g";
+
+private string FillBody => $"url(#{IdBody})";
+private string FillFace => $"url(#{IdFace})";
+private string FillBelly => $"url(#{IdBelly})";
+private string FillGold => $"url(#{IdGold})";
+
+private string NormPose => Pose.ToLowerInvariant() switch
 {
-"think" => "pose-think",
-"cheer" => "pose-cheer",
-"read" => "pose-read",
-"trophy" => "pose-trophy",
-"fly" or "run" => "pose-fly",
-_ => "pose-wave"
+"think" => "think",
+"cheer" => "cheer",
+"read" => "read",
+"trophy" => "trophy",
+"fly" or "run" => "fly",
+_ => "wave"
 };
 
-private string AnimClass => Anim.ToLowerInvariant() switch
+private string RootStateClass
 {
-"none" => "",
-"think" => "tq-anim-think",
-"read" => "tq-anim-read",
-"cheer" => "tq-anim-cheer",
-"trophy" => "tq-anim-trophy",
-"run" or "fly" => "tq-anim-run",
-_ => "tq-anim-wave"
-};
+get
+{
+if (Anim.Equals("none", StringComparison.OrdinalIgnoreCase)) return "owl-static";
+return $"owl-state-{NormPose}";
+}
+}
 }

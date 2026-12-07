@@ -1,5 +1,6 @@
 @page "/library"
 @inject CurrentProfile Profiles
+@inject QuizService Quizzes
 @inject NavigationManager Nav
 
 <PageTitle>@L["library.title"]</PageTitle>
@@ -15,6 +16,16 @@
         </div>
         <a class="qz-btn accent" href="create">@L["library.new"]</a>
     </div>
+
+    @if (_guestLimit is int gl)
+    {
+        <div class="tz-guest" style="margin-bottom:14px;">
+            <span>🦉 @L.Format("library.guest.quota", _quizCount, gl)</span>
+            <span class="tz-guest-actions">
+                <a href="/auth?mode=signup">@L["home.guest.signup"]</a>
+            </span>
+        </div>
+    }
 
     @if (Saved == "1")
     {
@@ -35,24 +46,18 @@
 </div>
 
 @code {
-    [SupplyParameterFromQuery(Name = "saved")]
-    public string? Saved { get; set; }
-
-    [SupplyParameterFromQuery(Name = "deleted")]
-    public string? Deleted { get; set; }
-
-    [SupplyParameterFromQuery(Name = "subject")]
-    public string? SubjectParam { get; set; }
-
-    [CascadingParameter]
-    private Task<AuthenticationState>? AuthTask { get; set; }
+    [SupplyParameterFromQuery(Name = "saved")] public string? Saved { get; set; }
+    [SupplyParameterFromQuery(Name = "deleted")] public string? Deleted { get; set; }
+    [SupplyParameterFromQuery(Name = "subject")] public string? SubjectParam { get; set; }
 
     private string? _userId;
+    private int _quizCount;
+    private int? _guestLimit;
 
     protected override async Task OnInitializedAsync()
     {
         var profile = await Profiles.GetAsync();
-        if (!profile.IsAuthenticated)
+        if (string.IsNullOrEmpty(profile.UserId) || (!profile.IsAuthenticated && !profile.IsGuest))
         {
             Nav.NavigateTo("/auth?mode=signin&returnUrl=%2Flibrary");
             return;
@@ -62,8 +67,7 @@
             Nav.NavigateTo("/welcome");
             return;
         }
-
-        var state = AuthTask is null ? null : await AuthTask;
-        _userId = state?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        _userId = profile.UserId;
+        (_quizCount, _guestLimit) = await Quizzes.GetQuizQuotaAsync(_userId);
     }
 }

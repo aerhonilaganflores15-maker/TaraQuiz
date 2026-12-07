@@ -6,17 +6,24 @@
 
 <div class="qz-page qz-form">
     <div class="qz-head">
-        <div>
-            <h1>@Tr("create.title")</h1>
-            <p class="qz-muted">@Tr("create.sub")</p>
+        <div style="display:flex;align-items:center;gap:14px;">
+            <TaraOwlMascot Pose="think" Anim="think" Size="60" />
+            <div>
+                <h1>@Tr("create.title")</h1>
+                <p class="qz-muted">@Tr("create.sub")</p>
+            </div>
         </div>
+        @if (_guestLimit is int gl)
+        {
+            <span class="qz-tag">@string.Format(Tr("guest.quiz.quota"), _quizCount, gl)</span>
+        }
     </div>
 
     <!-- ===== Quiz details ===== -->
     <div class="qz-card">
         <label class="qz-field">
             <span>@Tr("create.field.title")</span>
-            <input class="qz-input" maxlength="@QuizRules.TitleMax" placeholder="@Tr("create.field.title.ph")"
+            <input class="qz-input" maxlength="@QuizRules.TitleMax" placeholder="@(Tr("create.field.title.ph"))"
                    @bind="_quiz.Title" @bind:event="oninput" />
         </label>
 
@@ -39,7 +46,7 @@
                 </select>
                 @if (_quiz.IsNewSubject)
                 {
-                    <input class="qz-input qz-gap" maxlength="@QuizRules.NameMax" placeholder="@Tr("create.subject.name")"
+                    <input class="qz-input qz-gap" maxlength="@QuizRules.NameMax" placeholder="@(Tr("create.subject.name"))"
                            @bind="_quiz.NewSubjectName" @bind:event="oninput" />
                 }
             </div>
@@ -48,7 +55,7 @@
                 <span>@Tr("create.field.topic")</span>
                 @if (_quiz.IsNewSubject)
                 {
-                    <input class="qz-input" maxlength="@QuizRules.NameMax" placeholder="@Tr("create.topic.name")"
+                    <input class="qz-input" maxlength="@QuizRules.NameMax" placeholder="@(Tr("create.topic.name"))"
                            @bind="_quiz.NewTopicName" @bind:event="oninput" />
                 }
                 else
@@ -66,7 +73,7 @@
                     </select>
                     @if (_quiz.IsNewTopic)
                     {
-                        <input class="qz-input qz-gap" maxlength="@QuizRules.NameMax" placeholder="@Tr("create.topic.name")"
+                        <input class="qz-input qz-gap" maxlength="@QuizRules.NameMax" placeholder="@(Tr("create.topic.name"))"
                                @bind="_quiz.NewTopicName" @bind:event="oninput" />
                     }
                 }
@@ -94,11 +101,11 @@
             <div class="qz-q-head">
                 <b>@string.Format(Tr("create.q.n"), qi + 1)</b>
                 <span class="qz-tag">@Tr(q.Type == QuestionType.Identification ? "create.type.id" : "create.type.mc")</span>
-                <button type="button" class="qz-icon" title="@Tr("create.q.remove")" aria-label="@Tr("create.q.remove")"
+                <button type="button" class="qz-icon" title="@(Tr("create.q.remove"))" aria-label="@(Tr("create.q.remove"))"
                         @onclick="() => RemoveQuestion(qi)">🗑</button>
             </div>
 
-            <textarea class="qz-input" rows="2" maxlength="@QuizRules.QuestionMax" placeholder="@Tr("create.q.text")"
+            <textarea class="qz-input" rows="2" maxlength="@QuizRules.QuestionMax" placeholder="@(Tr("create.q.text"))"
                       @bind="q.Text" @bind:event="oninput"></textarea>
 
             @if (q.Type == QuestionType.Identification)
@@ -123,15 +130,15 @@
 
                         <div class="qz-choice" @key="choice.Key">
                             <input type="radio" name="@($"correct-{q.Key}")" checked="@(q.Correct == ci)"
-                                   title="@Tr("create.q.correct")" aria-label="@Tr("create.q.correct")"
+                                   title="@(Tr("create.q.correct"))" aria-label="@(Tr("create.q.correct"))"
                                    @onchange="() => q.Correct = ci" />
                             <input class="qz-input" maxlength="@QuizRules.ChoiceMax"
-                                   placeholder="@string.Format(Tr("create.q.choice"), ci + 1)"
+                                   placeholder="@(string.Format(Tr("create.q.choice"), ci + 1))"
                                    @bind="choice.Text" @bind:event="oninput" />
                             @if (q.Choices.Count > QuizRules.MinChoices)
                             {
-                                <button type="button" class="qz-icon" title="@Tr("create.q.removechoice")"
-                                        aria-label="@Tr("create.q.removechoice")" @onclick="() => RemoveChoice(q, ci)">✕</button>
+                                <button type="button" class="qz-icon" title="@(Tr("create.q.removechoice"))"
+                                        aria-label="@(Tr("create.q.removechoice"))" @onclick="() => RemoveChoice(q, ci)">✕</button>
                             }
                         </div>
                     }
@@ -169,7 +176,7 @@
 
     <div class="qz-save">
         <a class="qz-btn ghost" href="/library">@Tr("create.cancel")</a>
-        <button type="button" class="qz-btn" disabled="@_saving" @onclick="SaveAsync">
+        <button type="button" class="qz-btn" disabled="@IsSaveDisabled" @onclick="SaveAsync">
             @Tr(_saving ? "create.saving" : "create.save")
         </button>
     </div>
@@ -187,6 +194,11 @@
     private List<TopicOption> _topics = new();
     private string? _error;
     private bool _saving;
+    private int _quizCount;
+    private int? _guestLimit;
+
+    private bool AtGuestLimit => _guestLimit is int gl && _quizCount >= gl;
+    private bool IsSaveDisabled => _saving || AtGuestLimit;
 
     private string Tr(string key) => Strings.Get(key, Lang);
 
@@ -199,7 +211,12 @@
         {
             var userId = await GetUserIdAsync();
             if (userId is not null)
+            {
                 _subjects = await Quizzes.GetSubjectsAsync(userId);
+                (_quizCount, _guestLimit) = await Quizzes.GetQuizQuotaAsync(userId);
+                if (_guestLimit is int gl && _quizCount >= gl)
+                    _error = string.Format(Tr("create.guest.limit"), gl);
+            }
         }
         catch (Exception)
         {
@@ -287,7 +304,7 @@
     // ---------------------------------------------------------------- save
     private async Task SaveAsync()
     {
-        if (_saving) return;
+        if (_saving || AtGuestLimit) return;
 
         var problem = QuizRules.Validate(_quiz);
         if (problem is not null)
@@ -310,6 +327,10 @@
 
             await Quizzes.SaveAsync(userId, _quiz);
             Nav.NavigateTo("/library?saved=1", forceLoad: true);
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "GUEST_QUIZ_LIMIT")
+        {
+            _error = string.Format(Tr("create.guest.limit"), QuizService.GuestMaxQuizzes);
         }
         catch (Exception)
         {

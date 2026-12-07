@@ -4,9 +4,20 @@
 
 @if (!Session.IsHomeExpanded)
 {
-    @if (_open)
-    {
-        <section class="tq-pop" aria-label="@Tr("chat.name")">
+    <div class="@DockClass">
+        <button type="button"
+                class="tq-fab-face"
+                @onclick="OpenAsync"
+                tabindex="@FabTabIndex"
+                aria-hidden="@FabHiddenAttr"
+                aria-label="@(Tr("chat.name"))">
+            <TaraOwlMascot Pose="wave" Anim="wave" Size="42" />
+            <span>@Tr("chat.name")</span>
+        </button>
+
+        <section class="tq-pop-face"
+                 aria-hidden="@PopHiddenAttr"
+                 aria-label="@(Tr("chat.name"))">
             <header class="tq-pop-head">
                 <div class="tq-chat-brand">
                     <TaraOwlMascot Pose="@OwlPose" Anim="@OwlAnim" Size="34" />
@@ -65,16 +76,11 @@
             </div>
 
             <form class="tq-pop-foot" @onsubmit="SendAsync">
-                <input @bind="_input" @bind:event="oninput" disabled="@_sending" placeholder="@Tr("chat.ask")" />
+                <input @bind="_input" @bind:event="oninput" disabled="@_sending" placeholder="@(Tr("chat.ask"))" />
                 <button type="submit" class="qz-btn small" disabled="@_sending">→</button>
             </form>
         </section>
-    }
-
-    <button type="button" class="tq-fab" @onclick="ToggleOpenAsync" aria-label="@Tr("chat.name")">
-        <TaraOwlMascot Pose="wave" Anim="wave" Size="42" />
-        <span>@Tr("chat.name")</span>
-    </button>
+    </div>
 }
 
 @code {
@@ -87,8 +93,12 @@
     private bool _sending;
     private string _input = "";
     private int _used;
-    private int _limit = 30;
+    private int _limit = 10;
 
+    private string DockClass => _open ? "tq-dock open" : "tq-dock";
+    private int FabTabIndex => _open ? -1 : 0;
+    private string FabHiddenAttr => _open ? "true" : "false";
+    private string PopHiddenAttr => _open ? "false" : "true";
     private string OwlPose => _sending ? "think" : "wave";
     private string OwlAnim => _sending ? "think" : "wave";
 
@@ -98,27 +108,27 @@
     protected override void OnInitialized()
     {
         Session.OnChanged += OnSessionChanged;
+        _limit = IsAuthenticated ? 30 : StudyChatService.GuestChatLimit;
     }
 
     private void OnSessionChanged() => InvokeAsync(StateHasChanged);
 
     private void ClosePopup() => _open = false;
+
     private Task ChooseMcAsync() => ChooseFormatAsync("multiple_choice");
     private Task ChooseIdAsync() => ChooseFormatAsync("identification");
     private Task ChooseBothAsync() => ChooseFormatAsync("both");
 
-    private async Task ToggleOpenAsync()
+    private async Task OpenAsync()
     {
-        _open = !_open;
-        if (_open)
-            (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
+        _open = true;
+        (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
     }
 
     private async Task SendAsync()
     {
         var q = _input.Trim();
         if (string.IsNullOrEmpty(q) || _sending) return;
-
         _input = "";
         _sending = true;
         StateHasChanged();

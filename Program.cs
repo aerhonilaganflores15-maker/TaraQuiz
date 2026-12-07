@@ -20,6 +20,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddDefaultTokenProviders();
+builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, GuestClaimsFactory>();
 
 // Login cookie settings
 builder.Services.ConfigureApplicationCookie(options =>
@@ -83,20 +84,34 @@ app.UseAuthorization();
 
 // Pages that need an account. A guest who opens them is sent to the sign in page.
 // Add or remove names here (start of the address, lower case).
-var pagesThatNeedAnAccount = new[] { "/library", "/duel", "/profile", "/review", "/exam" };
+var pagesThatNeedAnAccount = new[] { "/duel", "/profile", "/review", "/exam" };
+var pagesThatNeedSession = new[] { "/library" };
 app.Use(async (context, next) =>
 {
-    var needsAccount = pagesThatNeedAnAccount.Any(p =>
-        context.Request.Path.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase));
+    var path = context.Request.Path;
+    var isAuthed = context.User.Identity?.IsAuthenticated == true;
+    var isGuest = context.User.HasClaim("tq_guest", "1");
 
-    if (needsAccount && context.User.Identity?.IsAuthenticated != true)
+    var needsAccount = pagesThatNeedAnAccount.Any(p =>
+        path.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase));
+    if (needsAccount && (!isAuthed || isGuest))
     {
-        var back = Uri.EscapeDataString(context.Request.Path + context.Request.QueryString);
+        var back = Uri.EscapeDataString(path + context.Request.QueryString);
+        context.Response.Redirect($"/auth?mode=signin&returnUrl={back}");
+        return;
+    }
+
+    var needsSession = pagesThatNeedSession.Any(p =>
+        path.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase));
+    if (needsSession && !isAuthed)
+    {
+        var back = Uri.EscapeDataString(path + context.Request.QueryString);
         context.Response.Redirect($"/auth?mode=signin&returnUrl={back}");
         return;
     }
 
     await next();
+
 });
 
 app.UseAntiforgery();
