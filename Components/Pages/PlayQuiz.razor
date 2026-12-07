@@ -14,7 +14,9 @@ else if (_phase == Phase.NotFound || _phase == Phase.Empty)
 {
     <div class="pq-wrap">
         <div class="pq-card pq-center">
-            <div class="pq-big-emoji" aria-hidden="true">🦉</div>
+            <div class="pq-big-emoji" aria-hidden="true" style="display:flex;justify-content:center;margin-bottom:8px;">
+                <TaraOwlMascot Pose="think" Anim="think" Size="74" />
+            </div>
             <h1>@(_phase == Phase.NotFound ? T("play.notfound") : T("play.noquestions"))</h1>
             <a class="pq-primary pq-link" href="/library">@T("play.results.library")</a>
         </div>
@@ -24,7 +26,16 @@ else if (_phase == Phase.Done)
 {
     <div class="pq-wrap">
         <div class="pq-card pq-center">
-            <div class="pq-big-emoji" aria-hidden="true">@(_correct == _total ? "🏆" : "🦉")</div>
+            <div class="pq-big-emoji" aria-hidden="true" style="display:flex;justify-content:center;margin-bottom:8px;">
+                @if (_correct == _total)
+                {
+                    <TaraOwlMascot Pose="trophy" Anim="trophy" Size="84" />
+                }
+                else
+                {
+                    <TaraOwlMascot Pose="cheer" Anim="cheer" Size="84" />
+                }
+            </div>
             <h1>@T("play.results.title")</h1>
             <div class="pq-score">@F("play.results.score", _correct, _total)</div>
             <div class="pq-pct">@Percent%</div>
@@ -299,22 +310,18 @@ else
     private string _topicLabel = "";
     private int _index;
 
-    // state of the current question
     private bool _checked, _isCorrect, _revealed;
     private int? _selectedId;
     private string _typed = "";
     private int _hintLevel;
     private readonly HashSet<int> _gone = new();
-    private readonly HashSet<int> _wrongIds = new();   // choices already tried and wrong
-    private int _wrongCount;                           // wrong tries on this question
+    private readonly HashSet<int> _wrongIds = new();
+    private int _wrongCount;
     private bool _inputWrong, _shake;
 
-    // Chances per question: multiple choice gets 2, identification gets 3.
-    // A correct answer on a later chance still counts as correct.
     private int MaxTries => IsText ? 3 : 2;
     private int TriesLeft => Math.Max(0, MaxTries - _wrongCount);
 
-    // results + saving
     private int _correct, _total;
     private DateTime _started = DateTime.UtcNow;
     private bool _saved, _saving, _saveFailed;
@@ -373,11 +380,9 @@ else
         if (_focusPending && _phase == Phase.Playing && IsText && !_checked)
         {
             _focusPending = false;
-            try { await _input.FocusAsync(); } catch { /* input not ready, ignore */ }
+            try { await _input.FocusAsync(); } catch { }
         }
     }
-
-    // ---------- answering ----------
 
     private async Task Pick(Choice c)
     {
@@ -391,7 +396,6 @@ else
             return;
         }
 
-        // Wrong: the choice turns red and the Hint button shakes.
         _wrongIds.Add(c.Id);
         _wrongCount++;
         if (_wrongCount >= MaxTries)
@@ -427,7 +431,6 @@ else
         _inputWrong = false;
     }
 
-    // Same as the landing sample: half a second after the mistake, the Hint button shakes.
     private async Task ShakeAsync()
     {
         var question = _index;
@@ -460,11 +463,6 @@ else
         if (e.Key == "Enter") await CheckText();
     }
 
-    // ---------- hint ----------
-
-    // How many hints a question allows:
-    //  - multiple choice: 1 hint for 3-4 choices, 2 hints for 5+ choices or when there are several correct answers
-    //  - identification: 1 hint for a short answer (6 letters or fewer), 2 hints for a longer one
     private int MaxHints
     {
         get
@@ -494,7 +492,6 @@ else
                 return next != BuildClue(_hintLevel) && next.Contains('_');
             }
 
-            // keep at least one wrong choice besides the right one
             return Current.Choices.Count(c => !c.IsCorrect && !_gone.Contains(c.Id) && !_wrongIds.Contains(c.Id)) > 1;
         }
     }
@@ -512,15 +509,12 @@ else
 
     private string ClueText => BuildClue(_hintLevel);
 
-    // Same look as the Create form (QuizRules.Clue): "banana rider" -> "b_____ r____".
-    // Each Hint shows just ONE more letter in total (the next hidden letter, left to right),
-    // and never the whole answer: 1 hint -> "ba____ r____", 2 hints -> "ban___ r____".
     private string BuildClue(int extra)
     {
         var answer = (Current.Choices.FirstOrDefault(c => c.IsCorrect)?.Text ?? "").Trim();
         var sb = new StringBuilder();
-        var pos = 0;              // position of the letter inside its word
-        var toReveal = extra;     // hint letters still to show
+        var pos = 0;
+        var toReveal = extra;
 
         foreach (var ch in answer)
         {
@@ -528,7 +522,7 @@ else
             {
                 if (pos == 0)
                 {
-                    sb.Append(ch);                  // first letter of every word is always shown
+                    sb.Append(ch);
                 }
                 else if (toReveal > 0)
                 {
@@ -550,8 +544,6 @@ else
 
         return sb.ToString();
     }
-
-    // ---------- moving on ----------
 
     private async Task Next()
     {
@@ -644,8 +636,6 @@ else
         _phase = Phase.Playing;
     }
 
-    // ---------- helpers ----------
-
     private string OptionClass(Choice c)
     {
         if (_gone.Contains(c.Id)) return "gone";
@@ -665,7 +655,6 @@ else
         return a.Text ?? "";
     }
 
-    // Ignores capital letters, accents and extra spaces.
     private static string Norm(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return "";

@@ -52,6 +52,8 @@ builder.Services.Configure<AiSettings>(builder.Configuration.GetSection("Ai"));
 builder.Services.AddHttpClient("AiProvider", c => c.Timeout = TimeSpan.FromSeconds(25));
 builder.Services.AddSingleton<AiProviderRouter>();
 builder.Services.AddScoped<AiQuizGeneratorService>();
+builder.Services.AddScoped<StudyChatSession>();
+builder.Services.AddScoped<StudyChatService>();
 
 var app = builder.Build();
 

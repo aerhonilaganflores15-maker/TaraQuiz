@@ -247,6 +247,9 @@ namespace TaraQuiz.Migrations
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("longtext");
 
+                    b.Property<bool>("ShowFloatingAi")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<int>("StreakDays")
                         .HasColumnType("int");
 

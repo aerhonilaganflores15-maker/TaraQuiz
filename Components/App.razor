@@ -1,6 +1,5 @@
 <!DOCTYPE html>
 <html lang="en">
-
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,21 +8,28 @@
 		<link rel="stylesheet" href='@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]' />
 		<link rel="stylesheet" href='@Assets["app.css"]' />
 		<link rel="stylesheet" href='@Assets["TaraQuiz.styles.css"]' />
-		<link rel="stylesheet" href="tara.css" />
+		<link rel="stylesheet" href="tara.css?v=5" />
 		<ImportMap />
 		<link rel="icon" type="image/png" href="favicon.png" />
 		<script src="js/splash.js"></script>
 		<HeadOutlet />
 	</head>
-
 	<body>
 		<div id="tq-splash" data-permanent="" aria-label="Loading">
+			<div class="tq-splash-stage">
+				<div class="tq-splash-runner" aria-hidden="true">
+					<div class="tq-owl-badge tq-owl-run" style="width:76px;height:76px;">
+						<div class="tq-owl-sprite pose-fly"></div>
+					</div>
+				</div>
+				<div class="tq-splash-bar">
+					<div id="tq-splash-fill"></div>
+				</div>
+			</div>
 			<b>
 				Tara<span>Quiz</span>
 			</b>
-			<div class="tq-splash-bar">
-				<div id="tq-splash-fill"></div>
-			</div>
+			<small class="tq-splash-sub">Preparing your study space...</small>
 		</div>
 		<div id="tq-top" data-permanent="">
 			<div id="tq-top-fill"></div>
@@ -31,7 +37,6 @@
 		<noscript>
 			<style>#tq-splash{display:none}</style>
 		</noscript>
-
 		<Routes />
 		<ReconnectModal />
 		<script src='@Assets["_framework/blazor.web.js"]'></script>
@@ -39,5 +44,4 @@
 		<script type="module" src="js/onboarding.js"></script>
 		<script src="js/guest-tab.js"></script>
 	</body>
-
 </html>

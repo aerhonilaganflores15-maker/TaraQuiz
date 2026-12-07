@@ -1,5 +1,4 @@
 @page "/settings"
-
 @inject CurrentProfile Profiles
 
 <PageTitle>@L["settings.title"]</PageTitle>
@@ -24,6 +23,11 @@ else
         <h1>@L["settings.title"]</h1>
         <p class="st-sub">@L["settings.sub"]</p>
 
+        @if (Ai == "saved")
+        {
+            <div class="qz-alert ok" role="status">@L["settings.ai.saved"]</div>
+        }
+
         <!-- Language -->
         <section class="st-card st-lang">
             <div>
@@ -31,6 +35,21 @@ else
                 <p class="st-muted">@L["settings.lang.d"]</p>
             </div>
             <LanguageMenu />
+        </section>
+
+        <!-- TaraOwl Floating Chat Toggle -->
+        <section class="st-card st-lang">
+            <div>
+                <h2>🦉 @L["settings.ai.title"]</h2>
+                <p class="st-muted">@L["settings.ai.d"]</p>
+            </div>
+            <form method="post" action="/settings/floating-ai">
+                <AntiforgeryToken />
+                <input type="hidden" name="show" value="@(_showFloatingAi ? "0" : "1")" />
+                <button type="submit" class="st-primary st-linkbtn">
+                    @(_showFloatingAi ? $"{L["settings.ai.on"]} · {L["settings.ai.turnoff"]}" : $"{L["settings.ai.off"]} · {L["settings.ai.turnon"]}")
+                </button>
+            </form>
         </section>
 
         <!-- Change password: opens its own page -->
@@ -64,12 +83,10 @@ else
 
             <details open="@(Del is not null)">
                 <summary class="st-danger-btn">@L["settings.del.btn"]</summary>
-
                 @if (DelError is not null)
                 {
                     <div class="st-error" role="alert">@DelError</div>
                 }
-
                 <form method="post" action="/settings/delete" class="st-form">
                     <AntiforgeryToken />
                     <label for="delPw">@L["settings.del.pw"]</label>
@@ -90,25 +107,18 @@ else
     .st-muted { margin: 0 0 14px; color: #64748b; line-height: 1.5; }
     .st-lang { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; position: relative; z-index: 5; }
     .st-lang .st-muted { margin: 0; }
-
     .st-form { display: flex; flex-direction: column; gap: 6px; }
     .st-form label { font-weight: 700; font-size: 0.85rem; color: var(--tz-main, #0f766e); margin-top: 8px; }
     .st-input { box-sizing: border-box; width: 100%; font: inherit; font-weight: 600; padding: 12px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; }
     .st-input:focus { outline: none; border-color: var(--tz-main, #0f766e); }
-    .st-code { letter-spacing: 0.4em; font-size: 1.3rem; text-align: center; max-width: 240px; }
-    .st-hint { margin: 0; font-size: 0.8rem; color: #64748b; }
     .st-primary { margin-top: 12px; padding: 12px 22px; border: none; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
     .st-primary:hover { background: #115e59; }
     .st-linkbtn { display: inline-block; margin-top: 0; text-decoration: none; white-space: nowrap; }
-    .st-inline { margin-top: 12px; }
-    .st-link { background: none; border: none; padding: 0; color: var(--tz-main, #0f766e); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
     .st-error { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fef2f2; color: #991b1b; font-weight: 600; }
-
     .st-soon { list-style: none; margin: 8px 0 0; padding: 0; }
     .st-soon li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--tz-line, #dcebe7); color: #94a3b8; font-weight: 600; }
     .st-soon li:last-child { border-bottom: none; }
     .st-soon em { font-style: normal; font-size: 0.8rem; background: var(--tz-bg, #f4faf8); padding: 2px 10px; border-radius: 99px; }
-
     .st-danger { border-color: #fecaca; }
     .st-danger h2 { color: #991b1b; }
     .st-danger-btn { display: inline-block; cursor: pointer; padding: 10px 18px; border: 2px solid #ef4444; border-radius: 12px; color: #b91c1c; font-weight: 700; list-style: none; }
@@ -121,13 +131,16 @@ else
 @code {
     [SupplyParameterFromQuery(Name = "pw")] public string? Pw { get; set; }
     [SupplyParameterFromQuery(Name = "del")] public string? Del { get; set; }
+    [SupplyParameterFromQuery(Name = "ai")] public string? Ai { get; set; }
 
     private bool _guest;
+    private bool _showFloatingAi = true;
 
     protected override async Task OnInitializedAsync()
     {
         var profile = await Profiles.GetAsync();
         _guest = !profile.IsAuthenticated;
+        _showFloatingAi = profile.ShowFloatingAi;
     }
 
     private string? DelError => Del switch

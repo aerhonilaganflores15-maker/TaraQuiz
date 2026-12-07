@@ -10,9 +10,11 @@ namespace TaraQuiz.Services;
 
 public sealed record StartGenerationResult(bool Ok, int JobId, string? ErrorKey, int Arg = 0);
 
+public sealed record ChatQuizCreateResult(bool Ok, int QuizId, string? Title, string? SubjectName, int QuestionCount, string? Error);
+
 public sealed record AiJobStatusView(
     int JobId,
-    string Status,          // "queued" | "running" | "completed" | "failed"
+    string Status,
     string ProgressMessage,
     List<int> CreatedQuizIds,
     string? SubjectName);
@@ -45,13 +47,11 @@ public sealed class AiQuizGeneratorService
     {
         var limit = _options.CurrentValue.DailyUploadLimit;
         var startUtc = GetManilaTodayStartUtc();
-
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var used = await db.Documents
             .AsNoTracking()
             .CountAsync(d => d.UploadedByUserId == userId && d.CreatedAt >= startUtc);
-
         return (used, limit);
     }
 
@@ -61,7 +61,8 @@ public sealed class AiQuizGeneratorService
         string contentType,
         string extractedText,
         string? userInstruction,
-        string fallbackUiLang)
+        string fallbackUiLang,
+        string questionMode = "both")
     {
         var cfg = _options.CurrentValue;
         var startUtc = GetManilaTodayStartUtc();
@@ -71,12 +72,13 @@ public sealed class AiQuizGeneratorService
 
         var usedToday = await db.Documents.CountAsync(d =>
             d.UploadedByUserId == userId && d.CreatedAt >= startUtc);
-
         if (usedToday >= cfg.DailyUploadLimit)
             return new(false, 0, "ai.err.dailylimit", cfg.DailyUploadLimit);
 
         if (extractedText.Count(char.IsLetterOrDigit) < PdfTextExtractor.MinReadableChars)
             return new(false, 0, "ai.err.tooshort");
+
+        var normMode = NormalizeQuestionMode(questionMode);
 
         var doc = new Document
         {
@@ -93,18 +95,18 @@ public sealed class AiQuizGeneratorService
 
         var job = new AiJob
         {
-            CreatedByUserId = userId,
-            Provider = cfg.Providers.FirstOrDefault()?.Name ?? "Groq",
-            Model = cfg.Providers.FirstOrDefault()?.Model ?? "",
+            Provider = "Auto",
+            Model = "Router",
             Status = "queued",
             ProgressMessage = "Queued...",
-            RequestJson = JsonSerializer.Serialize(new { docId = doc.Id, instruction = userInstruction ?? "", fallbackUiLang }),
-            CreatedAt = DateTime.UtcNow
+            CreatedByUserId = userId,
+            CreatedAt = DateTime.UtcNow,
+            RequestJson = JsonSerializer.Serialize(new JobRequestPayload(doc.Id, userInstruction ?? "", fallbackUiLang, normMode))
         };
         db.AiJobs.Add(job);
         await db.SaveChangesAsync();
 
-        _ = Task.Run(() => ProcessJobAsync(job.Id, doc.Id, userId, extractedText, userInstruction ?? "", fallbackUiLang));
+        _ = Task.Run(() => RunJobAsync(job.Id, userId, extractedText, userInstruction ?? "", fallbackUiLang, normMode));
 
         return new(true, job.Id, null);
     }
@@ -115,62 +117,162 @@ public sealed class AiQuizGeneratorService
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var job = await db.AiJobs.AsNoTracking()
             .FirstOrDefaultAsync(j => j.Id == jobId && j.CreatedByUserId == userId);
+        if (job is null) return null;
 
-        return job is null ? null : ToStatusView(job);
+        var payload = string.IsNullOrWhiteSpace(job.ResponseJson)
+            ? null
+            : JsonSerializer.Deserialize<JobResponsePayload>(job.ResponseJson, JsonOpts);
+
+        return new AiJobStatusView(
+            job.Id,
+            job.Status,
+            job.ProgressMessage ?? job.Status,
+            payload?.QuizIds ?? new List<int>(),
+            payload?.SubjectName);
     }
 
     public async Task<AiJobStatusView?> GetLatestJobAsync(string userId)
     {
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var activeCutoff = DateTime.UtcNow.AddMinutes(-5);
-        var recentCutoff = DateTime.UtcNow.AddMinutes(-10);
-
+        var cutoff = DateTime.UtcNow.AddMinutes(-5);
         var job = await db.AiJobs.AsNoTracking()
             .Where(j => j.CreatedByUserId == userId &&
-                        (((j.Status == "queued" || j.Status == "running") && j.CreatedAt >= activeCutoff) ||
-                         ((j.Status == "completed" || j.Status == "failed") && j.CreatedAt >= recentCutoff)))
+                        (j.Status == "queued" || j.Status == "running") &&
+                        j.CreatedAt >= cutoff)
             .OrderByDescending(j => j.Id)
             .FirstOrDefaultAsync();
+        if (job is null) return null;
 
-        return job is null ? null : ToStatusView(job);
+        var payload = string.IsNullOrWhiteSpace(job.ResponseJson)
+            ? null
+            : JsonSerializer.Deserialize<JobResponsePayload>(job.ResponseJson, JsonOpts);
+
+        return new AiJobStatusView(
+            job.Id,
+            job.Status,
+            job.ProgressMessage ?? job.Status,
+            payload?.QuizIds ?? new List<int>(),
+            payload?.SubjectName);
     }
 
-    private static AiJobStatusView ToStatusView(AiJob job)
+    public async Task<ChatQuizCreateResult> GenerateTopicQuizFromChatAsync(
+        string userId,
+        string topic,
+        string? preferredSubject,
+        string questionMode,
+        int questionCount,
+        string fallbackUiLang,
+        CancellationToken ct = default)
     {
-        var quizIds = new List<int>();
-        string? subject = null;
-        if (!string.IsNullOrWhiteSpace(job.ResponseJson))
-        {
-            try
+        var count = Math.Clamp(questionCount, 5, 15);
+        var normMode = NormalizeQuestionMode(questionMode);
+        var lang = DetectSimpleLanguage(topic, fallbackUiLang);
+        var modeInstruction = GetQuestionModePrompt(normMode, count);
+
+        var sys = $$"""
+            You are TaraOwl, TaraQuiz's study quiz generator.
+            Create an accurate, well-structured study quiz on the requested topic.
+            RULES:
+            1. Language: Write all questions, choices, and explanations in {{lang}} (unless the topic explicitly requests English or Filipino).
+            2. Identify an appropriate concise SubjectName (max 80 chars, e.g. "Philippine History", "Biology") and concise TopicName (max 80 chars).
+            3. {{modeInstruction}}
+            4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be 1 to 2 words ONLY (maximum 3 short words, under 35 characters — e.g. a name, year, acronym, or exact term). NEVER use a full sentence or long descriptive phrase as an Identification answer. If a concept needs a long phrase, make it MultipleChoice instead.
+            5. For MultipleChoice, provide 4 unique, plausible choices and set "correctIndex" (0..3).
+            Return STRICT JSON only:
             {
-                var payload = JsonSerializer.Deserialize<JobResponsePayload>(job.ResponseJson, JsonOpts);
-                if (payload is not null)
+              "subjectName": "string",
+              "topicName": "string",
+              "quizTitle": "string (max 100 chars)",
+              "description": "string (1 short sentence)",
+              "questions": [
                 {
-                    quizIds = payload.QuizIds;
-                    subject = payload.SubjectName;
+                  "type": "MultipleChoice" | "Identification",
+                  "text": "string",
+                  "choices": ["A", "B", "C", "D"],
+                  "correctIndex": 0,
+                  "answer": "short 1-2 word answer (only for Identification)",
+                  "explanation": "string (1 short sentence)"
                 }
+              ]
             }
-            catch { }
+            """;
+
+        var user = $"Topic request: {topic}\nPreferred subject (if any): {preferredSubject ?? "auto"}";
+        var res = await _router.CompleteChatJsonAsync(userId, sys, Array.Empty<ChatTurn>(), user, "[chat] ", ct);
+        if (!res.Ok)
+            return new(false, 0, null, null, 0, res.Error ?? "Could not generate quiz right now.");
+
+        GeneratedChatQuizJson? parsed;
+        try
+        {
+            parsed = JsonSerializer.Deserialize<GeneratedChatQuizJson>(res.Json, JsonOpts);
+        }
+        catch (Exception ex)
+        {
+            return new(false, 0, null, null, 0, $"Invalid AI format: {ex.Message}");
         }
 
-        return new AiJobStatusView(job.Id, job.Status, job.ProgressMessage ?? "", quizIds, subject);
+        if (parsed is null || parsed.Questions.Count == 0)
+            return new(false, 0, null, null, 0, "No questions returned by AI.");
+
+        var validQuestions = new List<QuestionInput>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var gq in parsed.Questions)
+        {
+            if (string.IsNullOrWhiteSpace(gq.Text)) continue;
+            var qNorm = NormalizeForMatch(gq.Text);
+            if (!seen.Add(qNorm)) continue;
+
+            var qInput = BuildQuestionInput(gq, normMode);
+            if (qInput is not null)
+                validQuestions.Add(qInput);
+        }
+
+        if (validQuestions.Count == 0)
+            return new(false, 0, null, null, 0, "Generated questions did not pass validation. Please try again.");
+
+        if (validQuestions.Count > 15)
+            validQuestions = validQuestions.Take(15).ToList();
+
+        var subject = Clamp(!string.IsNullOrWhiteSpace(preferredSubject) ? preferredSubject : parsed.SubjectName, QuizRules.NameMax, "General Study");
+        var topicName = Clamp(parsed.TopicName, QuizRules.NameMax, Clamp(topic, QuizRules.NameMax, "Study Topic"));
+        var title = Clamp(parsed.QuizTitle, QuizRules.TitleMax, topicName);
+
+        var quiz = new QuizInput
+        {
+            Title = title,
+            Description = Clamp(parsed.Description ?? "", QuizRules.DescriptionMax, ""),
+            IsNewSubject = true,
+            NewSubjectName = subject,
+            IsNewTopic = true,
+            NewTopicName = topicName,
+            Language = lang,
+            Questions = validQuestions
+        };
+
+        var ruleError = QuizRules.Validate(quiz);
+        if (ruleError is not null)
+            return new(false, 0, null, null, 0, $"Quiz rule error: {ruleError.Key}");
+
+        var quizId = await _quizzes.SaveAsync(userId, quiz);
+        return new(true, quizId, title, subject, validQuestions.Count, null);
     }
 
-    private async Task ProcessJobAsync(
-        int jobId, int docId, string userId, string fullText, string instruction, string fallbackUiLang)
+    private async Task RunJobAsync(
+        int jobId, string userId, string fullText, string instruction, string fallbackUiLang, string questionMode)
     {
-        var cfg = _options.CurrentValue;
         var createdIds = new List<int>();
         string? subjectName = null;
 
         try
         {
-            await UpdateJobAsync(jobId, "running", "Analyzing topics and language...", null);
+            var cfg = _options.CurrentValue;
+            await UpdateJobAsync(jobId, "running", "Analyzing document topics and language...", null);
 
             var maxForLength = Math.Clamp((int)Math.Ceiling(fullText.Length / 2500.0), 1, cfg.MaxBatchesPerUpload);
 
-            // Step 1: Plan Subject, Language, and Topic Batches
             var (plan, planError) = await PlanTopicsAsync(userId, fullText, instruction, fallbackUiLang, maxForLength);
             if (plan is null || plan.Batches.Count == 0)
             {
@@ -180,7 +282,6 @@ public sealed class AiQuizGeneratorService
 
             subjectName = Clamp(plan.SubjectName, QuizRules.NameMax, "Study Notes");
             var language = plan.Language.Equals("Filipino", StringComparison.OrdinalIgnoreCase) ? "Filipino" : "English";
-
             var batches = plan.Batches.Take(maxForLength).ToList();
             var seenQuestions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string? lastBatchError = null;
@@ -196,7 +297,7 @@ public sealed class AiQuizGeneratorService
 
                 var (quizInput, batchError) = await GenerateVerifiedBatchAsync(
                     userId, subjectName, language, batch, fullText, instruction,
-                    cfg.MinQuestionsPerBatch, cfg.MaxQuestionsPerBatch, seenQuestions);
+                    cfg.MinQuestionsPerBatch, cfg.MaxQuestionsPerBatch, seenQuestions, questionMode);
 
                 if (batchError is not null) lastBatchError = batchError;
 
@@ -234,7 +335,6 @@ public sealed class AiQuizGeneratorService
         string userId, string fullText, string instruction, string fallbackUiLang, int recommendedMaxBatches)
     {
         var cfg = _options.CurrentValue;
-        // Sample up to 35,000 chars for planning if PDF is huge, while still slicing actual chunks for generation
         var preview = fullText.Length > 35000 ? fullText[..35000] : fullText;
 
         var sys = $$"""
@@ -301,9 +401,11 @@ public sealed class AiQuizGeneratorService
         string instruction,
         int minQ,
         int maxQ,
-        HashSet<string> seenQuestions)
+        HashSet<string> seenQuestions,
+        string questionMode)
     {
         var chunk = SliceChunk(fullText, batch.StartFraction, batch.EndFraction);
+        var modePrompt = GetQuestionModePrompt(questionMode, batch.QuestionCount);
 
         var sys = $$"""
             You are TaraQuiz's strict study quiz generator.
@@ -311,11 +413,11 @@ public sealed class AiQuizGeneratorService
             1. Use ONLY facts explicitly written in the provided SOURCE TEXT. Do NOT invent outside facts, terms, or trivia.
             2. Every question MUST match the exact terminology and details in the SOURCE TEXT.
             3. Language: Write all questions, choices, and explanations in {{language}}.
-            4. Generate {{batch.QuestionCount}} questions (mix of "MultipleChoice" with 4 distinct choices, and "Identification" with short exact answers).
-            5. Every question MUST include "sourcePassage": an EXACT verbatim quote (40 to 250 characters) copied directly from the SOURCE TEXT that proves the answer.
-            6. For MultipleChoice, set "correctIndex" (0..3) and ensure all 4 choices are unique and plausible from the text.
-            7. Avoid repeating these already-asked questions: {{string.Join(" | ", seenQuestions.Take(30))}}
-
+            4. {{modePrompt}}
+            5. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be 1 to 2 words ONLY (maximum 3 short words, under 35 characters — e.g. a single term, acronym, person, or year). NEVER use a full sentence or long phrase like "atomic single values with no repeating groups". If a concept requires a long phrase, make it MultipleChoice instead.
+            6. Every question MUST include "sourcePassage": an EXACT verbatim quote (40 to 250 characters) copied directly from the SOURCE TEXT that proves the answer.
+            7. For MultipleChoice, set "correctIndex" (0..3) and ensure all 4 choices are unique and plausible from the text.
+            8. Avoid repeating these already-asked questions: {{string.Join(" | ", seenQuestions.Take(30))}}
             Return STRICT JSON only:
             {
               "quizTitle": "string (max 100 chars)",
@@ -326,7 +428,7 @@ public sealed class AiQuizGeneratorService
                   "text": "string",
                   "choices": ["A", "B", "C", "D"],
                   "correctIndex": 0,
-                  "answer": "string (only for Identification)",
+                  "answer": "short 1-2 word answer (only for Identification)",
                   "explanation": "string (1 short sentence citing why)",
                   "sourcePassage": "exact verbatim quote from SOURCE TEXT"
                 }
@@ -334,55 +436,57 @@ public sealed class AiQuizGeneratorService
             }
             """;
 
-        var user = $"Subject: {subjectName}\nTopic: {batch.TopicName}\nFocus: {batch.FocusHint}\nUser instruction: {instruction}\n\nSOURCE TEXT:\n{chunk}";
+        var user = $"Topic: {batch.TopicName}\nFocus: {batch.FocusHint}\nUser instruction: {instruction}\n\nSOURCE TEXT:\n{chunk}";
+        var normSource = NormalizeForMatch(fullText);
+        string? lastError = "Failed to generate valid questions.";
 
-        string? lastError = null;
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var res = await _router.CompleteJsonAsync(userId, sys, user);
             if (!res.Ok)
             {
-                lastError = res.Error;
+                lastError = res.Error ?? lastError;
                 continue;
             }
 
             GeneratedQuizJson? parsed;
-            try { parsed = JsonSerializer.Deserialize<GeneratedQuizJson>(res.Json, JsonOpts); }
+            try
+            {
+                parsed = JsonSerializer.Deserialize<GeneratedQuizJson>(res.Json, JsonOpts);
+            }
             catch (Exception ex)
             {
-                lastError = $"Invalid JSON from {res.Provider}: {ex.Message}";
+                lastError = $"{res.Provider} invalid JSON: {ex.Message}";
                 continue;
             }
 
-            if (parsed?.Questions is null || parsed.Questions.Count == 0)
+            if (parsed is null || parsed.Questions.Count == 0)
             {
                 lastError = $"{res.Provider} returned 0 questions.";
                 continue;
             }
 
-            var normalizedSource = NormalizeForMatch(fullText);
             var validQuestions = new List<QuestionInput>();
-
             foreach (var gq in parsed.Questions)
             {
                 if (string.IsNullOrWhiteSpace(gq.Text) || string.IsNullOrWhiteSpace(gq.SourcePassage))
                     continue;
 
-                if (!PassageExistsInSource(gq.SourcePassage, normalizedSource))
+                if (!PassageExistsInSource(gq.SourcePassage, normSource))
                     continue;
 
                 var qNorm = NormalizeForMatch(gq.Text);
                 if (!seenQuestions.Add(qNorm))
                     continue;
 
-                var qInput = BuildQuestionInput(gq);
+                var qInput = BuildQuestionInput(gq, questionMode);
                 if (qInput is not null)
                     validQuestions.Add(qInput);
             }
 
             if (validQuestions.Count == 0)
             {
-                lastError = $"{res.Provider} questions failed source-passage check.";
+                lastError = $"{res.Provider} questions failed strict answer/source checks.";
                 continue;
             }
 
@@ -415,9 +519,27 @@ public sealed class AiQuizGeneratorService
         return (null, lastError);
     }
 
-    private static QuestionInput? BuildQuestionInput(GeneratedQuestionJson gq)
+    private static string NormalizeQuestionMode(string? mode) => mode?.ToLowerInvariant() switch
+    {
+        "multiple_choice" or "mc" => "multiple_choice",
+        "identification" or "id" => "identification",
+        _ => "both"
+    };
+
+    private static string GetQuestionModePrompt(string mode, int count) => mode switch
+    {
+        "multiple_choice" => $"Generate {count} questions: ALL must be \"MultipleChoice\" with 4 distinct choices. Do NOT generate Identification.",
+        "identification" => $"Generate {count} questions: ALL must be \"Identification\" with short 1-2 word exact answers. Do NOT generate MultipleChoice.",
+        _ => $"Generate {count} questions (mix of \"MultipleChoice\" with 4 distinct choices, and \"Identification\" with short 1-2 word answers)."
+    };
+
+    private static QuestionInput? BuildQuestionInput(GeneratedQuestionJson gq, string questionMode)
     {
         var isId = gq.Type.Equals("Identification", StringComparison.OrdinalIgnoreCase);
+
+        if (questionMode == "multiple_choice" && isId) return null;
+        if (questionMode == "identification" && !isId) return null;
+
         var passage = Clamp(gq.SourcePassage, 500, "");
         var explanation = Clamp(gq.Explanation ?? "", QuizRules.ExplanationMax, "");
         var qText = Clamp(gq.Text, QuizRules.QuestionMax, "");
@@ -426,6 +548,10 @@ public sealed class AiQuizGeneratorService
         {
             var ans = Clamp(gq.Answer ?? "", QuizRules.AnswerMax, "");
             if (string.IsNullOrWhiteSpace(ans) || !ans.Any(char.IsLetterOrDigit)) return null;
+
+            var words = ans.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length > 3 || ans.Length > 35) return null;
+
             return new QuestionInput
             {
                 Type = QuestionType.Identification,
@@ -467,7 +593,6 @@ public sealed class AiQuizGeneratorService
         var normPassage = NormalizeForMatch(passage);
         if (normPassage.Length < 15) return false;
         if (normalizedSource.Contains(normPassage, StringComparison.Ordinal)) return true;
-
         if (normPassage.Length >= 36)
         {
             var window = normPassage.Substring(4, 32);
@@ -513,9 +638,9 @@ public sealed class AiQuizGeneratorService
     private static string DetectSimpleLanguage(string text, string fallback)
     {
         var lower = text.ToLowerInvariant();
-        string[] tagalogMarkers = { " ang ", " mga ", " nang ", " ito ", " ayon ", " bilang ", " para sa " };
+        string[] tagalogMarkers = { " ang ", " mga ", " nang ", " ito ", " ayon ", " bilang ", " para sa ", " tungkol " };
         var hits = tagalogMarkers.Count(m => lower.Contains(m, StringComparison.Ordinal));
-        return hits >= 3 ? "Filipino" : (fallback == "ph" ? "Filipino" : "English");
+        return hits >= 2 ? "Filipino" : (fallback == "ph" ? "Filipino" : "English");
     }
 
     private async Task UpdateJobAsync(
@@ -526,7 +651,6 @@ public sealed class AiQuizGeneratorService
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var job = await db.AiJobs.FirstOrDefaultAsync(j => j.Id == jobId);
         if (job is null) return;
-
         job.Status = status;
         job.ProgressMessage = Clamp(progress, 200, status);
         if (!string.IsNullOrWhiteSpace(provider)) job.Provider = provider;
@@ -554,6 +678,7 @@ public sealed class AiQuizGeneratorService
         return new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
     }
 
+    private sealed record JobRequestPayload(int DocId, string Instruction, string FallbackUiLang, string QuestionMode);
     private sealed record DocumentPlan(string Language, string SubjectName, List<PlannedBatch> Batches);
     private sealed record PlannedBatch(string TopicName, string BatchLabel, string FocusHint, int QuestionCount, double StartFraction, double EndFraction, string LastProvider, string LastModel);
     private sealed record JobResponsePayload(string? SubjectName, List<int> QuizIds);
@@ -577,6 +702,15 @@ public sealed class AiQuizGeneratorService
 
     private sealed class GeneratedQuizJson
     {
+        public string? QuizTitle { get; set; }
+        public string? Description { get; set; }
+        public List<GeneratedQuestionJson> Questions { get; set; } = new();
+    }
+
+    private sealed class GeneratedChatQuizJson
+    {
+        public string? SubjectName { get; set; }
+        public string? TopicName { get; set; }
         public string? QuizTitle { get; set; }
         public string? Description { get; set; }
         public List<GeneratedQuestionJson> Questions { get; set; } = new();

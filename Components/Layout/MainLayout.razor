@@ -17,13 +17,10 @@
         <header class="tz-top">
             <span class="tz-pill">@L.Format("layout.streak", _p.StreakDays)</span>
             <a class="tz-pill" href="duel">@L["layout.duelroom"]</a>
-
-            @* Signed-in people change the language in Settings. Guests have no Settings, so they keep the menu here. *@
             @if (!_p.IsAuthenticated)
             {
                 <LanguageMenu />
             }
-
             <details class="tz-user">
                 <summary aria-label="@(L["layout.account"])">
                     <span class="tz-avatar">@AvatarGlyph</span>
@@ -57,6 +54,15 @@
     </div>
 </div>
 
+@if (_p.ShowFloatingAi)
+{
+    <TaraOwlWidget @rendermode="InteractiveServer"
+                   UserId="@_p.UserId"
+                   IsAuthenticated="@_p.IsAuthenticated"
+                   Nickname="@_p.Nickname"
+                   Lang="@L.Lang" />
+}
+
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
     <a href="." class="reload">Reload</a>
@@ -74,7 +80,6 @@
     private string DisplayName =>
         !string.IsNullOrWhiteSpace(_p.Nickname) ? _p.Nickname! : (_p.FullName ?? "");
 
-    // The avatar picked on the Edit profile page, or the first letter of the nickname.
     private string AvatarGlyph => ProfileOptions.FindAvatar(_p.AvatarUrl)?.Emoji ?? Initial;
 
     private string Initial

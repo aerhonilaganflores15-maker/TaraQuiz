@@ -12,6 +12,7 @@ public sealed class AiSettings
 {
     public int MaxUploadMb { get; set; } = 10;
     public int DailyUploadLimit { get; set; } = 5;
+    public int DailyChatLimit { get; set; } = 30;
     public int MaxBatchesPerUpload { get; set; } = 8;
     public int MinQuestionsPerBatch { get; set; } = 10;
     public int MaxQuestionsPerBatch { get; set; } = 15;
@@ -27,6 +28,8 @@ public sealed class AiProviderConfig
     public string Model { get; set; } = "";
     public string ApiKey { get; set; } = "";
 }
+
+public sealed record ChatTurn(string Role, string Content);
 
 public sealed record AiCallResult(bool Ok, string Json, string Provider, string Model, int TokensUsed, string? Error);
 
@@ -47,10 +50,19 @@ public sealed class AiProviderRouter
         _scopes = scopes;
     }
 
-    public async Task<AiCallResult> CompleteJsonAsync(
+    public Task<AiCallResult> CompleteJsonAsync(
         string? userId,
         string systemPrompt,
         string userPrompt,
+        CancellationToken ct = default)
+        => CompleteChatJsonAsync(userId, systemPrompt, Array.Empty<ChatTurn>(), userPrompt, logPrefix: "", ct);
+
+    public async Task<AiCallResult> CompleteChatJsonAsync(
+        string? userId,
+        string systemPrompt,
+        IReadOnlyList<ChatTurn> history,
+        string userPrompt,
+        string logPrefix = "[chat] ",
         CancellationToken ct = default)
     {
         var cfg = _options.CurrentValue;
@@ -65,7 +77,6 @@ public sealed class AiProviderRouter
         var active = configured
             .Where(p => !_cooldowns.TryGetValue(p.Name, out var until) || until <= now)
             .ToList();
-
         if (active.Count == 0) active = configured;
 
         var errors = new List<string>();
@@ -74,11 +85,14 @@ public sealed class AiProviderRouter
             try
             {
                 var (json, tokens) = provider.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
-                    ? await CallGeminiAsync(provider, systemPrompt, userPrompt, ct)
-                    : await CallOpenAiCompatibleAsync(provider, systemPrompt, userPrompt, ct);
+                    ? await CallGeminiAsync(provider, systemPrompt, history, userPrompt, ct)
+                    : await CallOpenAiCompatibleAsync(provider, systemPrompt, history, userPrompt, ct);
 
                 var cleaned = StripMarkdownFences(json);
-                await LogUsageAsync(userId, provider.Name, provider.Model, tokens);
+                var modelLabel = string.IsNullOrEmpty(logPrefix)
+                    ? provider.Model
+                    : ClampModel($"{logPrefix}{provider.Model}");
+                await LogUsageAsync(userId, provider.Name, modelLabel, tokens);
                 return new(true, cleaned, provider.Name, provider.Model, tokens, null);
             }
             catch (Exception ex) when (ex is ProviderCallException or TaskCanceledException or HttpRequestException)
@@ -92,21 +106,29 @@ public sealed class AiProviderRouter
     }
 
     private async Task<(string Text, int Tokens)> CallGeminiAsync(
-        AiProviderConfig p, string systemPrompt, string userPrompt, CancellationToken ct)
+        AiProviderConfig p, string systemPrompt, IReadOnlyList<ChatTurn> history, string userPrompt, CancellationToken ct)
     {
         var client = _httpFactory.CreateClient("AiProvider");
-        var url = $"{p.Endpoint.TrimEnd('/')}/models/{p.Model}:generateContent?key={Uri.EscapeDataString(p.ApiKey)}";
+        var url = $"{p.Endpoint.TrimEnd('/')}/models/{p.Model}:generateContent?key={p.ApiKey}";
+
+        var contents = new List<object>();
+        foreach (var h in history)
+        {
+            contents.Add(new
+            {
+                role = h.Role.Equals("assistant", StringComparison.OrdinalIgnoreCase) ? "model" : "user",
+                parts = new[] { new { text = h.Content } }
+            });
+        }
+        contents.Add(new { role = "user", parts = new[] { new { text = userPrompt } } });
 
         var body = new
         {
             systemInstruction = new { parts = new[] { new { text = systemPrompt } } },
-            contents = new[]
-            {
-                new { role = "user", parts = new[] { new { text = userPrompt } } }
-            },
+            contents,
             generationConfig = new
             {
-                temperature = 0.2,
+                temperature = history.Count > 0 ? 0.45 : 0.2,
                 responseMimeType = "application/json"
             }
         };
@@ -139,13 +161,12 @@ public sealed class AiProviderRouter
     }
 
     private async Task<(string Text, int Tokens)> CallOpenAiCompatibleAsync(
-        AiProviderConfig p, string systemPrompt, string userPrompt, CancellationToken ct)
+        AiProviderConfig p, string systemPrompt, IReadOnlyList<ChatTurn> history, string userPrompt, CancellationToken ct)
     {
-        var (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, userPrompt, useJsonMode: true, ct);
+        var (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, history, userPrompt, useJsonMode: true, ct);
 
-        // Some free models (like OpenRouter :free) reject response_format with HTTP 400 — retry without it.
         if (!ok && status == 400)
-            (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, userPrompt, useJsonMode: false, ct);
+            (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, history, userPrompt, useJsonMode: false, ct);
 
         if (!ok)
             throw new ProviderCallException($"HTTP {status}: {Shorten(raw)}");
@@ -166,32 +187,26 @@ public sealed class AiProviderRouter
     }
 
     private async Task<(bool Ok, int Status, string Raw)> SendOpenAiRequestAsync(
-        AiProviderConfig p, string systemPrompt, string userPrompt, bool useJsonMode, CancellationToken ct)
+        AiProviderConfig p, string systemPrompt, IReadOnlyList<ChatTurn> history, string userPrompt, bool useJsonMode, CancellationToken ct)
     {
         var client = _httpFactory.CreateClient("AiProvider");
+        var messages = new List<object>
+        {
+            new { role = "system", content = systemPrompt }
+        };
+        foreach (var h in history)
+        {
+            messages.Add(new
+            {
+                role = h.Role.Equals("assistant", StringComparison.OrdinalIgnoreCase) ? "assistant" : "user",
+                content = h.Content
+            });
+        }
+        messages.Add(new { role = "user", content = userPrompt });
 
         object body = useJsonMode
-            ? new
-            {
-                model = p.Model,
-                temperature = 0.2,
-                response_format = new { type = "json_object" },
-                messages = new[]
-                {
-                    new { role = "system", content = systemPrompt },
-                    new { role = "user", content = userPrompt }
-                }
-            }
-            : new
-            {
-                model = p.Model,
-                temperature = 0.2,
-                messages = new[]
-                {
-                    new { role = "system", content = systemPrompt },
-                    new { role = "user", content = userPrompt }
-                }
-            };
+            ? new { model = p.Model, temperature = history.Count > 0 ? 0.45 : 0.2, response_format = new { type = "json_object" }, messages }
+            : new { model = p.Model, temperature = history.Count > 0 ? 0.45 : 0.2, messages };
 
         using var req = new HttpRequestMessage(HttpMethod.Post, p.Endpoint)
         {
@@ -219,6 +234,8 @@ public sealed class AiProviderRouter
         });
         await db.SaveChangesAsync();
     }
+
+    private static string ClampModel(string s) => s.Length > 100 ? s[..100] : s;
 
     private static string StripMarkdownFences(string s)
     {

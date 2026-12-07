@@ -97,7 +97,19 @@ public static class SettingsEndpoints
 
             return Results.Redirect("/settings?pw=done");
         });
+        // ---------------- FLOATING AI CHAT TOGGLE ----------------
+        group.MapPost("/floating-ai", async (
+            HttpContext ctx,
+            [FromForm] string? show,
+            UserManager<ApplicationUser> users) =>
+        {
+            var user = await users.GetUserAsync(ctx.User);
+            if (user is null) return SignIn();
 
+            user.ShowFloatingAi = show == "1" || string.Equals(show, "true", StringComparison.OrdinalIgnoreCase);
+            await users.UpdateAsync(user);
+            return Results.Redirect("/settings?ai=saved");
+        });
         // ---------------- DELETE ACCOUNT ----------------
         group.MapPost("/delete", async (
             HttpContext ctx,

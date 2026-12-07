@@ -1,0 +1,30 @@
+<div class="tq-owl-badge @AnimClass" style="width:@(Size)px;height:@(Size)px;" aria-hidden="true">
+	<div class="tq-owl-sprite @PoseClass"></div>
+</div>
+
+@code{
+[Parameter] public string Pose { get; set; } = "wave";   // wave | think | cheer | read | trophy | fly
+[Parameter] public string Anim { get; set; } = "wave";   // wave | think | cheer | read | trophy | run | none
+[Parameter] public int Size { get; set; } = 64;
+
+private string PoseClass => Pose.ToLowerInvariant() switch
+{
+"think" => "pose-think",
+"cheer" => "pose-cheer",
+"read" => "pose-read",
+"trophy" => "pose-trophy",
+"fly" or "run" => "pose-fly",
+_ => "pose-wave"
+};
+
+private string AnimClass => Anim.ToLowerInvariant() switch
+{
+"none" => "",
+"think" => "tq-anim-think",
+"read" => "tq-anim-read",
+"cheer" => "tq-anim-cheer",
+"trophy" => "tq-anim-trophy",
+"run" or "fly" => "tq-anim-run",
+_ => "tq-anim-wave"
+};
+}

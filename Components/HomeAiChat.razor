@@ -1,0 +1,189 @@
+@inject StudyChatService Chat
+@inject StudyChatSession Session
+@implements IDisposable
+
+@if (!_expanded)
+{
+    <form class="tz-ask" @onsubmit="SubmitBarAsync">
+        <input @bind="_input" @bind:event="oninput"
+               placeholder="@(Tr("chat.ask"))" aria-label="@(Tr("chat.ask"))" />
+        <button type="submit">@Tr("chat.send")</button>
+    </form>
+    <div class="hm-chips">
+        <button type="button" class="hm-chip" @onclick="QuickSubjectsAsync">@Tr("chat.chip.subjects")</button>
+        <button type="button" class="hm-chip" @onclick="QuickRizalAsync">@Tr("chat.chip.rizal")</button>
+        <button type="button" class="hm-chip" @onclick="QuickMotivateAsync">@Tr("chat.chip.motivate")</button>
+    </div>
+}
+else
+{
+    <section class="tq-chat-stage" aria-label="@(Tr("chat.name"))">
+        <header class="tq-chat-top">
+            <div class="tq-chat-brand">
+                <TaraOwlMascot Pose="@OwlPose" Anim="@OwlAnim" Size="42" />
+                <div>
+                    <b>@Tr("chat.name")</b>
+                    <small>@Tr("chat.sub")</small>
+                </div>
+            </div>
+            <div class="tq-chat-top-right">
+                <span class="qz-tag">@F("chat.quota", _used, _limit)</span>
+                <button type="button" class="qz-btn ghost small" @onclick="ClearChat">@Tr("chat.clear")</button>
+                <button type="button" class="qz-btn small" @onclick="CloseExpanded">@Tr("chat.back")</button>
+            </div>
+        </header>
+
+        <div class="tq-chat-scroll">
+            @if (Session.Messages.Count == 0)
+            {
+                <div class="tq-msg assistant">
+                    <TaraOwlMascot Pose="wave" Anim="wave" Size="36" />
+                    <div class="tq-bubble">@F("chat.welcome", Nickname ?? "")</div>
+                </div>
+            }
+
+            @foreach (var msg in Session.Messages)
+            {
+                <div class="tq-msg @msg.Role">
+                    @if (msg.Role == "assistant")
+                    {
+                        <TaraOwlMascot Pose="@MsgPose(msg)" Anim="none" Size="34" />
+                    }
+                    <div class="tq-bubble">
+                        @msg.Text
+                        @if (msg.AskQuizFormat)
+                        {
+                            <div class="tq-choice-row">
+                                <button type="button" class="tq-choice-btn" disabled="@_sending"
+                                        @onclick="ChooseMcAsync">@Tr("ai.qmode.mc")</button>
+                                <button type="button" class="tq-choice-btn" disabled="@_sending"
+                                        @onclick="ChooseIdAsync">@Tr("ai.qmode.id")</button>
+                                <button type="button" class="tq-choice-btn" disabled="@_sending"
+                                        @onclick="ChooseBothAsync">@Tr("ai.qmode.both")</button>
+                            </div>
+                        }
+                        @if (msg.Shortcuts.Count > 0)
+                        {
+                            <div class="tq-chat-links">
+                                @foreach (var s in msg.Shortcuts)
+                                {
+                                    <a class="tq-shortcut @s.Kind" href="@s.Href">@s.Label</a>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (_sending)
+            {
+                <div class="tq-msg assistant">
+                    <TaraOwlMascot Pose="think" Anim="think" Size="34" />
+                    <div class="tq-bubble">@Tr("chat.thinking")</div>
+                </div>
+            }
+        </div>
+
+        <div class="tq-chat-bar">
+            <form class="tq-chat-form" @onsubmit="SubmitExpandedAsync">
+                <input @bind="_input" @bind:event="oninput" disabled="@_sending"
+                       placeholder="@(Tr("chat.ask"))" />
+                <button type="submit" class="qz-btn" disabled="@_sending">@Tr("chat.send")</button>
+            </form>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public string? UserId { get; set; }
+    [Parameter] public bool IsAuthenticated { get; set; }
+    [Parameter] public string? Nickname { get; set; }
+    [Parameter] public string Lang { get; set; } = "en";
+    [Parameter] public bool AutoExpand { get; set; }
+
+    private string _input = "";
+    private bool _expanded;
+    private bool _sending;
+    private int _used;
+    private int _limit = 30;
+
+    private string OwlPose => _sending ? "think" : "wave";
+    private string OwlAnim => _sending ? "think" : "wave";
+    private static string MsgPose(StudyChatMessage msg) => msg.Shortcuts.Count > 0 ? "cheer" : "read";
+
+    private string Tr(string key) => Strings.Get(key, Lang);
+    private string F(string key, params object[] args) => string.Format(Tr(key), args);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.OnChanged += OnSessionChanged;
+        if (AutoExpand)
+        {
+            _expanded = true;
+            Session.SetHomeExpanded(true);
+        }
+        (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
+    }
+
+    private void OnSessionChanged() => InvokeAsync(StateHasChanged);
+
+    private Task SubmitBarAsync() => SendTextAsync(_input);
+    private Task SubmitExpandedAsync() => SendTextAsync(_input);
+    private Task QuickSubjectsAsync() => SendTextAsync(Tr("chat.chip.subjects"));
+    private Task QuickRizalAsync() => SendTextAsync(Tr("chat.chip.rizal"));
+    private Task QuickMotivateAsync() => SendTextAsync(Tr("chat.chip.motivate"));
+
+    private Task ChooseMcAsync() => ChooseFormatAsync("multiple_choice");
+    private Task ChooseIdAsync() => ChooseFormatAsync("identification");
+    private Task ChooseBothAsync() => ChooseFormatAsync("both");
+    private void ClearChat() => Session.Clear();
+
+    private async Task SendTextAsync(string prompt)
+    {
+        var q = prompt.Trim();
+        _expanded = true;
+        Session.SetHomeExpanded(true);
+        if (string.IsNullOrEmpty(q) || _sending) return;
+
+        _input = "";
+        _sending = true;
+        StateHasChanged();
+        try
+        {
+            await Chat.SendMessageAsync(UserId, IsAuthenticated, Lang, q);
+            (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
+        }
+        finally
+        {
+            _sending = false;
+        }
+    }
+
+    private async Task ChooseFormatAsync(string mode)
+    {
+        if (_sending) return;
+        _sending = true;
+        StateHasChanged();
+        try
+        {
+            await Chat.SelectQuizFormatAsync(UserId, IsAuthenticated, Lang, mode);
+            (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
+        }
+        finally
+        {
+            _sending = false;
+        }
+    }
+
+    private void CloseExpanded()
+    {
+        _expanded = false;
+        Session.SetHomeExpanded(false);
+    }
+
+    public void Dispose()
+    {
+        Session.OnChanged -= OnSessionChanged;
+        Session.SetHomeExpanded(false);
+    }
+}

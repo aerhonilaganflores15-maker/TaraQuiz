@@ -6,9 +6,12 @@
 
 <div class="qz-page qz-form">
     <div class="qz-head">
-        <div>
-            <h1>@(Mode == "paste" ? Tr("ai.tab.paste") : Tr("ai.tab.file"))</h1>
-            <p class="qz-muted">@Tr("ai.sub")</p>
+        <div style="display:flex;align-items:center;gap:14px;">
+            <TaraOwlMascot Pose="@OwlPose" Anim="@OwlAnim" Size="62" />
+            <div>
+                <h1>@HeadingText</h1>
+                <p class="qz-muted">@Tr("ai.sub")</p>
+            </div>
         </div>
         <span class="qz-tag">@F("ai.quota", _usedToday, _dailyLimit)</span>
     </div>
@@ -33,6 +36,15 @@
             </label>
         }
 
+        <div class="qz-field">
+            <span>@Tr("ai.qmode.label")</span>
+            <div class="ai-qmode">
+                <button type="button" class="ai-qmode-btn @BothClass" @onclick="SelectBoth">@Tr("ai.qmode.both")</button>
+                <button type="button" class="ai-qmode-btn @McClass" @onclick="SelectMc">@Tr("ai.qmode.mc")</button>
+                <button type="button" class="ai-qmode-btn @IdClass" @onclick="SelectId">@Tr("ai.qmode.id")</button>
+            </div>
+        </div>
+
         <label class="qz-field">
             <span>@Tr("ai.instruction")</span>
             <input class="qz-input" maxlength="300" @bind="_instruction" @bind:event="oninput" />
@@ -45,7 +57,7 @@
 
         @if (_job is not null)
         {
-            <div class="qz-alert @(_job.Status == "failed" ? "bad" : "ok")" role="status">
+            <div class="qz-alert @JobAlertClass" role="status">
                 <b>@_job.Status.ToUpperInvariant():</b> @_job.ProgressMessage
                 @if (_job.Status == "completed")
                 {
@@ -75,6 +87,7 @@
     private int _dailyLimit = 5;
     private string _pastedText = "";
     private string _instruction = "";
+    private string _questionMode = "both";
     private string _fileName = "";
     private byte[]? _pdfBytes;
     private string? _error;
@@ -82,6 +95,19 @@
     private AiJobStatusView? _job;
     private PeriodicTimer? _timer;
     private CancellationTokenSource? _cts;
+
+    private string HeadingText => Mode == "paste" ? Tr("ai.tab.paste") : Tr("ai.tab.file");
+    private bool IsRunningJob => _job?.Status is "queued" or "running";
+    private string OwlPose => IsRunningJob ? "fly" : "think";
+    private string OwlAnim => IsRunningJob ? "run" : "think";
+    private string BothClass => _questionMode == "both" ? "on" : "";
+    private string McClass => _questionMode == "multiple_choice" ? "on" : "";
+    private string IdClass => _questionMode == "identification" ? "on" : "";
+    private string JobAlertClass => _job?.Status == "failed" ? "bad" : "ok";
+
+    private void SelectBoth() => _questionMode = "both";
+    private void SelectMc() => _questionMode = "multiple_choice";
+    private void SelectId() => _questionMode = "identification";
 
     private string Tr(string key) => Strings.Get(key, Lang);
     private string F(string key, params object[] args) => string.Format(Tr(key), args);
@@ -98,9 +124,7 @@
             (_usedToday, _dailyLimit) = await Generator.GetDailyUsageAsync(_userId);
             _job = await Generator.GetLatestJobAsync(_userId);
             if (_job is not null && _job.Status is "queued" or "running")
-            {
                 StartPolling(_job.JobId);
-            }
         }
     }
 
@@ -126,7 +150,6 @@
         _error = null;
         if (_submitting || string.IsNullOrEmpty(_userId)) return;
         _submitting = true;
-
         try
         {
             string text;
@@ -149,7 +172,7 @@
                 contentType = "text/plain";
             }
 
-            var res = await Generator.EnqueueFromTextAsync(_userId, name, contentType, text, _instruction, Lang);
+            var res = await Generator.EnqueueFromTextAsync(_userId, name, contentType, text, _instruction, Lang, _questionMode);
             if (!res.Ok)
             {
                 _error = res.Arg > 0 ? F(res.ErrorKey!, res.Arg) : Tr(res.ErrorKey!);

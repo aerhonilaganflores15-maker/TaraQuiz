@@ -3,15 +3,11 @@ using TaraQuiz.Data;
 
 namespace TaraQuiz.Services;
 
-/// <summary>What the pages need to know about the person using the site right now.</summary>
 public sealed class ProfileInfo
 {
-    /// <summary>Signed in with an account.</summary>
+    public string? UserId { get; init; }
     public bool IsAuthenticated { get; init; }
-
-    /// <summary>No account, but finished the onboarding as a guest.</summary>
     public bool IsGuest { get; init; }
-
     public bool OnboardingCompleted { get; init; }
     public string? Nickname { get; init; }
     public string? FullName { get; init; }
@@ -20,6 +16,7 @@ public sealed class ProfileInfo
     public string? GradeOrYear { get; init; }
     public int StreakDays { get; init; }
     public string? AvatarUrl { get; init; }
+    public bool ShowFloatingAi { get; init; } = true;
 }
 
 public sealed class CurrentProfile
@@ -34,13 +31,11 @@ public sealed class CurrentProfile
         _users = users;
     }
 
-    // Iisang query lang kahit sabay-sabay tumawag ang layout at page.
     public Task<ProfileInfo> GetAsync() => _task ??= LoadAsync();
 
     private async Task<ProfileInfo> LoadAsync()
     {
         var ctx = _http.HttpContext;
-
         if (ctx?.User.Identity?.IsAuthenticated == true)
         {
             var user = await _users.GetUserAsync(ctx.User);
@@ -48,6 +43,7 @@ public sealed class CurrentProfile
             {
                 return new ProfileInfo
                 {
+                    UserId = user.Id,
                     IsAuthenticated = true,
                     OnboardingCompleted = user.OnboardingCompleted,
                     Nickname = user.Nickname,
@@ -56,7 +52,8 @@ public sealed class CurrentProfile
                     EducationLevel = user.EducationLevel,
                     GradeOrYear = user.GradeOrYear,
                     StreakDays = user.StreakDays,
-                    AvatarUrl = user.AvatarUrl
+                    AvatarUrl = user.AvatarUrl,
+                    ShowFloatingAi = user.ShowFloatingAi
                 };
             }
         }
@@ -70,7 +67,8 @@ public sealed class CurrentProfile
                 OnboardingCompleted = true,
                 Nickname = guest.Nickname,
                 EducationLevel = guest.EducationLevel,
-                GradeOrYear = guest.GradeOrYear
+                GradeOrYear = guest.GradeOrYear,
+                ShowFloatingAi = true
             };
     }
 }
