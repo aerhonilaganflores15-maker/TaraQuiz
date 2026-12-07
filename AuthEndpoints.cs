@@ -205,14 +205,54 @@ public static class AuthEndpoints
             return Back(result.Errors.Any(e => e.Code.StartsWith("Password")) ? "weak" : "invalid");
         });
 
-        // ---------------- GUEST: CLEAR (used by wwwroot/js/guest-tab.js) ----------------
-        // Clears legacy guest cookie without disturbing session-authenticated guest or real accounts.
-        app.MapPost("/guest/clear", (HttpContext ctx) =>
+        // ---------------- GUEST: CLEAR & CHECK (used by wwwroot/js/guest-tab.js) ----------------
+        // Wipes guest session when a new tab opens, while leaving real signed-in accounts untouched.
+        app.MapPost("/guest/clear", async (
+            HttpContext ctx,
+            SignInManager<ApplicationUser> signInManager,
+            UserManager<ApplicationUser> userManager) =>
         {
-            var had = GuestCookie.Read(ctx) is not null;
-            GuestCookie.Clear(ctx);
-            return Results.Text(had ? "1" : "0");
+            var cleared = false;
+
+            if (ctx.User.Identity?.IsAuthenticated == true)
+            {
+                var user = await userManager.GetUserAsync(ctx.User);
+                if (user is not null && user.IsGuestAccount)
+                {
+                    await signInManager.SignOutAsync();
+                    cleared = true;
+                }
+                else if (user is null || ctx.User.HasClaim("tq_guest", "1"))
+                {
+                    await signInManager.SignOutAsync();
+                    cleared = true;
+                }
+            }
+
+            if (GuestCookie.Read(ctx) is not null)
+            {
+                GuestCookie.Clear(ctx);
+                cleared = true;
+            }
+
+            return Results.Text(cleared ? "1" : "0");
         }).DisableAntiforgery();
+
+        app.MapGet("/guest/alive", async (
+            HttpContext ctx,
+            UserManager<ApplicationUser> userManager) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store, no-cache";
+
+            if (ctx.User.Identity?.IsAuthenticated == true)
+            {
+                var user = await userManager.GetUserAsync(ctx.User);
+                if (user is not null && user.IsGuestAccount)
+                    return Results.Text("1");
+            }
+
+            return Results.Text(GuestCookie.Read(ctx) is not null ? "1" : "0");
+        });
     }
 
     // Goes back to the sign in / sign up page and shows an error (the page turns the code into a message).
@@ -277,14 +317,12 @@ public static class AuthEndpoints
         var safeLink = System.Net.WebUtility.HtmlEncode(link);
         var body = System.Net.WebUtility.HtmlEncode(Strings.Get("email.reset.body", lang));
         var cta = System.Net.WebUtility.HtmlEncode(Strings.Get("email.reset.cta", lang));
-
         var title = lang == "ph" ? "I-reset ang iyong password" : "Reset your password";
         var ignoreText = lang == "ph"
             ? "Kung hindi ikaw ang nag-request nito, puwede mong balewalain ang email na ito."
             : "If you didn't request this, you can safely ignore this email.";
 
-        return $@"
-<!DOCTYPE html>
+        return $@"<!DOCTYPE html>
 <html lang=""{lang}"">
 <head>
   <meta charset=""UTF-8"" />
@@ -303,17 +341,13 @@ public static class AuthEndpoints
               <div style=""font-size:24px;font-weight:900;color:#102a2a;margin-bottom:16px;"">
                 🦉 Tara<span style=""color:#f97316;"">Quiz</span>
               </div>
-
               <div style=""width:60px;height:60px;line-height:60px;border-radius:16px;background-color:#e6f4f1;font-size:28px;margin:0 auto 16px;"">
                 🔐
               </div>
-
               <h1 style=""margin:0 0 10px;font-size:21px;font-weight:800;color:#102a2a;"">{title}</h1>
-
               <p style=""margin:0 0 24px;font-size:15px;line-height:1.55;color:#4a5568;max-width:390px;"">
                 {body}
               </p>
-
               <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" style=""margin:0 auto 22px;"">
                 <tr>
                   <td align=""center"" bgcolor=""#0f766e"" style=""border-radius:12px;"">
@@ -324,7 +358,6 @@ public static class AuthEndpoints
                   </td>
                 </tr>
               </table>
-
               <p style=""margin:0;font-size:12.5px;line-height:1.5;color:#64748b;"">
                 {ignoreText}
               </p>

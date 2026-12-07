@@ -22,14 +22,6 @@
 }
 else if (_mode == Mode.Ready)
 {
-    <div class="qz-page" style="padding-bottom:0">
-        <div class="tz-sources" style="margin-bottom:0">
-            <a href="/create?mode=file">@L["ai.tab.file"]</a>
-            <a href="/create?mode=paste">@L["ai.tab.paste"]</a>
-            <a href="/create?mode=manual">@L["ai.tab.manual"]</a>
-        </div>
-    </div>
-
     @if (ModeParam == "file" || ModeParam == "paste" || !string.IsNullOrWhiteSpace(TopicParam))
     {
         <AiQuizGenerator @rendermode="InteractiveServer"
@@ -53,16 +45,19 @@ else if (_mode == Mode.Ready)
     protected override async Task OnInitializedAsync()
     {
         var profile = await Profiles.GetAsync();
+
         if (!profile.IsAuthenticated && !(profile.IsGuest && !string.IsNullOrEmpty(profile.UserId)))
         {
             _mode = Mode.Guest;
             return;
         }
+
         if (!profile.OnboardingCompleted)
         {
             Nav.NavigateTo("/welcome");
             return;
         }
+
         _mode = Mode.Ready;
     }
 }

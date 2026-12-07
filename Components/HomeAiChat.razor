@@ -1,8 +1,9 @@
 @inject StudyChatService Chat
 @inject StudyChatSession Session
+@inject NavigationManager Nav
 @implements IDisposable
 
-@if (!_expanded)
+@if (!Session.IsHomeExpanded)
 {
     <form class="tz-ask" @onsubmit="SubmitBarAsync">
         <input @bind="_input" @bind:event="oninput"
@@ -102,7 +103,6 @@ else
     [Parameter] public bool AutoExpand { get; set; }
 
     private string _input = "";
-    private bool _expanded;
     private bool _sending;
     private int _used;
     private int _limit = 30;
@@ -118,21 +118,23 @@ else
     {
         Session.OnChanged += OnSessionChanged;
         if (AutoExpand)
-        {
-            _expanded = true;
             Session.SetHomeExpanded(true);
-        }
+
         (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
     }
 
-    private void OnSessionChanged() => InvokeAsync(StateHasChanged);
+    private void OnSessionChanged() => _ = InvokeAsync(async () =>
+    {
+        if (Session.IsHomeExpanded)
+            (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
+        StateHasChanged();
+    });
 
     private Task SubmitBarAsync() => SendTextAsync(_input);
     private Task SubmitExpandedAsync() => SendTextAsync(_input);
     private Task QuickSubjectsAsync() => SendTextAsync(Tr("chat.chip.subjects"));
     private Task QuickCreateAsync() => SendTextAsync(Tr("chat.chip.create.prompt"));
     private Task QuickMotivateAsync() => SendTextAsync(Tr("chat.chip.motivate"));
-
     private Task ChooseMcAsync() => ChooseFormatAsync("multiple_choice");
     private Task ChooseIdAsync() => ChooseFormatAsync("identification");
     private Task ChooseBothAsync() => ChooseFormatAsync("both");
@@ -141,7 +143,6 @@ else
     private async Task SendTextAsync(string prompt)
     {
         var q = prompt.Trim();
-        _expanded = true;
         Session.SetHomeExpanded(true);
         if (string.IsNullOrEmpty(q) || _sending) return;
 
@@ -177,8 +178,9 @@ else
 
     private void CloseExpanded()
     {
-        _expanded = false;
         Session.SetHomeExpanded(false);
+        if (Nav.Uri.Contains("chat=1", StringComparison.OrdinalIgnoreCase))
+            Nav.NavigateTo("/home", replace: true);
     }
 
     public void Dispose()

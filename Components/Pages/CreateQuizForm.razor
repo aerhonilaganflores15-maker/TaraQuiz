@@ -19,6 +19,12 @@
         }
     </div>
 
+    <div class="cr-tabs" role="navigation" aria-label="@Tr("create.title")">
+        <a class="cr-tab" href="/create?mode=file"><span class="cr-tab-ico">📄</span><span>@Tr("ai.tab.file")</span></a>
+        <a class="cr-tab" href="/create?mode=paste"><span class="cr-tab-ico">📋</span><span>@Tr("ai.tab.paste")</span></a>
+        <a class="cr-tab active" href="/create?mode=manual"><span class="cr-tab-ico">✏️</span><span>@Tr("ai.tab.manual")</span></a>
+    </div>
+
     <!-- ===== Quiz details ===== -->
     <div class="qz-card">
         <label class="qz-field">
@@ -114,6 +120,7 @@
                     <span>@Tr("create.q.answer")</span>
                     <input class="qz-input" maxlength="@QuizRules.AnswerMax" @bind="q.Answer" @bind:event="oninput" />
                 </label>
+
                 <div class="qz-clue-row">
                     <span>@Tr("create.q.clue")</span>
                     <code class="qz-clue">@(string.IsNullOrWhiteSpace(q.Answer) ? "…" : QuizRules.Clue(q.Answer))</code>
@@ -143,9 +150,7 @@
                         </div>
                     }
                 </div>
-
                 <p class="qz-hint">@Tr("create.q.correct.hint")</p>
-
                 @if (q.Choices.Count < QuizRules.MaxChoices)
                 {
                     <button type="button" class="qz-link" @onclick="() => q.Choices.Add(new ChoiceInput())">@Tr("create.q.addchoice")</button>
@@ -173,7 +178,6 @@
     {
         <div class="qz-alert error" role="alert">@_error</div>
     }
-
     <div class="qz-save">
         <a class="qz-btn ghost" href="/library">@Tr("create.cancel")</a>
         <button type="button" class="qz-btn" disabled="@IsSaveDisabled" @onclick="SaveAsync">
@@ -231,10 +235,10 @@
     }
 
     // ---------------------------------------------------------------- subject and topic
+
     private async Task OnSubjectChanged(ChangeEventArgs e)
     {
         var value = e.Value?.ToString();
-
         _quiz.TopicId = null;
         _quiz.IsNewTopic = false;
         _quiz.NewTopicName = string.Empty;
@@ -273,15 +277,14 @@
     private void OnTopicChanged(ChangeEventArgs e)
     {
         var value = e.Value?.ToString();
-
         _quiz.IsNewTopic = value == "new";
         _quiz.TopicId = int.TryParse(value, out var id) ? id : null;
         if (!_quiz.IsNewTopic) _quiz.NewTopicName = string.Empty;
     }
 
     // ---------------------------------------------------------------- questions
-    private void AddMultipleChoice() => _quiz.Questions.Add(QuestionInput.NewMultipleChoice());
 
+    private void AddMultipleChoice() => _quiz.Questions.Add(QuestionInput.NewMultipleChoice());
     private void AddIdentification() => _quiz.Questions.Add(QuestionInput.NewIdentification());
 
     private void RemoveQuestion(int index)
@@ -302,6 +305,7 @@
     }
 
     // ---------------------------------------------------------------- save
+
     private async Task SaveAsync()
     {
         if (_saving || AtGuestLimit) return;

@@ -1,5 +1,6 @@
 @inject StudyChatService Chat
 @inject StudyChatSession Session
+@inject NavigationManager Nav
 @implements IDisposable
 
 @if (!Session.IsHomeExpanded)
@@ -27,7 +28,7 @@
                     </div>
                 </div>
                 <div class="tq-chat-top-right">
-                    <a class="qz-btn ghost small" href="/home?chat=1" @onclick="ClosePopup">@Tr("chat.expand")</a>
+                    <button type="button" class="qz-btn ghost small" @onclick="ExpandToHome">@Tr("chat.expand")</button>
                     <button type="button" class="qz-icon" @onclick="ClosePopup" aria-label="Close">✕</button>
                 </div>
             </header>
@@ -114,6 +115,20 @@
     private void OnSessionChanged() => InvokeAsync(StateHasChanged);
 
     private void ClosePopup() => _open = false;
+
+    private void ExpandToHome()
+    {
+        _open = false;
+        var path = new Uri(Nav.Uri).AbsolutePath;
+        if (path.Equals("/home", StringComparison.OrdinalIgnoreCase))
+        {
+            Session.SetHomeExpanded(true);
+        }
+        else
+        {
+            Nav.NavigateTo("/home?chat=1");
+        }
+    }
 
     private Task ChooseMcAsync() => ChooseFormatAsync("multiple_choice");
     private Task ChooseIdAsync() => ChooseFormatAsync("identification");
