@@ -7,6 +7,7 @@
 
 @inject ApplicationDbContext Db
 @inject QuizService Quizzes
+@inject ProgressService ProgressSvc
 
 @if (_phase == Phase.Loading)
 {
@@ -42,11 +43,38 @@ else if (_phase == Phase.Done)
             <div class="pq-score">@_correct / @_total</div>
             <div class="pq-score-pct">@Percent%</div>
 
-            <div class="pq-metrics-row">
+            <div class="pq-metrics-row" style="gap:8px;flex-wrap:wrap;">
+                @if (_earnedXp > 0)
+                {
+                    <span class="pq-speed-pill" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c;">
+                        ⚡ +@_earnedXp XP @(Lang == "ph" ? "nakuha!" : "earned!")
+                    </span>
+                }
                 <span class="pq-speed-pill" title="@T("play.results.speed")">
                     ⚡ @F("play.results.speed.val", AvgDuration)
                 </span>
             </div>
+
+            @if (_newBadges.Count > 0)
+            {
+                <div style="background:#ecfdf5;border:1.5px solid #a7f3d0;border-radius:16px;padding:14px 16px;margin-bottom:14px;text-align:left;">
+                    <div style="font-weight:900;color:#065f46;margin-bottom:8px;">
+                        🏅 @(Lang == "ph" ? "May Bagong Badge Ka!" : "Badge Unlocked!")
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:8px;">
+                        @foreach (var b in _newBadges)
+                        {
+                            <div style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #d1fae5;border-radius:12px;padding:8px 12px;">
+                                <span style="font-size:1.5rem;">@b.Icon</span>
+                                <div>
+                                    <div style="font-weight:800;color:#102a2a;font-size:0.92rem;">@b.Name (+30 XP)</div>
+                                    <div style="font-size:0.8rem;color:#475569;">@b.Description</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
 
             @if (SmartReviewCount > 0)
             {
@@ -145,7 +173,7 @@ else
                 }
                 else
                 {
-                    <span class="pq-xp">+500 XP</span>
+                    <span class="pq-xp">⚡ +@(25 + _results.Count(r => r.Correct) * 3) XP</span>
                 }
             </div>
 
@@ -522,6 +550,8 @@ else
     private bool _saved, _saving, _saveFailed;
     private ElementReference _input;
     private bool _focusPending;
+    private int _earnedXp;
+    private List<BadgeItem> _newBadges = new();
 
     private string PlayOwlPose => !_checked ? "read" : (_isCorrect ? "cheer" : "think");
     private string PlayOwlAnim => !_checked ? "read" : (_isCorrect ? "cheer" : "think");
@@ -718,6 +748,7 @@ else
                 try
                 {
                     await Quizzes.RecordSmartReviewAnswerAsync(UserId, Current.Q.Id, cleanFast, duration);
+                    await ProgressSvc.RecordStudyActivityStreakAsync(UserId);
                 }
                 catch
                 {
@@ -916,6 +947,23 @@ else
                     // Graceful fallback
                 }
             }
+
+            var pct = _total == 0 ? 0 : (int)Math.Round(_correct * 100.0 / _total);
+            _earnedXp = 25 + (_correct * 3) + (pct >= 100 ? 30 : pct >= 80 ? 15 : 0);
+
+            if (!string.IsNullOrEmpty(UserId))
+            {
+                try
+                {
+                    await ProgressSvc.RecordStudyActivityStreakAsync(UserId);
+                    _newBadges = await ProgressSvc.EvaluateBadgesAsync(UserId, Lang == "ph");
+                    _earnedXp += _newBadges.Count * 30;
+                }
+                catch
+                {
+                    // Graceful fallback
+                }
+            }
         }
         catch
         {
@@ -945,6 +993,8 @@ else
 
     private void Restart()
     {
+        _earnedXp = 0;
+        _newBadges.Clear();
         _results.Clear();
         _smartQueue.Clear();
         _index = 0;

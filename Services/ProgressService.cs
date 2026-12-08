@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using TaraQuiz.Data;
@@ -10,6 +12,11 @@ public sealed record StreakCheckResult(
     int PreviousStreak,
     bool JustIncremented,
     bool IsReset);
+
+public sealed record StreakCalendarSnapshot(
+    int DisplayStreakDays,
+    bool IsActiveToday,
+    HashSet<DateOnly> ActiveDates);
 
 public sealed record BadgeItem(
     string Id,
@@ -82,9 +89,15 @@ public sealed record ProfileFeedSnapshot(
 
 public class ProgressService
 {
+    private const int MaxFeedStacks = 10;
+
     private readonly IServiceScopeFactory _scopes;
     private static readonly SemaphoreSlim SeedLock = new(1, 1);
+    private static readonly SemaphoreSlim FeedTableLock = new(1, 1);
+    private static readonly SemaphoreSlim StreakTableLock = new(1, 1);
     private static volatile bool _badgesSeeded;
+    private static volatile bool _feedTablesReady;
+    private static volatile bool _streakTablesReady;
 
     private sealed record BadgeDef(
         string Id,
@@ -97,6 +110,18 @@ public class ProgressService
         string CriteriaPh,
         string Category,
         int Target);
+
+    private sealed record FeedCandidate(
+        string EventKey,
+        string Kind,
+        string Icon,
+        string TitleEn,
+        string TitlePh,
+        string DetailEn,
+        string DetailPh,
+        string PillText,
+        string AccentTone,
+        DateTime TimestampUtc);
 
     private static readonly BadgeDef[] Catalog =
     {
@@ -182,9 +207,38 @@ public class ProgressService
     public ProgressService(IServiceScopeFactory scopes) => _scopes = scopes;
 
     // ------------------------------------------------------------------
-    // LOGIN / DASHBOARD STREAK ENGINE
+    // ACTIVITY-BASED STREAK ENGINE + CALENDAR + HOMEPAGE CELEBRATION
     // ------------------------------------------------------------------
-    public async Task<StreakCheckResult> CheckLoginStreakAsync(string userId)
+    public static DateTime ToUserLocal(DateTime utc, string? tzId)
+    {
+        var kinded = utc.Kind == DateTimeKind.Utc ? utc : DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        if (!string.IsNullOrWhiteSpace(tzId) && !string.Equals(tzId, "UTC", StringComparison.OrdinalIgnoreCase))
+        {
+            try { return TimeZoneInfo.ConvertTimeFromUtc(kinded, TimeZoneInfo.FindSystemTimeZoneById(tzId)); }
+            catch { }
+        }
+        return kinded.AddHours(8);
+    }
+
+    public static (int DisplayStreak, bool IsActiveToday) ComputeEffectiveStreak(
+        int dbStreakDays, DateTime lastActivityUtc, string? tzId)
+    {
+        if (dbStreakDays <= 0) return (0, false);
+
+        var todayLocal = ToUserLocal(DateTime.UtcNow, tzId).Date;
+        var lastLocal = ToUserLocal(lastActivityUtc, tzId).Date;
+
+        if (lastLocal == todayLocal) return (dbStreakDays, true);
+        if (lastLocal == todayLocal.AddDays(-1)) return (dbStreakDays, false);
+        return (0, false);
+    }
+
+    /// <summary>
+    /// Called when the user answers a quiz, Smart Review item, or Duel.
+    /// Increments/activates today's streak, records the date on the calendar,
+    /// and queues the TaraOwl celebration to play when returning to Homepage.
+    /// </summary>
+    public async Task<StreakCheckResult> RecordStudyActivityStreakAsync(string userId)
     {
         if (string.IsNullOrWhiteSpace(userId))
             return new StreakCheckResult(0, 0, false, false);
@@ -196,46 +250,305 @@ public class ProgressService
         if (user is null || user.IsGuestAccount)
             return new StreakCheckResult(0, 0, false, false);
 
-        var tz = ResolveZone(user.TimeZone);
         var nowUtc = DateTime.UtcNow;
-        var todayLocal = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, tz).Date;
-        var lastUtc = DateTime.SpecifyKind(user.LastActivity, DateTimeKind.Utc);
-        var lastLocal = TimeZoneInfo.ConvertTimeFromUtc(lastUtc, tz).Date;
+        var todayLocal = ToUserLocal(nowUtc, user.TimeZone).Date;
+        var lastLocal = ToUserLocal(user.LastActivity, user.TimeZone).Date;
+        var todayDateOnly = DateOnly.FromDateTime(todayLocal);
 
         int prev = user.StreakDays;
+        bool justLitToday = false;
+        bool isReset = false;
 
-        // First-ever login or streak was 0 -> start at 1 Day Streak!
         if (user.StreakDays <= 0)
         {
             user.StreakDays = 1;
             user.LastActivity = nowUtc;
-            await db.SaveChangesAsync();
-            await EvaluateAndGrantBadgesAsync(db, userId);
-            return new StreakCheckResult(1, prev, JustIncremented: true, IsReset: false);
+            justLitToday = true;
         }
-
-        if (lastLocal == todayLocal)
+        else if (lastLocal == todayLocal)
         {
-            // Already claimed today's login streak -> no animation replay
-            return new StreakCheckResult(user.StreakDays, prev, JustIncremented: false, IsReset: false);
+            // Already active today — update LastActivity timestamp only
+            user.LastActivity = nowUtc;
         }
-
-        if (lastLocal == todayLocal.AddDays(-1))
+        else if (lastLocal == todayLocal.AddDays(-1))
         {
-            // Consecutive day at/after midnight reset!
             user.StreakDays += 1;
             user.LastActivity = nowUtc;
-            await db.SaveChangesAsync();
-            await EvaluateAndGrantBadgesAsync(db, userId);
-            return new StreakCheckResult(user.StreakDays, prev, JustIncremented: true, IsReset: false);
+            justLitToday = true;
+        }
+        else
+        {
+            user.StreakDays = 1;
+            user.LastActivity = nowUtc;
+            justLitToday = true;
+            isReset = true;
         }
 
-        // Missed at least one full day -> reset to 1 Day Streak!
-        user.StreakDays = 1;
-        user.LastActivity = nowUtc;
         await db.SaveChangesAsync();
+
+        var conn = db.Database.GetDbConnection();
+        bool openedHere = conn.State != ConnectionState.Open;
+        if (openedHere) await conn.OpenAsync();
+
+        try
+        {
+            await EnsureStreakTablesAsync(conn);
+            await EnsureStreakBackfillAsync(conn, db, userId, user.TimeZone, user.StreakDays, user.LastActivity);
+
+            using (var dayCmd = conn.CreateCommand())
+            {
+                dayCmd.CommandText = """
+                    INSERT INTO `UserStreakDays` (`UserId`, `StreakDate`, `ActivityCount`)
+                    VALUES (@uid, @dt, 1)
+                    ON DUPLICATE KEY UPDATE `ActivityCount` = `ActivityCount` + 1;
+                    """;
+                AddParam(dayCmd, "@uid", userId);
+                AddParam(dayCmd, "@dt", todayDateOnly.ToString("yyyy-MM-dd"));
+                await dayCmd.ExecuteNonQueryAsync();
+            }
+
+            if (justLitToday)
+            {
+                using var celCmd = conn.CreateCommand();
+                celCmd.CommandText = """
+                    INSERT INTO `UserStreakCelebrations` (`UserId`, `PendingStreakDays`, `IsReset`, `Backfilled`, `UpdatedAtUtc`)
+                    VALUES (@uid, @days, @rst, 1, @now)
+                    ON DUPLICATE KEY UPDATE
+                        `PendingStreakDays` = @days,
+                        `IsReset` = @rst,
+                        `UpdatedAtUtc` = @now;
+                    """;
+                AddParam(celCmd, "@uid", userId);
+                AddParam(celCmd, "@days", user.StreakDays);
+                AddParam(celCmd, "@rst", isReset ? 1 : 0);
+                AddParam(celCmd, "@now", nowUtc);
+                await celCmd.ExecuteNonQueryAsync();
+            }
+        }
+        finally
+        {
+            if (openedHere) await conn.CloseAsync();
+        }
+
         await EvaluateAndGrantBadgesAsync(db, userId);
-        return new StreakCheckResult(1, prev, JustIncremented: true, IsReset: true);
+        await SyncAndPruneFeedAsync(db, userId, isFilipino: false);
+
+        return new StreakCheckResult(user.StreakDays, prev, justLitToday, isReset);
+    }
+
+    /// <summary>
+    /// Called ONLY on Homepage (/home) by StreakCelebration.razor.
+    /// Plays the celebration once if the user just unlocked/extended today's streak from an activity.
+    /// </summary>
+    public async Task<StreakCheckResult> ConsumePendingStreakCelebrationAsync(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return new StreakCheckResult(0, 0, false, false);
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var user = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.IsGuestAccount, u.StreakDays, u.LastActivity, u.TimeZone })
+            .FirstOrDefaultAsync();
+
+        if (user is null || user.IsGuestAccount)
+            return new StreakCheckResult(0, 0, false, false);
+
+        var (displayStreak, _) = ComputeEffectiveStreak(user.StreakDays, user.LastActivity, user.TimeZone);
+
+        var conn = db.Database.GetDbConnection();
+        bool openedHere = conn.State != ConnectionState.Open;
+        if (openedHere) await conn.OpenAsync();
+
+        try
+        {
+            await EnsureStreakTablesAsync(conn);
+
+            int pendingDays = 0;
+            bool isReset = false;
+
+            using (var sel = conn.CreateCommand())
+            {
+                sel.CommandText = """
+                    SELECT `PendingStreakDays`, `IsReset`
+                    FROM `UserStreakCelebrations`
+                    WHERE `UserId` = @uid
+                    LIMIT 1;
+                    """;
+                AddParam(sel, "@uid", userId);
+                using var reader = await sel.ExecuteReaderAsync();
+                if (await reader.ReadAsync())
+                {
+                    pendingDays = reader.IsDBNull(0) ? 0 : reader.GetInt32(0);
+                    isReset = !reader.IsDBNull(1) && reader.GetBoolean(1);
+                }
+            }
+
+            if (pendingDays > 0)
+            {
+                using var clr = conn.CreateCommand();
+                clr.CommandText = """
+                    UPDATE `UserStreakCelebrations`
+                    SET `PendingStreakDays` = 0, `IsReset` = 0, `UpdatedAtUtc` = @now
+                    WHERE `UserId` = @uid;
+                    """;
+                AddParam(clr, "@uid", userId);
+                AddParam(clr, "@now", DateTime.UtcNow);
+                await clr.ExecuteNonQueryAsync();
+
+                return new StreakCheckResult(pendingDays, Math.Max(0, pendingDays - 1), JustIncremented: true, IsReset: isReset);
+            }
+
+            return new StreakCheckResult(displayStreak, displayStreak, JustIncremented: false, IsReset: false);
+        }
+        finally
+        {
+            if (openedHere) await conn.CloseAsync();
+        }
+    }
+
+    public async Task<StreakCalendarSnapshot> GetStreakSnapshotAsync(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return new StreakCalendarSnapshot(0, false, new HashSet<DateOnly>());
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var user = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.IsGuestAccount, u.StreakDays, u.LastActivity, u.TimeZone })
+            .FirstOrDefaultAsync();
+
+        if (user is null || user.IsGuestAccount)
+            return new StreakCalendarSnapshot(0, false, new HashSet<DateOnly>());
+
+        var (displayStreak, isActiveToday) = ComputeEffectiveStreak(user.StreakDays, user.LastActivity, user.TimeZone);
+        var dates = new HashSet<DateOnly>();
+
+        var conn = db.Database.GetDbConnection();
+        bool openedHere = conn.State != ConnectionState.Open;
+        if (openedHere) await conn.OpenAsync();
+
+        try
+        {
+            await EnsureStreakTablesAsync(conn);
+            await EnsureStreakBackfillAsync(conn, db, userId, user.TimeZone, user.StreakDays, user.LastActivity);
+
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT `StreakDate` FROM `UserStreakDays` WHERE `UserId` = @uid;";
+            AddParam(cmd, "@uid", userId);
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                if (!reader.IsDBNull(0))
+                    dates.Add(DateOnly.FromDateTime(reader.GetDateTime(0)));
+            }
+        }
+        finally
+        {
+            if (openedHere) await conn.CloseAsync();
+        }
+
+        return new StreakCalendarSnapshot(displayStreak, isActiveToday, dates);
+    }
+
+    // Legacy read-only fallback so existing callers never crash or inflate streak on login
+    public async Task<StreakCheckResult> CheckLoginStreakAsync(string userId)
+    {
+        var snap = await GetStreakSnapshotAsync(userId);
+        return new StreakCheckResult(snap.DisplayStreakDays, snap.DisplayStreakDays, false, false);
+    }
+
+    private static async Task EnsureStreakTablesAsync(DbConnection conn)
+    {
+        if (_streakTablesReady) return;
+
+        await StreakTableLock.WaitAsync();
+        try
+        {
+            if (_streakTablesReady) return;
+
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE IF NOT EXISTS `UserStreakDays` (
+                    `UserId` VARCHAR(255) NOT NULL,
+                    `StreakDate` DATE NOT NULL,
+                    `ActivityCount` INT NOT NULL DEFAULT 1,
+                    PRIMARY KEY (`UserId`, `StreakDate`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `UserStreakCelebrations` (
+                    `UserId` VARCHAR(255) NOT NULL,
+                    `PendingStreakDays` INT NOT NULL DEFAULT 0,
+                    `IsReset` TINYINT(1) NOT NULL DEFAULT 0,
+                    `Backfilled` TINYINT(1) NOT NULL DEFAULT 0,
+                    `UpdatedAtUtc` DATETIME(6) NOT NULL,
+                    PRIMARY KEY (`UserId`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+                """;
+            await cmd.ExecuteNonQueryAsync();
+            _streakTablesReady = true;
+        }
+        finally
+        {
+            StreakTableLock.Release();
+        }
+    }
+
+    private static async Task EnsureStreakBackfillAsync(
+        DbConnection conn, ApplicationDbContext db, string userId, string? tzId, int streakDays, DateTime lastActivityUtc)
+    {
+        bool alreadyBackfilled = false;
+        using (var chk = conn.CreateCommand())
+        {
+            chk.CommandText = "SELECT `Backfilled` FROM `UserStreakCelebrations` WHERE `UserId` = @uid LIMIT 1;";
+            AddParam(chk, "@uid", userId);
+            var val = await chk.ExecuteScalarAsync();
+            if (val is not null && val != DBNull.Value && Convert.ToInt32(val) == 1)
+                alreadyBackfilled = true;
+        }
+
+        if (alreadyBackfilled) return;
+
+        var attemptDates = await db.Attempts.AsNoTracking()
+            .Where(a => a.UserId == userId && a.IsCompleted && a.CompletedAt != null)
+            .Select(a => a.CompletedAt!.Value)
+            .ToListAsync();
+
+        var localDates = new HashSet<DateOnly>();
+        foreach (var dt in attemptDates)
+            localDates.Add(DateOnly.FromDateTime(ToUserLocal(dt, tzId).Date));
+
+        if (streakDays > 0)
+        {
+            var lastDay = DateOnly.FromDateTime(ToUserLocal(lastActivityUtc, tzId).Date);
+            localDates.Add(lastDay);
+        }
+
+        foreach (var d in localDates)
+        {
+            using var ins = conn.CreateCommand();
+            ins.CommandText = """
+                INSERT IGNORE INTO `UserStreakDays` (`UserId`, `StreakDate`, `ActivityCount`)
+                VALUES (@uid, @dt, 1);
+                """;
+            AddParam(ins, "@uid", userId);
+            AddParam(ins, "@dt", d.ToString("yyyy-MM-dd"));
+            await ins.ExecuteNonQueryAsync();
+        }
+
+        using var up = conn.CreateCommand();
+        up.CommandText = """
+            INSERT INTO `UserStreakCelebrations` (`UserId`, `PendingStreakDays`, `IsReset`, `Backfilled`, `UpdatedAtUtc`)
+            VALUES (@uid, 0, 0, 1, @now)
+            ON DUPLICATE KEY UPDATE `Backfilled` = 1;
+            """;
+        AddParam(up, "@uid", userId);
+        AddParam(up, "@now", DateTime.UtcNow);
+        await up.ExecuteNonQueryAsync();
     }
 
     // ------------------------------------------------------------------
@@ -247,7 +560,6 @@ public class ProgressService
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
         await EnsureBadgesSeededAsync(db);
-
         var stats = await GatherStatsAsync(db, userId);
         var newlyUnlockedIds = await GrantMissingBadgesAsync(db, userId, stats);
 
@@ -310,11 +622,16 @@ public class ProgressService
     {
         if (string.IsNullOrWhiteSpace(userId)) return new();
         var summary = await GetSummaryAsync(userId, isFilipino);
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await SyncAndPruneFeedAsync(db, userId, isFilipino);
+
         return summary.NewlyUnlocked;
     }
 
     // ------------------------------------------------------------------
-    // PROFILE FEED & SUGGESTIONS ("People You May Know")
+    // PROFILE FEED (MAX 10 STACKS IN DB, AUTO-PRUNE 11+) & SUGGESTIONS
     // ------------------------------------------------------------------
     public async Task<ProfileFeedSnapshot> GetFeedAsync(string userId, bool isFilipino = false)
     {
@@ -325,176 +642,8 @@ public class ProgressService
         var stats = await GatherStatsAsync(db, userId);
         await GrantMissingBadgesAsync(db, userId, stats);
 
-        var events = new List<FeedEventItem>();
+        var orderedFeed = await SyncAndPruneFeedAsync(db, userId, isFilipino);
 
-        var user = await db.Users.AsNoTracking()
-            .Where(u => u.Id == userId)
-            .Select(u => new { u.StreakDays, u.LastActivity })
-            .FirstOrDefaultAsync();
-
-        // 1. Streak activity post
-        if (user is not null && user.StreakDays > 0)
-        {
-            events.Add(new FeedEventItem(
-                Kind: "streak",
-                Icon: "🔥",
-                Title: isFilipino
-                    ? $"Naabot ang {user.StreakDays}-day login streak!"
-                    : $"Reached a {user.StreakDays}-day login streak!",
-                Detail: isFilipino
-                    ? "Tuloy-tuloy ang apoy sa TaraQuiz!"
-                    : "Keeping the daily fire alive on TaraQuiz!",
-                TimestampUtc: DateTime.SpecifyKind(user.LastActivity, DateTimeKind.Utc),
-                PillText: $"{user.StreakDays}d streak",
-                AccentTone: "amber"));
-        }
-
-        // 2. Quiz completions + chronological level-ups
-        var attempts = await db.Attempts.AsNoTracking()
-            .Where(a => a.UserId == userId && a.IsCompleted && a.CompletedAt != null)
-            .OrderBy(a => a.CompletedAt)
-            .Select(a => new
-            {
-                a.Id,
-                Score = a.Score,
-                CompletedAt = a.CompletedAt!.Value,
-                QuizTitle = a.QuestionSet != null ? a.QuestionSet.Title : "Quiz",
-                CorrectCount = a.Answers.Count(ans => ans.IsCorrect)
-            })
-            .ToListAsync();
-
-        int runningXp = 0;
-        int runningLevel = 1;
-
-        foreach (var a in attempts)
-        {
-            int gained = 25 + (a.CorrectCount * 3) + (a.Score >= 100m ? 30 : a.Score >= 80m ? 15 : 0);
-            runningXp += gained;
-
-            var scorePct = Math.Round(a.Score);
-            events.Add(new FeedEventItem(
-                Kind: "quiz",
-                Icon: a.Score >= 100m ? "💯" : a.Score >= 80m ? "🎯" : "📘",
-                Title: isFilipino
-                    ? $"Natapos ang \"{a.QuizTitle}\" ({scorePct}%)"
-                    : $"Finished \"{a.QuizTitle}\" with {scorePct}%",
-                Detail: isFilipino
-                    ? $"{a.CorrectCount} tamang sagot · +{gained} XP"
-                    : $"{a.CorrectCount} correct answers · +{gained} XP earned",
-                TimestampUtc: DateTime.SpecifyKind(a.CompletedAt, DateTimeKind.Utc),
-                PillText: $"+{gained} XP",
-                AccentTone: a.Score >= 90m ? "emerald" : "teal"));
-
-            var (newLvl, _, _, _) = ComputeLevel(runningXp);
-            if (newLvl > runningLevel)
-            {
-                runningLevel = newLvl;
-                events.Add(new FeedEventItem(
-                    Kind: "levelup",
-                    Icon: "⚡",
-                    Title: isFilipino
-                        ? $"Nag-level up sa Level {newLvl}!"
-                        : $"Leveled up to Level {newLvl}!",
-                    Detail: $"{GetRankTitle(newLvl, isFilipino)} · {runningXp} XP",
-                    TimestampUtc: DateTime.SpecifyKind(a.CompletedAt.AddSeconds(1), DateTimeKind.Utc),
-                    PillText: $"Lv {newLvl}",
-                    AccentTone: "indigo"));
-            }
-        }
-
-        // 3. Smart Review mastered cards
-        var mastered = await db.ReviewSchedules.AsNoTracking()
-            .Where(rs => rs.UserId == userId && (rs.IsMastered || rs.BoxNumber >= 5) && rs.LastReviewedAt != null)
-            .OrderByDescending(rs => rs.LastReviewedAt)
-            .Take(6)
-            .Select(rs => new
-            {
-                rs.LastReviewedAt,
-                QuestionText = rs.Question.QuestionText
-            })
-            .ToListAsync();
-
-        foreach (var m in mastered)
-        {
-            var snippet = m.QuestionText.Length > 58 ? m.QuestionText[..58] + "…" : m.QuestionText;
-            events.Add(new FeedEventItem(
-                Kind: "review",
-                Icon: "💎",
-                Title: isFilipino ? "Na-master sa Smart Review!" : "Mastered a Smart Review card!",
-                Detail: snippet,
-                TimestampUtc: DateTime.SpecifyKind(m.LastReviewedAt!.Value, DateTimeKind.Utc),
-                PillText: "Box 5",
-                AccentTone: "purple"));
-        }
-
-        // 4. Duel highlights
-        var recentDuels = await db.DuelPlayers.AsNoTracking()
-            .Where(dp => dp.UserId == userId && dp.DuelRoom.Status == "finished")
-            .OrderByDescending(dp => dp.Id)
-            .Take(5)
-            .Select(dp => new
-            {
-                dp.Team,
-                dp.Score,
-                dp.DuelRoomCode,
-                dp.DuelRoom.Mode
-            })
-            .ToListAsync();
-
-        var duelFallbackTime = user is not null
-            ? DateTime.SpecifyKind(user.LastActivity, DateTimeKind.Utc)
-            : DateTime.UtcNow;
-
-        for (int i = 0; i < recentDuels.Count; i++)
-        {
-            var d = recentDuels[i];
-            bool won = d.Team == "WIN";
-            bool tie = d.Team == "TIE";
-            events.Add(new FeedEventItem(
-                Kind: "duel",
-                Icon: won ? "🏆" : tie ? "🤝" : "⚔️",
-                Title: won
-                    ? (isFilipino ? $"Nanalo sa Duel Room {d.DuelRoomCode}!" : $"Won Duel in Room {d.DuelRoomCode}!")
-                    : tie
-                        ? (isFilipino ? $"Tabla sa Duel Room {d.DuelRoomCode}!" : $"Tied Duel in Room {d.DuelRoomCode}!")
-                        : (isFilipino ? $"Lumaban sa Duel Room {d.DuelRoomCode}" : $"Competed in Duel Room {d.DuelRoomCode}"),
-                Detail: $"{(d.Mode == "steal" ? "🎯 Steal" : "⚡ Race")} · {d.Score} pts",
-                TimestampUtc: duelFallbackTime.AddMinutes(-(i + 2)),
-                PillText: won ? "+60 XP" : "+20 XP",
-                AccentTone: won ? "amber" : "teal"));
-        }
-
-        // 5. Earned badges feed posts
-        var earnedIds = await db.UserBadges.AsNoTracking()
-            .Where(ub => ub.UserId == userId)
-            .Select(ub => ub.BadgeId)
-            .ToListAsync();
-
-        var badgeBaseTime = attempts.LastOrDefault()?.CompletedAt ?? duelFallbackTime;
-        int offset = 0;
-        foreach (var bid in earnedIds)
-        {
-            var def = Catalog.FirstOrDefault(c => c.Id == bid);
-            if (def is null) continue;
-            offset++;
-            events.Add(new FeedEventItem(
-                Kind: "badge",
-                Icon: def.Icon,
-                Title: isFilipino
-                    ? $"Nakuha ang badge: {def.NamePh}!"
-                    : $"Unlocked badge: {def.NameEn}!",
-                Detail: isFilipino ? def.DescPh : def.DescEn,
-                TimestampUtc: DateTime.SpecifyKind(badgeBaseTime.AddSeconds(-offset * 5), DateTimeKind.Utc),
-                PillText: "+30 XP",
-                AccentTone: "emerald"));
-        }
-
-        var orderedFeed = events
-            .OrderByDescending(e => e.TimestampUtc)
-            .Take(25)
-            .ToList();
-
-        // 6. People You May Know (real public non-guest accounts + preview cards up to 4)
         var publicUsers = await db.Users.AsNoTracking()
             .Where(u => u.Id != userId && !u.IsGuestAccount && !u.IsProfilePrivate)
             .OrderByDescending(u => u.StreakDays)
@@ -521,7 +670,7 @@ public class ProgressService
                 AvatarEmoji: av.Emoji,
                 AvatarBg: av.Color,
                 Subtitle: pu.StreakDays > 0
-                    ? (isFilipino ? $"🔥 {pu.StreakDays}-day streak" : $"🔥 {pu.StreakDays}-day streak")
+                    ? $"🔥 {pu.StreakDays}-day streak"
                     : (isFilipino ? "Aktibong learner" : "Active learner"),
                 IsPreview: false));
         }
@@ -544,6 +693,423 @@ public class ProgressService
         return new ProfileFeedSnapshot(orderedFeed, suggestions);
     }
 
+    private async Task<List<FeedEventItem>> SyncAndPruneFeedAsync(ApplicationDbContext db, string userId, bool isFilipino)
+    {
+        var conn = db.Database.GetDbConnection();
+        bool openedHere = conn.State != ConnectionState.Open;
+        if (openedHere) await conn.OpenAsync();
+
+        try
+        {
+            await EnsureFeedTablesAsync(conn);
+
+            bool hasWatermark = false;
+            DateTime? cutoffUtc = null;
+            int maxDuelRoomId = 0;
+            var seenBadges = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            using (var wmCmd = conn.CreateCommand())
+            {
+                wmCmd.CommandText = """
+                    SELECT `LastCutoffUtc`, `MaxDuelRoomId`, `SeenBadges`
+                    FROM `ActivityFeedWatermarks`
+                    WHERE `UserId` = @uid
+                    LIMIT 1;
+                    """;
+                AddParam(wmCmd, "@uid", userId);
+                using var reader = await wmCmd.ExecuteReaderAsync();
+                if (await reader.ReadAsync())
+                {
+                    hasWatermark = true;
+                    if (!reader.IsDBNull(0))
+                        cutoffUtc = DateTime.SpecifyKind(reader.GetDateTime(0), DateTimeKind.Utc);
+                    if (!reader.IsDBNull(1))
+                        maxDuelRoomId = reader.GetInt32(1);
+                    if (!reader.IsDBNull(2))
+                    {
+                        var raw = reader.GetString(2);
+                        foreach (var b in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                            seenBadges.Add(b);
+                    }
+                }
+            }
+
+            var existingKeys = new HashSet<string>(StringComparer.Ordinal);
+            using (var keyCmd = conn.CreateCommand())
+            {
+                keyCmd.CommandText = "SELECT `EventKey` FROM `ActivityFeedPosts` WHERE `UserId` = @uid;";
+                AddParam(keyCmd, "@uid", userId);
+                using var reader = await keyCmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                    existingKeys.Add(reader.GetString(0));
+            }
+
+            var candidates = new List<FeedCandidate>();
+
+            var user = await db.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => new { u.StreakDays, u.LastActivity, u.TimeZone })
+                .FirstOrDefaultAsync();
+
+            var duelFallbackBase = user is not null
+                ? DateTime.SpecifyKind(user.LastActivity, DateTimeKind.Utc)
+                : DateTime.UtcNow;
+
+            if (user is not null)
+            {
+                var (effStreak, activeToday) = ComputeEffectiveStreak(user.StreakDays, user.LastActivity, user.TimeZone);
+                if (effStreak > 0 && activeToday)
+                {
+                    var streakTime = DateTime.SpecifyKind(user.LastActivity, DateTimeKind.Utc);
+                    candidates.Add(new FeedCandidate(
+                        EventKey: $"streak:{effStreak}:{ToUserLocal(streakTime, user.TimeZone):yyyyMMdd}",
+                        Kind: "streak",
+                        Icon: "🔥",
+                        TitleEn: $"Reached a {effStreak}-day study streak!",
+                        TitlePh: $"Naabot ang {effStreak}-day study streak!",
+                        DetailEn: "Keeping the daily fire alive on TaraQuiz!",
+                        DetailPh: "Tuloy-tuloy ang apoy sa TaraQuiz!",
+                        PillText: $"{effStreak}d streak",
+                        AccentTone: "amber",
+                        TimestampUtc: streakTime));
+                }
+            }
+
+            var attempts = await db.Attempts.AsNoTracking()
+                .Where(a => a.UserId == userId && a.IsCompleted && a.CompletedAt != null)
+                .OrderBy(a => a.CompletedAt)
+                .Select(a => new
+                {
+                    a.Id,
+                    a.Score,
+                    CompletedAt = a.CompletedAt!.Value,
+                    QuizTitle = a.QuestionSet != null ? a.QuestionSet.Title : "Quiz",
+                    CorrectCount = a.Answers.Count(ans => ans.IsCorrect)
+                })
+                .ToListAsync();
+
+            int runningXp = 0;
+            int runningLevel = 1;
+            foreach (var a in attempts)
+            {
+                int gained = 25 + (a.CorrectCount * 3) + (a.Score >= 100m ? 30 : a.Score >= 80m ? 15 : 0);
+                runningXp += gained;
+                var scorePct = Math.Round(a.Score);
+                var completedUtc = DateTime.SpecifyKind(a.CompletedAt, DateTimeKind.Utc);
+
+                candidates.Add(new FeedCandidate(
+                    EventKey: $"quiz:{a.Id}",
+                    Kind: "quiz",
+                    Icon: a.Score >= 100m ? "💯" : a.Score >= 80m ? "🎯" : "📘",
+                    TitleEn: $"Finished \"{a.QuizTitle}\" with {scorePct}%",
+                    TitlePh: $"Natapos ang \"{a.QuizTitle}\" ({scorePct}%)",
+                    DetailEn: $"{a.CorrectCount} correct answers · +{gained} XP earned",
+                    DetailPh: $"{a.CorrectCount} tamang sagot · +{gained} XP",
+                    PillText: $"+{gained} XP",
+                    AccentTone: a.Score >= 90m ? "emerald" : "teal",
+                    TimestampUtc: completedUtc));
+
+                var (newLvl, _, _, _) = ComputeLevel(runningXp);
+                if (newLvl > runningLevel)
+                {
+                    runningLevel = newLvl;
+                    candidates.Add(new FeedCandidate(
+                        EventKey: $"levelup:{newLvl}",
+                        Kind: "levelup",
+                        Icon: "⚡",
+                        TitleEn: $"Leveled up to Level {newLvl}!",
+                        TitlePh: $"Nag-level up sa Level {newLvl}!",
+                        DetailEn: $"{GetRankTitle(newLvl, false)} · {runningXp} XP",
+                        DetailPh: $"{GetRankTitle(newLvl, true)} · {runningXp} XP",
+                        PillText: $"Lv {newLvl}",
+                        AccentTone: "indigo",
+                        TimestampUtc: completedUtc.AddSeconds(1)));
+                }
+            }
+
+            var mastered = await db.ReviewSchedules.AsNoTracking()
+                .Where(rs => rs.UserId == userId && (rs.IsMastered || rs.BoxNumber >= 5) && rs.LastReviewedAt != null)
+                .OrderByDescending(rs => rs.LastReviewedAt)
+                .Take(MaxFeedStacks)
+                .Select(rs => new
+                {
+                    rs.QuestionId,
+                    rs.LastReviewedAt,
+                    QuestionText = rs.Question.Text
+                })
+                .ToListAsync();
+
+            foreach (var m in mastered)
+            {
+                var qText = m.QuestionText ?? "";
+                var snippet = qText.Length > 58 ? qText[..58] + "…" : qText;
+                var revUtc = DateTime.SpecifyKind(m.LastReviewedAt!.Value, DateTimeKind.Utc);
+                candidates.Add(new FeedCandidate(
+                    EventKey: $"review:{m.QuestionId}:{revUtc:yyyyMMddHHmmss}",
+                    Kind: "review",
+                    Icon: "💎",
+                    TitleEn: "Mastered a Smart Review card!",
+                    TitlePh: "Na-master sa Smart Review!",
+                    DetailEn: snippet,
+                    DetailPh: snippet,
+                    PillText: "Box 5",
+                    AccentTone: "purple",
+                    TimestampUtc: revUtc));
+            }
+
+            var recentDuels = await db.DuelPlayers.AsNoTracking()
+                .Where(dp => dp.UserId == userId && dp.DuelRoom.Status == "finished")
+                .OrderByDescending(dp => dp.DuelRoomId)
+                .Take(MaxFeedStacks)
+                .Select(dp => new
+                {
+                    dp.DuelRoomId,
+                    dp.Team,
+                    dp.Score,
+                    dp.DuelRoomCode,
+                    dp.DuelRoom.Mode
+                })
+                .ToListAsync();
+
+            int newestDuelIdSeen = maxDuelRoomId;
+            for (int i = 0; i < recentDuels.Count; i++)
+            {
+                var d = recentDuels[i];
+                if (d.DuelRoomId > newestDuelIdSeen) newestDuelIdSeen = d.DuelRoomId;
+
+                if (hasWatermark && d.DuelRoomId <= maxDuelRoomId)
+                    continue;
+
+                bool won = d.Team == "WIN";
+                bool tie = d.Team == "TIE";
+                var duelTime = hasWatermark
+                    ? DateTime.UtcNow.AddSeconds(-i)
+                    : duelFallbackBase.AddMinutes(-(i + 2));
+
+                candidates.Add(new FeedCandidate(
+                    EventKey: $"duel:{d.DuelRoomId}",
+                    Kind: "duel",
+                    Icon: won ? "🏆" : tie ? "🤝" : "⚔️",
+                    TitleEn: won
+                        ? $"Won Duel in Room {d.DuelRoomCode}!"
+                        : tie
+                            ? $"Tied Duel in Room {d.DuelRoomCode}!"
+                            : $"Competed in Duel Room {d.DuelRoomCode}",
+                    TitlePh: won
+                        ? $"Nanalo sa Duel Room {d.DuelRoomCode}!"
+                        : tie
+                            ? $"Tabla sa Duel Room {d.DuelRoomCode}!"
+                            : $"Lumaban sa Duel Room {d.DuelRoomCode}",
+                    DetailEn: $"{(d.Mode == "steal" ? "🎯 Steal" : "⚡ Race")} · {d.Score} pts",
+                    DetailPh: $"{(d.Mode == "steal" ? "🎯 Steal" : "⚡ Race")} · {d.Score} pts",
+                    PillText: won ? "+60 XP" : "+20 XP",
+                    AccentTone: won ? "amber" : "teal",
+                    TimestampUtc: duelTime));
+            }
+
+            var earnedIds = await db.UserBadges.AsNoTracking()
+                .Where(ub => ub.UserId == userId)
+                .Select(ub => ub.BadgeId)
+                .ToListAsync();
+
+            var badgeBaseTime = attempts.LastOrDefault()?.CompletedAt is DateTime lastAttemptAt
+                ? DateTime.SpecifyKind(lastAttemptAt, DateTimeKind.Utc)
+                : duelFallbackBase;
+
+            int offset = 0;
+            foreach (var bid in earnedIds)
+            {
+                if (hasWatermark && seenBadges.Contains(bid))
+                    continue;
+
+                var def = Catalog.FirstOrDefault(c => c.Id == bid);
+                if (def is null) continue;
+                offset++;
+
+                var badgeTime = hasWatermark
+                    ? DateTime.UtcNow.AddSeconds(-offset)
+                    : badgeBaseTime.AddSeconds(-offset * 5);
+
+                candidates.Add(new FeedCandidate(
+                    EventKey: $"badge:{bid}",
+                    Kind: "badge",
+                    Icon: def.Icon,
+                    TitleEn: $"Unlocked badge: {def.NameEn}!",
+                    TitlePh: $"Nakuha ang badge: {def.NamePh}!",
+                    DetailEn: def.DescEn,
+                    DetailPh: def.DescPh,
+                    PillText: "+30 XP",
+                    AccentTone: "emerald",
+                    TimestampUtc: badgeTime));
+            }
+
+            foreach (var bid in earnedIds)
+                seenBadges.Add(bid);
+
+            var toInsert = candidates
+                .Where(c => !existingKeys.Contains(c.EventKey))
+                .Where(c => !hasWatermark || cutoffUtc is null || c.TimestampUtc >= cutoffUtc.Value)
+                .OrderByDescending(c => c.TimestampUtc)
+                .Take(MaxFeedStacks)
+                .ToList();
+
+            foreach (var c in toInsert)
+            {
+                using var ins = conn.CreateCommand();
+                ins.CommandText = """
+                    INSERT IGNORE INTO `ActivityFeedPosts`
+                        (`UserId`, `EventKey`, `Kind`, `Icon`, `TitleEn`, `TitlePh`, `DetailEn`, `DetailPh`, `PillText`, `AccentTone`, `TimestampUtc`)
+                    VALUES
+                        (@uid, @key, @kind, @icon, @ten, @tph, @den, @dph, @pill, @tone, @ts);
+                    """;
+                AddParam(ins, "@uid", userId);
+                AddParam(ins, "@key", Trunc(c.EventKey, 128));
+                AddParam(ins, "@kind", Trunc(c.Kind, 32));
+                AddParam(ins, "@icon", Trunc(c.Icon, 32));
+                AddParam(ins, "@ten", Trunc(c.TitleEn, 250));
+                AddParam(ins, "@tph", Trunc(c.TitlePh, 250));
+                AddParam(ins, "@den", Trunc(c.DetailEn, 490));
+                AddParam(ins, "@dph", Trunc(c.DetailPh, 490));
+                AddParam(ins, "@pill", Trunc(c.PillText, 64));
+                AddParam(ins, "@tone", Trunc(c.AccentTone, 32));
+                AddParam(ins, "@ts", c.TimestampUtc);
+                await ins.ExecuteNonQueryAsync();
+            }
+
+            using (var del = conn.CreateCommand())
+            {
+                del.CommandText = $"""
+                    DELETE FROM `ActivityFeedPosts`
+                    WHERE `UserId` = @uid
+                      AND `Id` NOT IN (
+                          SELECT `Id` FROM (
+                              SELECT `Id`
+                              FROM `ActivityFeedPosts`
+                              WHERE `UserId` = @uid
+                              ORDER BY `TimestampUtc` DESC, `Id` DESC
+                              LIMIT {MaxFeedStacks}
+                          ) AS `keep_rows`
+                      );
+                    """;
+                AddParam(del, "@uid", userId);
+                await del.ExecuteNonQueryAsync();
+            }
+
+            var result = new List<FeedEventItem>();
+            DateTime? oldestKeptUtc = null;
+
+            using (var sel = conn.CreateCommand())
+            {
+                sel.CommandText = $"""
+                    SELECT `Kind`, `Icon`, `TitleEn`, `TitlePh`, `DetailEn`, `DetailPh`, `PillText`, `AccentTone`, `TimestampUtc`
+                    FROM `ActivityFeedPosts`
+                    WHERE `UserId` = @uid
+                    ORDER BY `TimestampUtc` DESC, `Id` DESC
+                    LIMIT {MaxFeedStacks};
+                    """;
+                AddParam(sel, "@uid", userId);
+                using var reader = await sel.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    var ts = DateTime.SpecifyKind(reader.GetDateTime(8), DateTimeKind.Utc);
+                    oldestKeptUtc = ts;
+                    result.Add(new FeedEventItem(
+                        Kind: reader.GetString(0),
+                        Icon: reader.GetString(1),
+                        Title: isFilipino ? reader.GetString(3) : reader.GetString(2),
+                        Detail: isFilipino ? reader.GetString(5) : reader.GetString(4),
+                        TimestampUtc: ts,
+                        PillText: reader.GetString(6),
+                        AccentTone: reader.GetString(7)));
+                }
+            }
+
+            DateTime? nextCutoff = result.Count >= MaxFeedStacks ? oldestKeptUtc : null;
+            using (var up = conn.CreateCommand())
+            {
+                up.CommandText = """
+                    INSERT INTO `ActivityFeedWatermarks` (`UserId`, `LastCutoffUtc`, `MaxDuelRoomId`, `SeenBadges`)
+                    VALUES (@uid, @cut, @duel, @badges)
+                    ON DUPLICATE KEY UPDATE
+                        `LastCutoffUtc` = @cut,
+                        `MaxDuelRoomId` = @duel,
+                        `SeenBadges` = @badges;
+                    """;
+                AddParam(up, "@uid", userId);
+                AddParam(up, "@cut", nextCutoff);
+                AddParam(up, "@duel", newestDuelIdSeen);
+                AddParam(up, "@badges", string.Join(",", seenBadges));
+                await up.ExecuteNonQueryAsync();
+            }
+
+            return result;
+        }
+        finally
+        {
+            if (openedHere) await conn.CloseAsync();
+        }
+    }
+
+    private static async Task EnsureFeedTablesAsync(DbConnection conn)
+    {
+        if (_feedTablesReady) return;
+
+        await FeedTableLock.WaitAsync();
+        try
+        {
+            if (_feedTablesReady) return;
+
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE IF NOT EXISTS `ActivityFeedPosts` (
+                    `Id` INT NOT NULL AUTO_INCREMENT,
+                    `UserId` VARCHAR(255) NOT NULL,
+                    `EventKey` VARCHAR(128) NOT NULL,
+                    `Kind` VARCHAR(32) NOT NULL,
+                    `Icon` VARCHAR(32) NOT NULL,
+                    `TitleEn` VARCHAR(255) NOT NULL,
+                    `TitlePh` VARCHAR(255) NOT NULL,
+                    `DetailEn` VARCHAR(500) NOT NULL,
+                    `DetailPh` VARCHAR(500) NOT NULL,
+                    `PillText` VARCHAR(64) NOT NULL,
+                    `AccentTone` VARCHAR(32) NOT NULL,
+                    `TimestampUtc` DATETIME(6) NOT NULL,
+                    PRIMARY KEY (`Id`),
+                    UNIQUE KEY `UX_ActivityFeedPosts_User_Key` (`UserId`, `EventKey`),
+                    KEY `IX_ActivityFeedPosts_User_Time` (`UserId`, `TimestampUtc`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+                CREATE TABLE IF NOT EXISTS `ActivityFeedWatermarks` (
+                    `UserId` VARCHAR(255) NOT NULL,
+                    `LastCutoffUtc` DATETIME(6) NULL,
+                    `MaxDuelRoomId` INT NOT NULL DEFAULT 0,
+                    `SeenBadges` TEXT NOT NULL,
+                    PRIMARY KEY (`UserId`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+                """;
+            await cmd.ExecuteNonQueryAsync();
+            _feedTablesReady = true;
+        }
+        finally
+        {
+            FeedTableLock.Release();
+        }
+    }
+
+    private static void AddParam(DbCommand cmd, string name, object? value)
+    {
+        var p = cmd.CreateParameter();
+        p.ParameterName = name;
+        p.Value = value ?? DBNull.Value;
+        cmd.Parameters.Add(p);
+    }
+
+    private static string Trunc(string? s, int max)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        return s.Length <= max ? s : s[..(max - 1)] + "…";
+    }
+
     // ------------------------------------------------------------------
     // LEVEL MATH (Levels 1 -> 100+)
     // ------------------------------------------------------------------
@@ -553,7 +1119,6 @@ public class ProgressService
     {
         int xpLeft = Math.Max(0, totalXp);
         int level = 1;
-
         while (level < 100)
         {
             int step = XpForNextStep(level);
@@ -565,20 +1130,19 @@ public class ProgressService
             xpLeft -= step;
             level++;
         }
-
         return (100, xpLeft, XpForNextStep(100), 100);
     }
 
     public static string GetRankTitle(int level, bool isFilipino) => level switch
     {
-        >= 50 => isFilipino ? "👑 Mythic TaraOwl" : "👑 Mythic TaraOwl",
-        >= 40 => isFilipino ? "🌟 Grand Sage" : "🌟 Grand Sage",
-        >= 30 => isFilipino ? "🏆 Arena Master" : "🏆 Arena Master",
-        >= 20 => isFilipino ? "⚔️ Duel Tactician" : "⚔️ Duel Tactician",
-        >= 15 => isFilipino ? "⚡ Quick Thinker" : "⚡ Quick Thinker",
-        >= 10 => isFilipino ? "📘 Study Scholar" : "📘 Study Scholar",
-        >= 5 => isFilipino ? "🦉 Curious Owl" : "🦉 Curious Owl",
-        _ => isFilipino ? "🌱 Quiz Sprout" : "🌱 Quiz Sprout"
+        >= 50 => "👑 Mythic TaraOwl",
+        >= 40 => "🌟 Grand Sage",
+        >= 30 => "🏆 Arena Master",
+        >= 20 => "⚔️ Duel Tactician",
+        >= 15 => "⚡ Quick Thinker",
+        >= 10 => "📘 Study Scholar",
+        >= 5 => "🦉 Curious Owl",
+        _ => "🌱 Quiz Sprout"
     };
 
     // ------------------------------------------------------------------
@@ -603,10 +1167,14 @@ public class ProgressService
 
     private static async Task<RawStats> GatherStatsAsync(ApplicationDbContext db, string userId)
     {
-        var streak = await db.Users.AsNoTracking()
+        var uInfo = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => u.StreakDays)
+            .Select(u => new { u.StreakDays, u.LastActivity, u.TimeZone })
             .FirstOrDefaultAsync();
+
+        var (streak, _) = uInfo is null
+            ? (0, false)
+            : ComputeEffectiveStreak(uInfo.StreakDays, uInfo.LastActivity, uInfo.TimeZone);
 
         var attempts = await db.Attempts.AsNoTracking()
             .Where(a => a.UserId == userId && a.IsCompleted)
@@ -621,6 +1189,7 @@ public class ProgressService
         int totalCorrect = 0;
         int high90 = 0;
         int perfect = 0;
+
         foreach (var a in attempts)
         {
             totalCorrect += a.Correct;
@@ -635,7 +1204,6 @@ public class ProgressService
             .Where(rs => rs.UserId == userId)
             .Select(rs => new { rs.IsMastered, rs.BoxNumber })
             .ToListAsync();
-
         int mastered = reviews.Count(r => r.IsMastered || r.BoxNumber >= 5);
 
         var duels = await db.DuelPlayers.AsNoTracking()
@@ -686,10 +1254,12 @@ public class ProgressService
     private static async Task EnsureBadgesSeededAsync(ApplicationDbContext db)
     {
         if (_badgesSeeded) return;
+
         await SeedLock.WaitAsync();
         try
         {
             if (_badgesSeeded) return;
+
             var existingIds = await db.Badges.AsNoTracking()
                 .Select(b => b.Id)
                 .ToHashSetAsync();
@@ -763,15 +1333,5 @@ public class ProgressService
     {
         if (entry.Metadata.FindProperty(propName) is not null)
             entry.Property(propName).CurrentValue = value;
-    }
-
-    private static TimeZoneInfo ResolveZone(string? tzId)
-    {
-        if (!string.IsNullOrWhiteSpace(tzId) && !string.Equals(tzId, "UTC", StringComparison.OrdinalIgnoreCase))
-        {
-            try { return TimeZoneInfo.FindSystemTimeZoneById(tzId); }
-            catch { }
-        }
-        return TimeZoneInfo.Local;
     }
 }

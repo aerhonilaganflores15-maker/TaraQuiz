@@ -6,6 +6,7 @@
 @using global::TaraQuiz.Services
 @inject CurrentProfile Profiles
 @inject QuizService Quizzes
+@inject ProgressService ProgressSvc
 @inject NavigationManager Nav
 
 <PageTitle>@L["review.title"] - TaraQuiz</PageTitle>
@@ -903,6 +904,7 @@
             try
             {
                 await Quizzes.RecordSmartReviewAnswerAsync(_userId, Current.QuestionId, cleanFast, duration);
+                await ProgressSvc.RecordStudyActivityStreakAsync(_userId);
             }
             catch
             {

@@ -1,0 +1,482 @@
+@using System.Globalization
+@inject ProgressService ProgressSvc
+
+<div class="pft-wrap">
+    @if (_loading)
+    {
+        <div class="pft-card pft-loading">
+            <span>@(IsFilipino ? "Kinukuha ang iyong activity feed…" : "Loading your activity feed…")</span>
+        </div>
+    }
+    else if (_feed is not null)
+    {
+        <div class="pft-grid">
+            <!-- Left: Activity Feed -->
+            <section class="pft-card pft-feed-card">
+                <div class="pft-head">
+                    <div>
+                        <h3>📣 @(IsFilipino ? "Activity Feed" : "Activity Feed")</h3>
+                        <p class="pft-sub">
+                            @(IsFilipino
+                                ? "Mga level-up, na-unlock na badge, streak, at milestones mo."
+                                : "Your level-ups, unlocked badges, streaks, and study milestones.")
+                        </p>
+                    </div>
+                </div>
+
+                <div class="pft-filters" role="tablist" aria-label="Feed filters">
+                    <button type="button"
+                            class="pft-filter @(_filter == "all" ? "on" : "")"
+                            @onclick='() => _filter = "all"'>
+                        @(IsFilipino ? "Lahat" : "All") (@_feed.Events.Count)
+                    </button>
+                    <button type="button"
+                            class="pft-filter @(_filter == "levelup" ? "on" : "")"
+                            @onclick='() => _filter = "levelup"'>
+                        ⚡ @(IsFilipino ? "Level Ups" : "Level Ups")
+                    </button>
+                    <button type="button"
+                            class="pft-filter @(_filter == "badge" ? "on" : "")"
+                            @onclick='() => _filter = "badge"'>
+                        🏅 @(IsFilipino ? "Badges" : "Badges")
+                    </button>
+                    <button type="button"
+                            class="pft-filter @(_filter == "streak" ? "on" : "")"
+                            @onclick='() => _filter = "streak"'>
+                        🔥 @(IsFilipino ? "Streaks" : "Streaks")
+                    </button>
+                    <button type="button"
+                            class="pft-filter @(_filter == "study" ? "on" : "")"
+                            @onclick='() => _filter = "study"'>
+                        📘 @(IsFilipino ? "Quizzes & Duels" : "Quizzes & Duels")
+                    </button>
+                </div>
+
+                @if (FilteredEvents.Count == 0)
+                {
+                    <div class="pft-empty">
+                        <TaraOwlMascot Pose="think" Anim="idle" Size="56" />
+                        <p>
+                            @(IsFilipino
+                                ? "Wala pang activity sa category na ito. Mag-quiz o mag-duel para magsimula!"
+                                : "No activity in this category yet. Play a quiz or duel to get started!")
+                        </p>
+                    </div>
+                }
+                else
+                {
+                    <div class="pft-list">
+                        @foreach (var ev in FilteredEvents)
+                        {
+                            <article class="pft-item">
+                                <div class="pft-icon tone-@ev.AccentTone" aria-hidden="true">@ev.Icon</div>
+                                <div class="pft-item-body">
+                                    <div class="pft-item-meta">
+                                        <span class="pft-mini-avatar" style="background:@AvatarBg">@AvatarEmoji</span>
+                                        <b class="pft-author">@AuthorLabel</b>
+                                        <span class="pft-time">@FormatTime(ev.TimestampUtc)</span>
+                                    </div>
+                                    <div class="pft-item-title">@ev.Title</div>
+                                    @if (!string.IsNullOrWhiteSpace(ev.Detail))
+                                    {
+                                        <div class="pft-item-detail">@ev.Detail</div>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(ev.PillText))
+                                {
+                                    <span class="pft-pill tone-@ev.AccentTone">@ev.PillText</span>
+                                }
+                            </article>
+                        }
+                    </div>
+                }
+            </section>
+
+            <!-- Right: Friend List + People You May Know -->
+            <aside class="pft-side">
+                <section class="pft-card">
+                    <div class="pft-card-head">
+                        <h3>👥 @(IsFilipino ? "Friend List" : "Friend List")</h3>
+                        <span class="pft-soon">@(IsFilipino ? "Malapit na" : "Coming soon")</span>
+                    </div>
+                    <div class="pft-friend-empty">
+                        <TaraOwlMascot Pose="wave" Anim="idle" Size="54" />
+                        <p>
+                            @(IsFilipino
+                                ? "Dito lalabas ang mga kaibigan mo sa TaraQuiz para madaling mag-hamon ng Duel at mag-share ng quiz!"
+                                : "Your TaraQuiz friends list will appear here soon so you can challenge friends to Duels and share quiz libraries!")
+                        </p>
+                    </div>
+                </section>
+
+                <section class="pft-card">
+                    <div class="pft-card-head">
+                        <h3>✨ @(IsFilipino ? "Mga Baka Kilala Mo" : "People You May Know")</h3>
+                        <span class="pft-soon">@(IsFilipino ? "Malapit na" : "Coming soon")</span>
+                    </div>
+
+                    <div class="pft-suggest-list">
+                        @foreach (var s in _feed.Suggestions)
+                        {
+                            <div class="pft-suggest">
+                                <div class="pft-suggest-avatar" style="background:@s.AvatarBg">@s.AvatarEmoji</div>
+                                <div class="pft-suggest-info">
+                                    <div class="pft-suggest-name">@s.DisplayName</div>
+                                    <div class="pft-suggest-sub">@s.Subtitle</div>
+                                </div>
+                                <button type="button"
+                                        class="pft-add"
+                                        disabled
+                                        title="@(IsFilipino ? "Malapit na" : "Coming soon")">
+                                    + @(IsFilipino ? "Add" : "Add")
+                                </button>
+                            </div>
+                        }
+                    </div>
+                </section>
+            </aside>
+        </div>
+    }
+</div>
+
+<style>
+    .pft-wrap { width: 100%; }
+    .pft-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(275px, 1fr);
+        gap: 18px;
+        align-items: start;
+    }
+    .pft-side {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+    .pft-card {
+        background: #fff;
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 22px;
+        padding: 22px;
+        box-shadow: 0 8px 24px rgba(16, 42, 42, 0.05);
+    }
+    .pft-loading { text-align: center; color: #64748b; font-weight: 700; padding: 34px; }
+
+    .pft-head h3 {
+        margin: 0 0 4px;
+        font-size: 1.14rem;
+        font-weight: 900;
+        color: var(--tz-ink, #102a2a);
+    }
+    .pft-sub {
+        margin: 0 0 14px;
+        font-size: 0.87rem;
+        color: #64748b;
+        font-weight: 500;
+    }
+
+    /* Filter Pills */
+    .pft-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+    .pft-filters button.pft-filter {
+        appearance: none;
+        -webkit-appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        border: 1.5px solid #dcebe7;
+        background: #f8fafc;
+        color: #334155;
+        font-family: inherit;
+        font-size: 0.82rem;
+        font-weight: 700;
+        line-height: 1.25;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+    }
+    .pft-filters button.pft-filter:hover {
+        border-color: #0f766e;
+        background: #f0fdfa;
+        color: #0f766e;
+        transform: translateY(-1px);
+    }
+    .pft-filters button.pft-filter.on {
+        background: #0f766e;
+        border-color: #0f766e;
+        color: #fff;
+        box-shadow: 0 4px 12px rgba(15, 118, 110, 0.22);
+    }
+
+    /* Feed List */
+    .pft-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .pft-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 14px 16px;
+        border: 1.5px solid #e6f2ef;
+        border-radius: 16px;
+        background: #fff;
+        transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .pft-item:hover {
+        transform: translateY(-2px);
+        border-color: #99f6e4;
+        box-shadow: 0 6px 16px rgba(15, 118, 110, 0.08);
+    }
+    .pft-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 14px;
+        display: grid;
+        place-items: center;
+        font-size: 1.25rem;
+        flex-shrink: 0;
+        background: #f0fdfa;
+    }
+    .pft-icon.tone-amber { background: #fef3c7; }
+    .pft-icon.tone-emerald { background: #dcfce7; }
+    .pft-icon.tone-teal { background: #f0fdfa; }
+    .pft-icon.tone-indigo { background: #eef2ff; }
+    .pft-icon.tone-purple { background: #f5f3ff; }
+
+    .pft-item-body { flex: 1; min-width: 0; }
+    .pft-item-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 3px;
+        font-size: 0.78rem;
+        color: #64748b;
+    }
+    .pft-mini-avatar {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 0.72rem;
+        flex-shrink: 0;
+    }
+    .pft-author { color: var(--tz-ink, #102a2a); font-weight: 800; }
+    .pft-time { color: #64748b; font-weight: 600; }
+    .pft-item-title {
+        font-weight: 800;
+        font-size: 0.95rem;
+        color: var(--tz-ink, #102a2a);
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+    }
+    .pft-item-detail {
+        margin-top: 3px;
+        font-size: 0.84rem;
+        color: #475569;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .pft-pill {
+        flex-shrink: 0;
+        white-space: nowrap;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 800;
+        background: #f0fdfa;
+        color: #0f766e;
+        border: 1px solid #ccfbf1;
+    }
+    .pft-pill.tone-amber { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+    .pft-pill.tone-emerald { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .pft-pill.tone-indigo { background: #eef2ff; color: #4338ca; border-color: #c7d2fe; }
+    .pft-pill.tone-purple { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+
+    /* Sidebar Cards */
+    .pft-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .pft-card-head h3 {
+        margin: 0;
+        font-size: 1.02rem;
+        font-weight: 900;
+        color: var(--tz-ink, #102a2a);
+        line-height: 1.25;
+    }
+    .pft-soon {
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #fef3c7;
+        border: 1px solid #fde68a;
+        color: #b45309;
+        font-size: 0.72rem;
+        font-weight: 800;
+        line-height: 1.2;
+    }
+
+    .pft-friend-empty {
+        background: #f4faf8;
+        border: 1.5px dashed #cde5df;
+        border-radius: 16px;
+        padding: 18px 16px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+    }
+    .pft-friend-empty p {
+        margin: 0;
+        font-size: 0.83rem;
+        color: #64748b;
+        line-height: 1.45;
+        font-weight: 600;
+    }
+
+    .pft-empty {
+        text-align: center;
+        padding: 28px 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        color: #64748b;
+        font-size: 0.9rem;
+        font-weight: 600;
+    }
+
+    .pft-suggest-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .pft-suggest {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 14px;
+        border: 1.5px solid #e6f2ef;
+        background: #fafdfb;
+    }
+    .pft-suggest-avatar {
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 1.25rem;
+        flex-shrink: 0;
+    }
+    .pft-suggest-info { flex: 1; min-width: 0; }
+    .pft-suggest-name {
+        font-weight: 800;
+        font-size: 0.88rem;
+        color: var(--tz-ink, #102a2a);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .pft-suggest-sub {
+        font-size: 0.76rem;
+        color: #64748b;
+        font-weight: 600;
+        line-height: 1.3;
+    }
+    .pft-add {
+        appearance: none;
+        -webkit-appearance: none;
+        flex-shrink: 0;
+        white-space: nowrap;
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1.5px solid #0f766e;
+        background: #fff;
+        color: #0f766e;
+        font-family: inherit;
+        font-size: 0.78rem;
+        font-weight: 800;
+        cursor: not-allowed;
+        opacity: 0.7;
+    }
+
+    @@media (max-width: 820px) {
+        .pft-grid { grid-template-columns: 1fr; }
+    }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public string UserId { get; set; } = "";
+    [Parameter] public string DisplayName { get; set; } = "";
+    [Parameter] public string AvatarEmoji { get; set; } = "🦉";
+    [Parameter] public string AvatarBg { get; set; } = "#e6f4f1";
+    [Parameter] public bool IsFilipino { get; set; }
+
+    private bool _loading = true;
+    private ProfileFeedSnapshot? _feed;
+    private string _filter = "all";
+
+    private string AuthorLabel => string.IsNullOrWhiteSpace(DisplayName) ? "TaraQuizzer" : DisplayName;
+
+    private List<FeedEventItem> FilteredEvents
+    {
+        get
+        {
+            if (_feed is null) return new();
+            return _filter switch
+            {
+                "levelup" => _feed.Events.Where(e => e.Kind == "levelup").ToList(),
+                "badge" => _feed.Events.Where(e => e.Kind == "badge").ToList(),
+                "streak" => _feed.Events.Where(e => e.Kind == "streak").ToList(),
+                "study" => _feed.Events.Where(e => e.Kind is "quiz" or "review" or "duel").ToList(),
+                _ => _feed.Events
+            };
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.IsNullOrEmpty(UserId))
+        {
+            _loading = false;
+            return;
+        }
+
+        _loading = true;
+        _feed = await ProgressSvc.GetFeedAsync(UserId, IsFilipino);
+        _loading = false;
+    }
+
+    private string FormatTime(DateTime utc)
+    {
+        var diff = DateTime.UtcNow - utc;
+        string rel;
+        if (diff.TotalMinutes < 1)
+            rel = IsFilipino ? "Ngayon lang" : "Just now";
+        else if (diff.TotalMinutes < 60)
+            rel = $"{(int)diff.TotalMinutes}m ago";
+        else if (diff.TotalHours < 24)
+            rel = $"{(int)diff.TotalHours}h ago";
+        else
+            rel = $"{(int)diff.TotalDays}d ago";
+
+        var phTime = utc.AddHours(8);
+        return $"{rel} · {phTime.ToString("MMM d, yyyy · h:mm tt", CultureInfo.InvariantCulture)}";
+    }
+}

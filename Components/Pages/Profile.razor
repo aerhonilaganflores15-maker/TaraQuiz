@@ -2,6 +2,7 @@
 @using System.Globalization
 @inject CurrentProfile Profiles
 @inject ProfileService Service
+@inject ProgressService ProgressSvc
 @inject NavigationManager Nav
 
 <PageTitle>@L["profile.title"]</PageTitle>
@@ -33,7 +34,6 @@ else if (_view is not null)
         <section class="pf-card pf-head">
             <a class="pf-pencil" href="/profile/edit" title="@(L["profile.edit"])" aria-label="@(L["profile.edit"])">✏️</a>
             <div class="pf-avatar" style="background:@AvatarColor" aria-hidden="true">@AvatarGlyph</div>
-
             <div class="pf-info">
                 <h1>@NickName</h1>
                 @if (LevelText.Length > 0)
@@ -45,10 +45,25 @@ else if (_view is not null)
                     <p class="pf-sub">🌍 @CountryText</p>
                 }
                 <div class="pf-stats">
-                    <span><b>0</b> @L["profile.followers"]</span>
-                    <span><b>0</b> @L["profile.following"]</span>
+                    <span><b>0</b> @L["profile.followers"].Replace("{0}", "").Trim()</span>
+                    <span><b>0</b> @L["profile.following"].Replace("{0}", "").Trim()</span>
                     <span class="pf-priv">@(_view.IsPrivate ? L["profile.private"] : L["profile.public"])</span>
                 </div>
+
+                @if (_summary is not null)
+                {
+                    <div class="pf-progress-pills">
+                        <a class="pf-prog-pill lv" href="/profile?tab=stats">
+                            ⚡ Lv @_summary.Level · @_summary.RankTitle
+                        </a>
+                        <a class="pf-prog-pill xp" href="/profile?tab=stats">
+                            ✨ @_summary.TotalXp XP
+                        </a>
+                        <span class="pf-prog-pill streak">
+                            🔥 @StreakLabel(_summary.StreakDays)
+                        </span>
+                    </div>
+                }
             </div>
 
             <div class="pf-actions">
@@ -61,16 +76,33 @@ else if (_view is not null)
         </section>
 
         <nav class="pf-tabs" aria-label="@(L["profile.title"])">
-            <a class="@(!IsHistory && !IsLibrary ? "on" : "")" href="/profile">@L["profile.tab.done"]</a>
+            <a class="@(IsFeed ? "on" : "")" href="/profile?tab=feed">📣 Feed</a>
+            <a class="@(IsStats ? "on" : "")" href="/profile?tab=stats">📊 Stats</a>
             <a class="@(IsLibrary ? "on" : "")" href="/profile?tab=library">@L["profile.tab.library"]</a>
+            <a class="@(IsFinished ? "on" : "")" href="/profile?tab=finished">@L["profile.tab.done"]</a>
             <a class="@(IsHistory ? "on" : "")" href="/profile?tab=history">@L["profile.tab.history"]</a>
         </nav>
 
-        @if (IsLibrary)
+        @if (IsFeed)
+        {
+            <ProfileFeedTab @rendermode="InteractiveServer"
+                            UserId="@_userId"
+                            DisplayName="@NickName"
+                            AvatarEmoji="@AvatarGlyph"
+                            AvatarBg="@AvatarColor"
+                            IsFilipino="@(L.Lang == "ph")" />
+        }
+        else if (IsStats)
+        {
+            <ProfileStatsTab @rendermode="InteractiveServer"
+                             UserId="@_userId"
+                             IsFilipino="@(L.Lang == "ph")" />
+        }
+        else if (IsLibrary)
         {
             <LibraryBrowser @rendermode="InteractiveServer" UserId="@_userId" Lang="@L.Lang" Compact="true" />
         }
-        else if (!IsHistory)
+        else if (IsFinished)
         {
             @if (_done.Count == 0)
             {
@@ -89,12 +121,10 @@ else if (_view is not null)
                                     <p class="pf-muted">@q.Subject@(string.IsNullOrWhiteSpace(q.Topic) ? "" : " · " + q.Topic)</p>
                                 }
                             </div>
-
                             <div class="pf-tags">
                                 <span class="pf-tag good">✅ @L.Format("library.best", Math.Round(q.Best))</span>
                                 <span class="pf-tag">@(q.Count == 1 ? L["library.try.one"] : L.Format("library.try.many", q.Count))</span>
                             </div>
-
                             <div class="pf-quiz-foot">
                                 <span class="pf-last">@L.Format("profile.last", Fmt(q.Last))</span>
                                 <span class="pf-go" aria-hidden="true">→</span>
@@ -120,7 +150,6 @@ else if (_view is not null)
                         <span>@L["profile.col.correct"]</span>
                         <span>@L["profile.col.time"]</span>
                     </div>
-
                     <div class="pf-hist-list">
                         @foreach (var h in _history)
                         {
@@ -147,7 +176,6 @@ else if (_view is not null)
                         }
                     </div>
                 </div>
-
                 @if (_historyTotal > _history.Count)
                 {
                     <p class="pf-more"><a class="qz-btn ghost" href="/profile?tab=history&take=@(TakeCount + 10)">@L["profile.more"]</a></p>
@@ -166,9 +194,29 @@ else if (_view is not null)
     .pf-avatar { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; font-size: 3rem; border: 3px solid #fff; box-shadow: 0 6px 18px rgba(16, 42, 42, 0.12); }
     .pf-info h1 { margin: 0 0 4px; font-size: 1.6rem; color: var(--tz-ink, #102a2a); }
     .pf-sub { margin: 0 0 2px; color: #4a5568; font-weight: 600; }
-    .pf-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; color: #4a5568; }
+    .pf-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; color: #4a5568; font-size: 0.92rem; }
     .pf-stats b { color: var(--tz-ink, #102a2a); }
-    .pf-priv { padding: 2px 10px; border-radius: 99px; background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7); font-size: 0.85rem; font-weight: 600; }
+    .pf-priv { padding: 2px 10px; border-radius: 99px; background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7); font-size: 0.82rem; font-weight: 700; color: #475569; }
+
+    .pf-progress-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .pf-prog-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 800;
+        text-decoration: none !important;
+        white-space: nowrap;
+        border: 1.5px solid #dcebe7;
+        transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .pf-prog-pill.lv { background: #f0fdfa; border-color: #99f6e4; color: #0f766e !important; }
+    .pf-prog-pill.xp { background: #fff7ed; border-color: #fed7aa; color: #c2410c !important; }
+    .pf-prog-pill.streak { background: #fef3c7; border-color: #fde68a; color: #b45309; }
+    a.pf-prog-pill:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(16, 42, 42, 0.08); }
+
     .pf-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .pf-actions .qz-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -206,7 +254,7 @@ else if (_view is not null)
         color: #fff !important;
     }
 
-    /* Finished Tab: Whole Box Clickable + Create-Quiz Tactile Hover */
+    /* Finished Tab */
     .pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
     .tz-shell a.pf-quiz-link,
     .pf-quiz-link {
@@ -251,7 +299,7 @@ else if (_view is not null)
     .pf-go { font-weight: 800; color: var(--tz-main, #0f766e); transition: transform 0.16s ease; }
     .pf-quiz-link:hover .pf-go { transform: translateX(3px); }
 
-    /* History Tab: Interactive Card Rows */
+    /* History Tab */
     .pf-hist-wrap { display: flex; flex-direction: column; gap: 8px; }
     .pf-hist-head {
         display: grid;
@@ -312,7 +360,7 @@ else if (_view is not null)
     }
     @@media (max-width: 560px) {
         .pf-head { grid-template-columns: 1fr; justify-items: center; text-align: center; }
-        .pf-stats, .pf-actions { justify-content: center; }
+        .pf-stats, .pf-progress-pills, .pf-actions { justify-content: center; }
     }
 </style>
 
@@ -325,12 +373,16 @@ else if (_view is not null)
     private bool _guest;
     private string _userId = "";
     private ProfileView? _view;
+    private ProgressSummary? _summary;
     private List<CompletedQuiz> _done = new();
     private List<HistoryRow> _history = new();
     private int _historyTotal;
 
-    private bool IsHistory => string.Equals(Tab, "history", StringComparison.OrdinalIgnoreCase);
+    private bool IsFeed => string.IsNullOrWhiteSpace(Tab) || string.Equals(Tab, "feed", StringComparison.OrdinalIgnoreCase);
+    private bool IsStats => string.Equals(Tab, "stats", StringComparison.OrdinalIgnoreCase);
     private bool IsLibrary => string.Equals(Tab, "library", StringComparison.OrdinalIgnoreCase);
+    private bool IsFinished => string.Equals(Tab, "finished", StringComparison.OrdinalIgnoreCase);
+    private bool IsHistory => string.Equals(Tab, "history", StringComparison.OrdinalIgnoreCase);
     private int TakeCount => Math.Clamp(Take ?? 10, 10, 200);
 
     protected override async Task OnInitializedAsync()
@@ -363,13 +415,15 @@ else if (_view is not null)
             return;
         }
 
+        _summary = await ProgressSvc.GetSummaryAsync(userId, L.Lang == "ph");
+
         if (IsHistory)
         {
             var (rows, total) = await Service.GetHistoryAsync(userId, TakeCount);
             _history = rows;
             _historyTotal = total;
         }
-        else if (!IsLibrary)
+        else if (IsFinished)
         {
             _done = await Service.GetCompletedAsync(userId);
         }
@@ -394,6 +448,10 @@ else if (_view is not null)
     }
 
     private string CountryText => ProfileOptions.FindCountry(_view?.Country)?.Name ?? "";
+
+    private string StreakLabel(int days) => L.Lang == "ph"
+        ? $"{days} araw na streak"
+        : (days == 1 ? "1 day streak" : $"{days} days streak");
 
     private static string Fmt(DateTime? d) =>
         d is null ? "-" : d.Value.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);

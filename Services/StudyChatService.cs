@@ -25,6 +25,10 @@ public sealed class StudyChatSession
     public bool IsHomeExpanded { get; private set; }
 
     public event Action? OnChanged;
+    public event Func<string, Task>? OnPromptRequested;
+
+    public Task RequestPromptAsync(string prompt) =>
+        OnPromptRequested is null ? Task.CompletedTask : OnPromptRequested.Invoke(prompt);
 
     public void SetHomeExpanded(bool expanded)
     {

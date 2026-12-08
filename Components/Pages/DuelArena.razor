@@ -7,6 +7,7 @@
 @inject NavigationManager Nav
 @inject AuthenticationStateProvider Auth
 @inject IJSRuntime JS
+@inject ProgressService Progress
 @implements IAsyncDisposable
 
 <PageTitle>@(_room is not null ? $"Room {_room.RoomCode} - TaraQuiz" : "Duel Room - TaraQuiz")</PageTitle>
@@ -508,7 +509,7 @@
     else if (_room.Status == "finished")
     {
         @* ===============================================================
-           FINAL PODIUM (Individual Rematch Opt-In!)
+           FINAL PODIUM (Individual Rematch Opt-In + XP & Badges!)
            =============================================================== *@
         var ranked = _room.Players.OrderByDescending(p => p.Score).ThenByDescending(p => p.CorrectCount).ToList();
         var topScore = ranked.FirstOrDefault()?.Score ?? 0;
@@ -528,6 +529,34 @@
             <p class="tz-muted">
                 @_room.QuizTitle · @_room.TotalQuestions @T("questions", "tanong") · @(_room.MaxPlayers == 4 ? "Free-For-All" : "1v1") · @(_room.Mode == "steal" ? "🎯 Steal" : "⚡ Race")
             </p>
+
+            @if (_duelXpEarned > 0)
+            {
+                <div class="da-xp-pill">
+                    ⚡ +@_duelXpEarned XP @T("earned!", "nakuha!")
+                </div>
+            }
+
+            @if (_newDuelBadges.Count > 0)
+            {
+                <div class="da-badge-unlock-box">
+                    <div class="da-badge-unlock-head">
+                        🏅 @T("Badge Unlocked!", "May Bagong Badge Ka!")
+                    </div>
+                    <div class="da-badge-unlock-list">
+                        @foreach (var b in _newDuelBadges)
+                        {
+                            <div class="da-badge-unlock-row">
+                                <span class="da-badge-unlock-ico">@b.Icon</span>
+                                <div>
+                                    <strong>@b.Name (+30 XP)</strong>
+                                    <small>@b.Description</small>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
 
             @if (_room.RematchWaitingCount > 0)
             {
@@ -772,9 +801,30 @@
     .da-sum-pill.hit { background: #dcfce7; color: #14532d; }
     .da-sum-pill.miss { background: #fef2f2; color: #991b1b; }
 
-    /* Podium */
+    /* Podium + XP & Badges */
     .da-podium { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 34px 26px; }
     .da-podium h1 { margin: 6px 0 6px; font-size: 1.9rem; font-weight: 900; }
+    .da-xp-pill {
+        margin-top: 10px;
+        background: #fff7ed; border: 1.5px solid #fed7aa; color: #c2410c;
+        font-weight: 900; font-size: .95rem; padding: 6px 16px; border-radius: 99px;
+        animation: daFadeSlide .24s ease;
+    }
+    .da-badge-unlock-box {
+        width: 100%; max-width: 560px; margin-top: 14px; text-align: left;
+        background: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: 16px; padding: 14px 16px;
+        animation: daFadeSlide .28s ease;
+    }
+    .da-badge-unlock-head { font-weight: 900; color: #065f46; margin-bottom: 8px; }
+    .da-badge-unlock-list { display: flex; flex-direction: column; gap: 8px; }
+    .da-badge-unlock-row {
+        display: flex; align-items: center; gap: 10px;
+        background: #fff; border: 1px solid #d1fae5; border-radius: 12px; padding: 8px 12px;
+    }
+    .da-badge-unlock-ico { font-size: 1.5rem; }
+    .da-badge-unlock-row strong { display: block; font-size: .92rem; color: var(--tz-ink); }
+    .da-badge-unlock-row small { display: block; font-size: .8rem; color: #475569; }
+
     .da-standings { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 10px; margin: 18px 0 24px; }
     .da-standing-row {
         display: flex; align-items: center; gap: 12px; padding: 12px 16px;
@@ -812,6 +862,11 @@
 
 @code {
     [Parameter] public string RoomCode { get; set; } = "";
+
+    private string? _rewardedRoomCode;
+    private bool _evaluatingRewards;
+    private int _duelXpEarned;
+    private List<BadgeItem> _newDuelBadges = new();
 
     private bool _loading = true;
     private bool _busy;
@@ -886,7 +941,7 @@
         _loading = false;
     }
 
-    protected override Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender && !string.IsNullOrEmpty(_userId))
         {
@@ -902,7 +957,45 @@
                 }
             }
         }
-        return Task.CompletedTask;
+
+        if (_room is { Status: "finished" } finishedRoom && !_evaluatingRewards && _rewardedRoomCode != finishedRoom.RoomCode)
+        {
+            await EvaluateDuelRewardsAsync(finishedRoom);
+        }
+    }
+
+    private async Task EvaluateDuelRewardsAsync(DuelRoomSnapshot snap)
+    {
+        if (_evaluatingRewards || _rewardedRoomCode == snap.RoomCode || string.IsNullOrEmpty(_userId))
+            return;
+
+        _evaluatingRewards = true;
+        _rewardedRoomCode = snap.RoomCode;
+
+        try
+        {
+            var ranked = snap.Players.OrderByDescending(p => p.Score).ThenByDescending(p => p.CorrectCount).ToList();
+            var topScore = ranked.FirstOrDefault()?.Score ?? 0;
+            var winners = ranked.Where(p => p.Score == topScore).ToList();
+            var isTie = winners.Count > 1;
+            var iWon = !isTie && winners[0].UserId == _userId;
+            var me = snap.Players.FirstOrDefault(p => p.UserId == _userId);
+
+            int baseXp = 20 + (iWon ? 40 : isTie ? 20 : 0) + Math.Max(0, (me?.Score ?? 0) / 50);
+            await Progress.RecordStudyActivityStreakAsync(_userId);
+            _newDuelBadges = await Progress.EvaluateBadgesAsync(_userId, L.IsFilipino);
+            _duelXpEarned = baseXp + (_newDuelBadges.Count * 30);
+        }
+        catch
+        {
+            _duelXpEarned = 20;
+        }
+        finally
+        {
+            _evaluatingRewards = false;
+            if (!_disposed)
+                await InvokeAsync(StateHasChanged);
+        }
     }
 
     private void DismissHostNotice()
@@ -1087,10 +1180,22 @@
             _typedAnswer = "";
             _lockedAnimKey = "none";
             _lockedAnimStyle = "";
+            _rewardedRoomCode = null;
+            _evaluatingRewards = false;
+            _duelXpEarned = 0;
+            _newDuelBadges.Clear();
             return;
         }
 
         _activeRoomCode = snap.RoomCode;
+
+        if (snap.Status != "finished")
+        {
+            _rewardedRoomCode = null;
+            _evaluatingRewards = false;
+            _duelXpEarned = 0;
+            _newDuelBadges.Clear();
+        }
 
         if (snap.Status == "playing")
         {

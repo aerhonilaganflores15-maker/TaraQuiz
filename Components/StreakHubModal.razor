@@ -1,0 +1,936 @@
+@using global::TaraQuiz.Services
+@inject ProgressService ProgressSvc
+@inject QuizService Quizzes
+@inject StudyChatSession ChatSession
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@if (_isOpen)
+{
+    <div class="@BackdropCss" @onclick="Close" role="dialog" aria-modal="true" aria-label="Streak hub">
+        <div class="@CardCss" @onclick:stopPropagation="true">
+
+            @if (_step == Step.Calendar)
+            {
+                <div class="shm-top-bar">
+                    <span class="@BadgeCss">
+                        <span class="shm-badge-flame">🔥</span>
+                        @(_snap.IsActiveToday
+                            ? (IsPh ? "Active Today!" : "Lit Today!")
+                            : (IsPh ? "Hindi pa active today" : "Not lit today"))
+                    </span>
+                    <button type="button" class="shm-close" @onclick="Close" aria-label="Close">✕</button>
+                </div>
+
+                <div class="shm-cal-hero">
+                    @if (_snap.DisplayStreakDays > 0)
+                    {
+                        <p class="shm-kicker">@(IsPh ? $"Ituloy ang {_snap.DisplayStreakDays} day" : $"Keep your {_snap.DisplayStreakDays} day")</p>
+                    }
+                    else
+                    {
+                        <p class="shm-kicker">@(IsPh ? "Simulan ang iyong" : "Start your")</p>
+                    }
+                    <h2>Streak</h2>
+                </div>
+
+                <div class="@StatusBoxCss">
+                    <div class="@RingCss">
+                        <span>🔥</span>
+                    </div>
+                    <div>
+                        @if (_snap.IsActiveToday)
+                        {
+                            <b>@(IsPh ? "Nasindihan na ang streak mo today!" : "Today's streak is active!")</b>
+                            <small>@(IsPh ? "Magpatuloy sa pag-aaral para lalong gumaling." : "Keep learning to build even more momentum.")</small>
+                        }
+                        else
+                        {
+                            <b>@(IsPh ? "Magsagot ng 1 quiz o activity" : "Answer 1 quiz or activity")</b>
+                            <small>@(IsPh ? "para umilaw ang streak mo ngayong araw" : "to light up your streak today")</small>
+                        }
+                    </div>
+                </div>
+
+                <div class="shm-cal-box">
+                    <div class="shm-cal-nav">
+                        <button type="button" class="shm-nav-btn" @onclick="PrevMonth" aria-label="Previous month">‹</button>
+                        <b>@_viewMonth.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)</b>
+                        <button type="button" class="shm-nav-btn" @onclick="NextMonth" aria-label="Next month">›</button>
+                    </div>
+
+                    <div class="shm-weekdays">
+                        <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+                    </div>
+
+                    <div class="shm-days">
+                        @for (int i = 0; i < LeadingBlankCells; i++)
+                        {
+                            <div class="shm-day empty"></div>
+                        }
+                        @for (int day = 1; day <= DaysInViewMonth; day++)
+                        {
+                            var cellDate = new DateOnly(_viewMonth.Year, _viewMonth.Month, day);
+                            var isLit = _snap.ActiveDates.Contains(cellDate);
+                            var isToday = cellDate == LocalTodayDate;
+                            var dayCss = isLit
+                                ? (isToday ? "shm-day lit today" : "shm-day lit")
+                                : (isToday ? "shm-day today" : "shm-day");
+
+                            <div class="@dayCss" title="@cellDate.ToString("MMM d, yyyy")">
+                                @if (isLit)
+                                {
+                                    <div class="shm-day-fire" aria-label="@day"><span>🔥</span></div>
+                                }
+                                else
+                                {
+                                    <span class="shm-day-num">@day</span>
+                                    @if (isToday)
+                                    {
+                                        <span class="shm-today-dot"></span>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <button type="button" class="shm-cta-big" @onclick="() => _step = Step.Features">
+                    🔥 @KeepStreakButtonText
+                </button>
+            }
+            else if (_step == Step.Features)
+            {
+                <div class="shm-top-bar">
+                    <button type="button" class="shm-back-btn" disabled="@_isBusy" @onclick="() => _step = Step.Calendar">←</button>
+                    <h3 class="shm-step-title">@(IsPh ? "Pumili ng Gagawin" : "Choose how to study")</h3>
+                    <button type="button" class="shm-close" disabled="@_isBusy" @onclick="Close" aria-label="Close">✕</button>
+                </div>
+
+                <div class="shm-feat-grid">
+                    <button type="button"
+                            disabled="@_isBusy"
+                            class="@FeatureCardCss("memorize")"
+                            @onclick='() => _selectedFeature = "memorize"'>
+                        <div class="shm-feat-icon" style="background:#ecfdf5;color:#059669;">📚</div>
+                        <b>Memorize</b>
+                        <span>Active recall quizzes</span>
+                    </button>
+
+                    <button type="button"
+                            disabled="@_isBusy"
+                            class="@FeatureCardCss("aitutor")"
+                            @onclick='() => _selectedFeature = "aitutor"'>
+                        <div class="shm-feat-icon" style="background:#f0fdfa;">
+                            <TaraOwlMascot Pose="read" Anim="idle" Size="42" />
+                        </div>
+                        <b>AI Tutor</b>
+                        <span>Learn step by step</span>
+                    </button>
+
+                    <button type="button"
+                            disabled="@_isBusy"
+                            class="@FeatureCardCss("duel")"
+                            @onclick='() => _selectedFeature = "duel"'>
+                        <div class="shm-feat-icon" style="background:#eef2ff;color:#4f46e5;">⚔️</div>
+                        <b>Duel</b>
+                        <span>Play with your friends</span>
+                    </button>
+
+                    <button type="button"
+                            disabled="@_isBusy"
+                            class="@FeatureCardCss("review")"
+                            @onclick='() => _selectedFeature = "review"'>
+                        <div class="shm-feat-icon" style="background:#fff7ed;color:#ea580c;">🎯</div>
+                        <b>Smart Review</b>
+                        <span>Master weak cards</span>
+                    </button>
+                </div>
+
+                <button type="button" class="shm-cta-big" disabled="@_isBusy" @onclick="StartSelectedFeatureAsync">
+                    @(IsPh ? "Simulan ang Pag-aaral" : "Start learning")
+                </button>
+            }
+            else if (_step == Step.MemorizeSubjects)
+            {
+                <div class="shm-top-bar">
+                    <button type="button" class="shm-back-btn" disabled="@_isBusy" @onclick="() => _step = Step.Features">←</button>
+                    <h3 class="shm-step-title">📚 @(IsPh ? "Pumili ng Subject sa Library" : "Pick a Subject from Library")</h3>
+                    <button type="button" class="shm-close" disabled="@_isBusy" @onclick="Close" aria-label="Close">✕</button>
+                </div>
+
+                @if (_subjects.Count == 0)
+                {
+                    <div class="shm-empty">
+                        <TaraOwlMascot Pose="think" Anim="idle" Size="56" />
+                        <p>@(IsPh ? "Wala ka pang quiz sa library." : "You don't have any quizzes in your library yet.")</p>
+                        <button type="button" class="shm-cta-big" disabled="@_isBusy" @onclick='() => GoWithLoadingAsync("/create", IsPh ? "Binubuksan ang Create Quiz..." : "Opening Create Quiz...")'>
+                            + @(IsPh ? "Gumawa ng Quiz" : "Create Quiz")
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="shm-list">
+                        @foreach (var s in _subjects)
+                        {
+                            <button type="button" class="shm-list-card" disabled="@_isBusy" @onclick="() => OpenSubjectQuizzes(s)">
+                                <span class="shm-subj-bar" style="background:@s.Color"></span>
+                                <div class="shm-list-main">
+                                    <b>@(string.IsNullOrWhiteSpace(s.Name) ? (IsPh ? "Walang Subject" : "Uncategorized") : s.Name)</b>
+                                    <small>@s.Quizzes.Count @(s.Quizzes.Count == 1 ? "quiz" : "quizzes") · @s.TotalQuestions @(IsPh ? "tanong" : "questions")</small>
+                                </div>
+                                <span class="shm-arrow">→</span>
+                            </button>
+                        }
+                    </div>
+
+                    <button type="button"
+                            class="shm-lib-link"
+                            disabled="@_isBusy"
+                            @onclick='() => GoWithLoadingAsync("/library", IsPh ? "Binubuksan ang Library..." : "Opening Library...")'>
+                        @(IsPh ? "Buksan ang Buong Library →" : "Open Full Library →")
+                    </button>
+                }
+            }
+            else if (_step == Step.MemorizeQuizzes && _activeSubject is not null)
+            {
+                <div class="shm-top-bar">
+                    <button type="button" class="shm-back-btn" disabled="@_isBusy" @onclick="() => _step = Step.MemorizeSubjects">←</button>
+                    <h3 class="shm-step-title">📝 @(string.IsNullOrWhiteSpace(_activeSubject.Name) ? (IsPh ? "Walang Subject" : "Uncategorized") : _activeSubject.Name)</h3>
+                    <button type="button" class="shm-close" disabled="@_isBusy" @onclick="Close" aria-label="Close">✕</button>
+                </div>
+
+                <p class="shm-sub-note">@(IsPh ? "Pumili ng quiz para magsimula nang sumagot:" : "Choose a quiz to start answering:")</p>
+
+                <div class="shm-list">
+                    @foreach (var q in _activeSubject.Quizzes)
+                    {
+                        var hasBest = _attempts.TryGetValue(q.Id, out var att);
+                        <button type="button"
+                                class="shm-list-card"
+                                disabled="@_isBusy"
+                                @onclick='() => GoWithLoadingAsync($"/play/{q.Id}", IsPh ? "Binubuksan ang quiz..." : "Opening quiz...")'>
+                            <span class="shm-subj-bar" style="background:@_activeSubject.Color"></span>
+                            <div class="shm-list-main">
+                                <b>@q.Title</b>
+                                <small>
+                                    @q.QuestionCount @(IsPh ? "tanong" : "questions")
+                                    @if (!string.IsNullOrWhiteSpace(q.TopicName))
+                                    {
+                                        <span> · @q.TopicName</span>
+                                    }
+                                    @if (hasBest && att is not null)
+                                    {
+                                        <span> · Best @Math.Round(att.Best)%</span>
+                                    }
+                                </small>
+                            </div>
+                            <span class="shm-play-pill">@(IsPh ? "Sagutan →" : "Play →")</span>
+                        </button>
+                    }
+                </div>
+            }
+            else if (_step == Step.AiTutor)
+            {
+                <div class="shm-top-bar">
+                    <button type="button" class="shm-back-btn" disabled="@_isBusy" @onclick="() => _step = Step.Features">←</button>
+                    <h3 class="shm-step-title">@(IsPh ? "Pumili ng Lesson" : "Pick a lesson")</h3>
+                    <button type="button" class="shm-close" disabled="@_isBusy" @onclick="Close" aria-label="Close">✕</button>
+                </div>
+
+                @if (_openingTutor)
+                {
+                    <div class="shm-tutor-loading">
+                        <TaraOwlMascot Pose="wave" Anim="wave" Size="42" />
+                        <span>@(IsPh ? "Binubuksan si TaraOwl..." : "Opening TaraOwl...")</span>
+                    </div>
+                }
+
+                <div class="shm-search-wrap">
+                    <span>🔍</span>
+                    <input @bind="_tutorSearch" @bind:event="oninput"
+                           disabled="@_isBusy"
+                           placeholder="@(IsPh ? "Maghanap ng subject o quiz..." : "Search subjects or quizzes...")" />
+                </div>
+
+                <form class="shm-tutor-ask" @onsubmit="SubmitTutorPromptAsync">
+                    <input @bind="_tutorPrompt" @bind:event="oninput"
+                           disabled="@_isBusy"
+                           placeholder="@(IsPh ? "Gusto kong pag-aralan ang..." : "I want to study...")" />
+                    <button type="submit" disabled="@_isBusy">@(IsPh ? "Tanong" : "Ask")</button>
+                </form>
+
+                <div class="shm-quick-sources">
+                    <button type="button" class="shm-chip-btn" disabled="@_isBusy" @onclick='() => GoWithLoadingAsync("/create?mode=file", IsPh ? "Binubuksan ang Upload..." : "Opening Upload...")'>📄 Upload</button>
+                    <button type="button" class="shm-chip-btn" disabled="@_isBusy" @onclick='() => GoWithLoadingAsync("/create?mode=paste", IsPh ? "Binubuksan ang Paste Notes..." : "Opening Paste Notes...")'>📝 Paste notes</button>
+                    <button type="button" class="shm-chip-btn" disabled="@_isBusy" @onclick='() => GoWithLoadingAsync("/create?mode=manual", IsPh ? "Binubuksan ang Manual Quiz..." : "Opening Manual Quiz...")'>✏️ Manual</button>
+                    <button type="button" class="shm-chip-btn accent" disabled="@_isBusy" @onclick='() => OpenTutorWithPromptAsync(IsPh ? "Turuan mo ako step by step!" : "Help me study step by step!")'>🦉 Chat TaraOwl</button>
+                </div>
+
+                <div class="shm-jump-label">@(IsPh ? "Jump back in" : "Jump back in")</div>
+
+                @if (FilteredTutorSubjects.Count == 0)
+                {
+                    <div class="shm-empty small">
+                        <p>@(IsPh ? "Walang nahanap na lesson. Mag-type lang sa itaas para makausap si TaraOwl!" : "No matching lessons found. Type above to chat with TaraOwl!")</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="shm-list">
+                        @foreach (var s in FilteredTutorSubjects)
+                        {
+                            var label = string.IsNullOrWhiteSpace(s.Name) ? "General Review" : s.Name;
+                            <button type="button"
+                                    class="shm-list-card"
+                                    disabled="@_isBusy"
+                                    @onclick='() => OpenTutorWithPromptAsync(IsPh ? $"Turuan mo ako step by step tungkol sa {label}." : $"Teach me {label} step by step!")'>
+                                <div class="shm-lesson-icon">📖</div>
+                                <div class="shm-list-main">
+                                    <b>@label</b>
+                                    <small>@(IsPh ? "Step-by-step lesson kasama si TaraOwl" : "Step-by-step lesson with TaraOwl") · @s.Quizzes.Count @(s.Quizzes.Count == 1 ? "quiz" : "quizzes")</small>
+                                </div>
+                                <span class="shm-arrow">→</span>
+                            </button>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    </div>
+}
+
+<style>
+    .shm-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 9500;
+        background: rgba(16, 42, 42, 0.45);
+        backdrop-filter: blur(5px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        opacity: 1;
+        transition: opacity 0.8s ease, backdrop-filter 0.8s ease;
+        animation: shmFadeIn 0.18s ease-out;
+    }
+    .shm-backdrop.fading {
+        opacity: 0;
+        backdrop-filter: blur(0px);
+        pointer-events: none;
+    }
+    .shm-card {
+        width: 100%;
+        max-width: 470px;
+        max-height: 90vh;
+        overflow-y: auto;
+        background: #fff;
+        border: 1px solid #dcebe7;
+        border-radius: 28px;
+        padding: 22px 24px 24px;
+        box-shadow: 0 26px 64px rgba(16, 42, 42, 0.24);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        opacity: 1;
+        transition: opacity 0.8s ease, transform 0.8s ease;
+        animation: shmPopIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .shm-card.wide { max-width: 720px; }
+    .shm-card.fading {
+        opacity: 0;
+        transform: scale(0.95) translateY(-10px);
+    }
+
+    .shm-top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+    .shm-step-title {
+        margin: 0;
+        font-size: 1.08rem;
+        font-weight: 900;
+        color: #102a2a;
+        flex: 1;
+        text-align: center;
+    }
+    .shm-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 800;
+        border: 1.5px solid #e2e8f0;
+        background: #f8fafc;
+        color: #64748b;
+    }
+    .shm-badge.idle .shm-badge-flame { filter: grayscale(100%) opacity(0.55); }
+    .shm-badge.active { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
+
+    .shm-close, .shm-back-btn {
+        appearance: none;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 1.5px solid #e2e8f0;
+        background: #f8fafc;
+        color: #475569;
+        font-weight: 800;
+        font-size: 0.95rem;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .shm-close:hover:not(:disabled), .shm-back-btn:hover:not(:disabled) {
+        transform: translateY(-2px);
+        background: #f0fdfa;
+        border-color: #0f766e;
+        color: #0f766e;
+    }
+
+    /* Calendar Step */
+    .shm-cal-hero { text-align: center; }
+    .shm-kicker { margin: 0; font-size: 0.95rem; font-weight: 800; color: #334155; }
+    .shm-cal-hero h2 { margin: 2px 0 0; font-size: 2rem; font-weight: 900; color: #102a2a; letter-spacing: -0.02em; }
+
+    .shm-status-box {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px 16px;
+        border-radius: 18px;
+        border: 1.5px solid #e2e8f0;
+        background: #fafdfb;
+    }
+    .shm-status-box.lit { background: #fff7ed; border-color: #fed7aa; }
+    .shm-ring {
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 1.45rem;
+        background: #f1f5f9;
+        border: 3px solid #cbd5e1;
+        flex-shrink: 0;
+    }
+    .shm-ring span { filter: grayscale(100%) opacity(0.55); }
+    .shm-ring.lit { background: #ffedd5; border-color: #f97316; }
+    .shm-ring.lit span { filter: drop-shadow(0 2px 6px rgba(249, 115, 22, 0.5)); }
+    .shm-status-box b { display: block; font-size: 0.94rem; color: #102a2a; font-weight: 800; }
+    .shm-status-box small { display: block; font-size: 0.8rem; color: #64748b; font-weight: 600; margin-top: 2px; }
+
+    .shm-cal-box {
+        background: #fff;
+        border: 1px solid #e6f2ef;
+        border-radius: 20px;
+        padding: 14px 12px 16px;
+    }
+    .shm-cal-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 6px 10px;
+    }
+    .shm-cal-nav b { font-size: 0.96rem; font-weight: 800; color: #102a2a; }
+    .shm-nav-btn {
+        width: 30px; height: 30px; border-radius: 50%; border: 1px solid #dcebe7;
+        background: #f8fafc; color: #334155; font-weight: 900; cursor: pointer;
+        transition: all 0.14s ease;
+    }
+    .shm-nav-btn:hover { background: #f0fdfa; border-color: #0f766e; color: #0f766e; transform: translateY(-1px); }
+
+    .shm-weekdays {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        text-align: center;
+        font-size: 0.75rem;
+        font-weight: 800;
+        color: #64748b;
+        margin-bottom: 8px;
+    }
+    .shm-days {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        row-gap: 8px;
+        column-gap: 4px;
+    }
+    .shm-day {
+        position: relative;
+        height: 40px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }
+    .shm-day-num {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 0.82rem;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+    }
+    .shm-day.today .shm-day-num {
+        background: #fff;
+        border: 2px solid #102a2a;
+        color: #102a2a;
+        font-weight: 900;
+    }
+    .shm-today-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #f97316;
+        margin-top: 2px;
+    }
+    .shm-day-fire {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: linear-gradient(145deg, #fff7ed 0%, #ffedd5 100%);
+        border: 1.5px solid #fdba74;
+        box-shadow: 0 3px 10px rgba(249, 115, 22, 0.2);
+        display: grid;
+        place-items: center;
+        font-size: 1.15rem;
+        line-height: 1;
+    }
+    .shm-day.today .shm-day-fire {
+        border: 2px solid #ea580c;
+        box-shadow: 0 4px 12px rgba(234, 88, 12, 0.3);
+    }
+    .shm-day-fire span {
+        filter: drop-shadow(0 2px 4px rgba(249, 115, 22, 0.45));
+    }
+
+    .shm-cta-big {
+        appearance: none;
+        width: 100%;
+        border: 0;
+        border-radius: 16px;
+        padding: 14px 20px;
+        background: linear-gradient(135deg, #102a2a 0%, #0f766e 100%);
+        color: #fff;
+        font-family: inherit;
+        font-size: 1rem;
+        font-weight: 900;
+        cursor: pointer;
+        box-shadow: 0 10px 22px rgba(15, 118, 110, 0.24);
+        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, opacity 0.16s ease;
+    }
+    .shm-cta-big:hover:not(:disabled) {
+        transform: translateY(-3px);
+        box-shadow: 0 14px 28px rgba(15, 118, 110, 0.32);
+    }
+    .shm-cta-big:active:not(:disabled) { transform: translateY(-1px); }
+    .shm-cta-big:disabled { opacity: 0.7; cursor: wait; }
+
+    /* 4 Feature Cards */
+    .shm-feat-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        padding: 6px 0;
+    }
+    .shm-feat-card {
+        appearance: none;
+        background: #fff;
+        border: 2px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 18px 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 8px;
+        cursor: pointer;
+        font-family: inherit;
+        box-shadow: 0 4px 12px rgba(16, 42, 42, 0.04);
+        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .shm-feat-card:hover:not(:disabled) {
+        transform: translateY(-5px);
+        border-color: #0f766e;
+        box-shadow: 0 12px 24px rgba(15, 118, 110, 0.14);
+    }
+    .shm-feat-card.selected {
+        border-color: #10b981;
+        background: #ecfdf5;
+        transform: translateY(-3px);
+        box-shadow: 0 10px 22px rgba(16, 185, 129, 0.18);
+    }
+    .shm-feat-icon {
+        width: 58px;
+        height: 58px;
+        border-radius: 18px;
+        display: grid;
+        place-items: center;
+        font-size: 1.8rem;
+        margin-bottom: 2px;
+    }
+    .shm-feat-card b { font-size: 0.96rem; font-weight: 900; color: #102a2a; }
+    .shm-feat-card span { font-size: 0.78rem; font-weight: 600; color: #64748b; line-height: 1.3; }
+
+    /* List Cards (Memorize & AI Tutor) */
+    .shm-sub-note { margin: 0; font-size: 0.85rem; color: #64748b; font-weight: 600; }
+    .shm-list { display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; padding: 2px; }
+    .shm-list-card {
+        appearance: none;
+        width: 100%;
+        text-align: left;
+        background: #fff;
+        border: 1.5px solid #dcebe7;
+        border-radius: 16px;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        font-family: inherit;
+        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .shm-list-card:hover:not(:disabled) {
+        transform: translateY(-3px);
+        border-color: #0f766e;
+        background: #f0fdfa;
+        box-shadow: 0 8px 20px rgba(15, 118, 110, 0.12);
+    }
+    .shm-subj-bar { width: 8px; height: 38px; border-radius: 99px; flex-shrink: 0; }
+    .shm-lesson-icon {
+        width: 40px; height: 40px; border-radius: 12px; background: #f0fdfa;
+        display: grid; place-items: center; font-size: 1.2rem; flex-shrink: 0;
+    }
+    .shm-list-main { flex: 1; min-width: 0; }
+    .shm-list-main b { display: block; font-size: 0.94rem; font-weight: 800; color: #102a2a; overflow-wrap: anywhere; }
+    .shm-list-main small { display: block; font-size: 0.78rem; font-weight: 600; color: #64748b; margin-top: 2px; }
+    .shm-arrow { font-weight: 900; color: #0f766e; font-size: 1.05rem; }
+    .shm-play-pill {
+        white-space: nowrap; flex-shrink: 0; padding: 5px 11px; border-radius: 999px;
+        background: #0f766e; color: #fff; font-size: 0.78rem; font-weight: 800;
+    }
+
+    .shm-lib-link {
+        appearance: none;
+        width: 100%;
+        border: 1.5px solid #dcebe7;
+        background: #f8fafc;
+        color: #0f766e;
+        border-radius: 14px;
+        padding: 11px 14px;
+        font-family: inherit;
+        font-size: 0.88rem;
+        font-weight: 800;
+        cursor: pointer;
+        transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .shm-lib-link:hover:not(:disabled) {
+        transform: translateY(-2px);
+        background: #f0fdfa;
+        border-color: #0f766e;
+    }
+
+    /* AI Tutor Pick a Lesson */
+    .shm-tutor-loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: #f0fdfa;
+        border: 1.5px solid #99f6e4;
+        color: #0f766e;
+        font-size: 0.9rem;
+        font-weight: 800;
+    }
+    .shm-search-wrap {
+        display: flex; align-items: center; gap: 8px;
+        padding: 9px 14px; border-radius: 999px;
+        border: 1.5px solid #dcebe7; background: #f8fafc;
+    }
+    .shm-search-wrap input {
+        border: 0; background: transparent; outline: none; flex: 1;
+        font-family: inherit; font-size: 0.9rem; color: #102a2a;
+    }
+    .shm-tutor-ask {
+        display: flex; gap: 8px;
+        padding: 5px; border-radius: 16px;
+        border: 1.5px solid #99f6e4; background: #f0fdfa;
+    }
+    .shm-tutor-ask input {
+        flex: 1; border: 0; background: transparent; outline: none;
+        padding: 8px 10px; font-family: inherit; font-size: 0.9rem; color: #102a2a;
+    }
+    .shm-tutor-ask button {
+        border: 0; border-radius: 12px; padding: 8px 16px;
+        background: #0f766e; color: #fff; font-family: inherit; font-weight: 800; font-size: 0.85rem;
+        cursor: pointer; transition: transform 0.14s ease, background-color 0.14s ease;
+    }
+    .shm-tutor-ask button:hover:not(:disabled) { transform: translateY(-1px); background: #0c5c56; }
+
+    .shm-quick-sources { display: flex; flex-wrap: wrap; gap: 8px; }
+    .shm-chip-btn {
+        appearance: none; border: 1.5px solid #dcebe7; background: #fff;
+        color: #334155; padding: 6px 12px; border-radius: 999px;
+        font-family: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .shm-chip-btn:hover:not(:disabled) { transform: translateY(-2px); border-color: #0f766e; background: #f0fdfa; color: #0f766e; }
+    .shm-chip-btn.accent { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+
+    .shm-jump-label { font-size: 0.82rem; font-weight: 900; color: #475569; text-transform: uppercase; letter-spacing: 0.04em; }
+
+    .shm-empty {
+        text-align: center; padding: 24px 12px; display: flex; flex-direction: column;
+        align-items: center; gap: 10px; color: #64748b; font-weight: 600; font-size: 0.88rem;
+    }
+
+    @@keyframes shmFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @@keyframes shmPopIn {
+        0%   { opacity: 0; transform: scale(0.92) translateY(12px); }
+        100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @@media (max-width: 640px) {
+        .shm-feat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+</style>
+
+@code {
+    [Parameter] public string? UserId { get; set; }
+    [Parameter] public bool AutoOpen { get; set; }
+    [Parameter] public string Lang { get; set; } = "en";
+
+    private enum Step { Calendar, Features, MemorizeSubjects, MemorizeQuizzes, AiTutor }
+
+    private sealed record SubjectGroup(string Name, string Color, List<LibraryItem> Quizzes, int TotalQuestions);
+
+    private static readonly string[] Palette =
+        { "#0f766e", "#f97316", "#2563eb", "#9333ea", "#dc2626", "#ca8a04", "#0891b2", "#16a34a" };
+
+    private bool IsPh => Lang == "ph";
+    private bool _isOpen;
+    private bool _autoOpened;
+    private bool _isBusy;
+    private bool _openingTutor;
+    private bool _closingFade;
+    private Step _step = Step.Calendar;
+    private string _selectedFeature = "memorize";
+    private DateTime _viewMonth = new(DateTime.UtcNow.AddHours(8).Year, DateTime.UtcNow.AddHours(8).Month, 1);
+
+    private StreakCalendarSnapshot _snap = new(0, false, new HashSet<DateOnly>());
+    private List<SubjectGroup> _subjects = new();
+    private SubjectGroup? _activeSubject;
+    private Dictionary<int, AttemptSummary> _attempts = new();
+    private string _tutorSearch = "";
+    private string _tutorPrompt = "";
+
+    private DotNetObjectReference<StreakHubModal>? _selfRef;
+    private bool _disposed;
+
+    private string BackdropCss => _closingFade ? "shm-backdrop fading" : "shm-backdrop";
+    private string CardCss => (_step == Step.Features ? "shm-card wide" : "shm-card") + (_closingFade ? " fading" : "");
+    private string BadgeCss => _snap.IsActiveToday ? "shm-badge active" : "shm-badge idle";
+    private string StatusBoxCss => _snap.IsActiveToday ? "shm-status-box lit" : "shm-status-box";
+    private string RingCss => _snap.IsActiveToday ? "shm-ring lit" : "shm-ring";
+    private string FeatureCardCss(string key) => _selectedFeature == key ? "shm-feat-card selected" : "shm-feat-card";
+
+    private DateOnly LocalTodayDate => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8).Date);
+    private int DaysInViewMonth => DateTime.DaysInMonth(_viewMonth.Year, _viewMonth.Month);
+    private int LeadingBlankCells => (int)new DateTime(_viewMonth.Year, _viewMonth.Month, 1).DayOfWeek;
+
+    private string KeepStreakButtonText
+    {
+        get
+        {
+            var d = _snap.DisplayStreakDays;
+            if (d <= 0) return IsPh ? "Simulan ang 1 day streak" : "Start your 1 day streak";
+            return IsPh ? $"Ituloy ang {d} day streak" : $"Keep your {d} day streak";
+        }
+    }
+
+    private List<SubjectGroup> FilteredTutorSubjects =>
+        string.IsNullOrWhiteSpace(_tutorSearch)
+            ? _subjects
+            : _subjects.Where(s =>
+                s.Name.Contains(_tutorSearch.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                s.Quizzes.Any(q => q.Title.Contains(_tutorSearch.Trim(), StringComparison.OrdinalIgnoreCase))).ToList();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed) return;
+
+        _selfRef = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("taraStreakFx.registerStreakModal", _selfRef); } catch { }
+
+        if (AutoOpen && !_autoOpened && !string.IsNullOrWhiteSpace(UserId))
+        {
+            _autoOpened = true;
+            await OpenInternalAsync();
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public async Task OpenFromJs()
+    {
+        await OpenInternalAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OpenInternalAsync()
+    {
+        if (string.IsNullOrWhiteSpace(UserId)) return;
+
+        var today = LocalTodayDate;
+        _viewMonth = new DateTime(today.Year, today.Month, 1);
+        _step = Step.Calendar;
+        _selectedFeature = "memorize";
+        _isBusy = false;
+        _openingTutor = false;
+        _closingFade = false;
+        _tutorSearch = "";
+        _tutorPrompt = "";
+
+        _snap = await ProgressSvc.GetStreakSnapshotAsync(UserId);
+        var items = await Quizzes.GetLibraryAsync(UserId);
+        _attempts = await Quizzes.GetAttemptSummariesAsync(UserId);
+
+        _subjects = items
+            .GroupBy(i => i.SubjectName ?? string.Empty)
+            .OrderBy(g => g.Key.Length == 0)
+            .Select((g, idx) =>
+            {
+                var dbColor = g.Select(i => i.SubjectColor).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
+                var color = !string.IsNullOrWhiteSpace(dbColor) ? dbColor! : Palette[idx % Palette.Length];
+                var qList = g.ToList();
+                return new SubjectGroup(g.Key, color, qList, qList.Sum(x => x.QuestionCount));
+            })
+            .ToList();
+
+        _isOpen = true;
+    }
+
+    private void Close()
+    {
+        if (_isBusy) return;
+        _isOpen = false;
+    }
+
+    private void PrevMonth() => _viewMonth = _viewMonth.AddMonths(-1);
+    private void NextMonth() => _viewMonth = _viewMonth.AddMonths(1);
+
+    private async Task StartSelectedFeatureAsync()
+    {
+        if (_isBusy) return;
+
+        switch (_selectedFeature)
+        {
+            case "memorize":
+                _step = Step.MemorizeSubjects;
+                break;
+            case "aitutor":
+                _step = Step.AiTutor;
+                break;
+            case "duel":
+                await GoWithLoadingAsync("/duel", IsPh ? "Binubuksan ang Duel Arena..." : "Opening Duel Arena...");
+                break;
+            case "review":
+                await GoWithLoadingAsync("/review", IsPh ? "Binubuksan ang Smart Review..." : "Opening Smart Review...");
+                break;
+        }
+    }
+
+    private void OpenSubjectQuizzes(SubjectGroup subject)
+    {
+        if (_isBusy) return;
+        _activeSubject = subject;
+        _step = Step.MemorizeQuizzes;
+    }
+
+    private async Task GoWithLoadingAsync(string url, string subtitle)
+    {
+        if (_isBusy) return;
+        _isBusy = true;
+
+        try { await JS.InvokeVoidAsync("taraStreakFx.playShortcutLoading", subtitle, 650); } catch { }
+        await Task.Delay(650);
+
+        if (!_disposed)
+        {
+            _isOpen = false;
+            _isBusy = false;
+            Nav.NavigateTo(url);
+        }
+    }
+
+    private async Task SubmitTutorPromptAsync()
+    {
+        if (_isBusy) return;
+        var text = _tutorPrompt.Trim();
+        await LaunchTutorAsync(string.IsNullOrEmpty(text) ? null : text);
+    }
+
+    private Task OpenTutorWithPromptAsync(string prompt) => LaunchTutorAsync(prompt);
+
+    private async Task LaunchTutorAsync(string? prompt)
+    {
+        if (_isBusy) return;
+        _isBusy = true;
+        _openingTutor = true;
+        _closingFade = false;
+        StateHasChanged();
+
+        await Task.Delay(500);
+        if (_disposed) return;
+
+        _closingFade = true;
+        StateHasChanged();
+        var fadeStartedAt = DateTime.UtcNow;
+
+        if (string.IsNullOrEmpty(prompt))
+        {
+            ChatSession.SetHomeExpanded(true);
+        }
+        else
+        {
+            await ChatSession.RequestPromptAsync(prompt);
+        }
+
+        if (_disposed) return;
+
+        var elapsedMs = (int)(DateTime.UtcNow - fadeStartedAt).TotalMilliseconds;
+        var remainingMs = Math.Max(0, 800 - elapsedMs);
+        if (remainingMs > 0)
+        {
+            await Task.Delay(remainingMs);
+        }
+
+        if (_disposed) return;
+
+        _isOpen = false;
+        _closingFade = false;
+        _isBusy = false;
+        _openingTutor = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        try { await JS.InvokeVoidAsync("taraStreakFx.unregisterStreakModal"); } catch { }
+        _selfRef?.Dispose();
+    }
+}

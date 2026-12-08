@@ -1,0 +1,334 @@
+@inject ProgressService ProgressSvc
+
+<div class="pst-wrap">
+    @if (_loading)
+    {
+        <div class="pst-card pst-loading">
+            <span>@(IsFilipino ? "Kinakalkula ang iyong stats at badges…" : "Loading your stats and badges…")</span>
+        </div>
+    }
+    else if (_summary is not null)
+    {
+        <!-- Hero Mastery Card -->
+        <section class="pst-card pst-hero">
+            <div class="pst-hero-top">
+                <div>
+                    <div class="pst-kicker">@(IsFilipino ? "KASALUKUYANG ANTAS" : "CURRENT MASTERY")</div>
+                    <h2>⚡ Level @_summary.Level · @_summary.RankTitle</h2>
+                    <p class="pst-sub">@_summary.TotalXp @(IsFilipino ? "kabuuang XP" : "total XP earned")</p>
+                </div>
+                <div class="pst-streak-box">
+                    <span>🔥 @_summary.StreakDays</span>
+                    <small>@(IsFilipino ? "araw na streak" : (_summary.StreakDays == 1 ? "day streak" : "days streak"))</small>
+                </div>
+            </div>
+
+            <div class="pst-bar-wrap">
+                <div class="pst-bar">
+                    <div class="pst-fill" style="width:@_summary.LevelProgressPct%"></div>
+                </div>
+                <div class="pst-bar-meta">
+                    <span>@_summary.CurrentLevelXp / @_summary.XpForNextLevel XP</span>
+                    <span>@_summary.LevelProgressPct% @(IsFilipino ? $"papuntang Lv {_summary.Level + 1}" : $"to Lv {_summary.Level + 1}")</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6 Core KPI Tiles -->
+        <section class="pst-kpis">
+            <div class="pst-kpi">
+                <b>@_summary.QuizzesCompleted</b>
+                <span>@(IsFilipino ? "Natapos na Quiz" : "Quizzes Done")</span>
+            </div>
+            <div class="pst-kpi">
+                <b>@_summary.AverageScorePct%</b>
+                <span>@(IsFilipino ? "Average Score" : "Average Score")</span>
+            </div>
+            <div class="pst-kpi">
+                <b>@_summary.PerfectQuizCount</b>
+                <span>@(IsFilipino ? "100% Perfect" : "Perfect Quizzes")</span>
+            </div>
+            <div class="pst-kpi">
+                <b>@_summary.MasteredCardsCount</b>
+                <span>@(IsFilipino ? "Na-master na Cards" : "Mastered Cards")</span>
+            </div>
+            <div class="pst-kpi">
+                <b>@_summary.DuelWins / @_summary.DuelsPlayed</b>
+                <span>@(IsFilipino ? "Panalo sa Duel" : "Duel Wins")</span>
+            </div>
+            <div class="pst-kpi">
+                <b>@_summary.CreatedQuizzesCount</b>
+                <span>@(IsFilipino ? "Ginawang Quiz" : "Created Quizzes")</span>
+            </div>
+        </section>
+
+        <!-- XP Breakdown -->
+        <section class="pst-card">
+            <h3 class="pst-section-title">✨ @(IsFilipino ? "Saan Galing ang XP Mo" : "XP Breakdown")</h3>
+            <div class="pst-xp-grid">
+                <div class="pst-xp-chip"><span>📘 @(IsFilipino ? "Quizzes" : "Quizzes")</span><b>+@_summary.Breakdown.QuizzesXp XP</b></div>
+                <div class="pst-xp-chip"><span>🧠 Smart Review</span><b>+@_summary.Breakdown.SmartReviewXp XP</b></div>
+                <div class="pst-xp-chip"><span>⚔️ Duels</span><b>+@_summary.Breakdown.DuelsXp XP</b></div>
+                <div class="pst-xp-chip"><span>✏️ @(IsFilipino ? "Paggawa" : "Creator")</span><b>+@_summary.Breakdown.CreatorXp XP</b></div>
+                <div class="pst-xp-chip"><span>🏅 Badges</span><b>+@_summary.Breakdown.BadgesXp XP</b></div>
+            </div>
+        </section>
+
+        <!-- Badges Showcase -->
+        <section class="pst-card">
+            <div class="pst-badges-head">
+                <div>
+                    <h3 class="pst-section-title" style="margin-bottom:2px;">🏅 @(IsFilipino ? "Mga Badge at Achievement" : "Badges & Achievements")</h3>
+                    <p class="pst-sub" style="margin:0;">
+                        @_summary.Badges.Count(b => b.Unlocked) / @_summary.Badges.Count @(IsFilipino ? "na-unlock" : "unlocked")
+                    </p>
+                </div>
+
+                <div class="pst-filters">
+                    <button type="button" class="pst-filter @(_statusFilter == "all" ? "on" : "")" @onclick='() => _statusFilter = "all"'>
+                        @(IsFilipino ? "Lahat" : "All")
+                    </button>
+                    <button type="button" class="pst-filter @(_statusFilter == "unlocked" ? "on" : "")" @onclick='() => _statusFilter = "unlocked"'>
+                        ✅ @(IsFilipino ? "Unlocked" : "Unlocked")
+                    </button>
+                    <button type="button" class="pst-filter @(_statusFilter == "locked" ? "on" : "")" @onclick='() => _statusFilter = "locked"'>
+                        🔒 @(IsFilipino ? "Locked" : "Locked")
+                    </button>
+                </div>
+            </div>
+
+            <div class="pst-badge-grid">
+                @foreach (var b in FilteredBadges)
+                {
+                    <div class="pst-badge @(b.Unlocked ? "unlocked" : "locked")">
+                        <div class="pst-badge-icon">@b.Icon</div>
+                        <div class="pst-badge-body">
+                            <div class="pst-badge-top">
+                                <b>@b.Name</b>
+                                <span class="pst-badge-state">@(b.Unlocked ? "✅" : $"{b.CurrentProgress}/{b.TargetProgress}")</span>
+                            </div>
+                            <p>@b.Description</p>
+                            <small>@b.Criteria</small>
+                            <div class="pst-mini-bar">
+                                <div class="pst-mini-fill" style="width:@b.ProgressPct%"></div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+<style>
+    .pst-wrap { display: flex; flex-direction: column; gap: 16px; }
+    .pst-card {
+        background: #fff;
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 22px;
+        padding: 22px;
+        box-shadow: 0 8px 24px rgba(16, 42, 42, 0.05);
+    }
+    .pst-loading { text-align: center; color: #64748b; font-weight: 700; padding: 34px; }
+
+    .pst-hero {
+        background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 55%, #fff7ed 100%);
+    }
+    .pst-hero-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+    }
+    .pst-kicker {
+        font-size: 0.74rem;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        color: #0f766e;
+        margin-bottom: 4px;
+    }
+    .pst-hero h2 { margin: 0 0 4px; font-size: 1.4rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
+    .pst-sub { margin: 0; font-size: 0.88rem; color: #475569; font-weight: 600; }
+
+    .pst-streak-box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 10px 16px;
+        border-radius: 16px;
+        background: #fef3c7;
+        border: 1.5px solid #fde68a;
+        color: #b45309;
+    }
+    .pst-streak-box span { font-size: 1.25rem; font-weight: 900; line-height: 1.1; }
+    .pst-streak-box small { font-size: 0.76rem; font-weight: 800; }
+
+    .pst-bar { height: 12px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .pst-fill { height: 100%; background: linear-gradient(90deg, #0f766e, #14b8a6); border-radius: 999px; transition: width 0.3s ease; }
+    .pst-bar-meta {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 6px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #475569;
+    }
+
+    .pst-kpis {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+        gap: 12px;
+    }
+    .pst-kpi {
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 18px;
+        padding: 16px 14px;
+        text-align: center;
+        box-shadow: 0 4px 12px rgba(16, 42, 42, 0.04);
+    }
+    .pst-kpi b { display: block; font-size: 1.45rem; font-weight: 900; color: #0f766e; margin-bottom: 3px; }
+    .pst-kpi span { font-size: 0.8rem; font-weight: 700; color: #64748b; }
+
+    .pst-section-title { margin: 0 0 12px; font-size: 1.08rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
+    .pst-xp-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+    }
+    .pst-xp-chip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: #334155;
+    }
+    .pst-xp-chip b { color: #0f766e; font-weight: 900; }
+
+    .pst-badges-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+    }
+    .pst-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pst-filters button.pst-filter {
+        appearance: none;
+        -webkit-appearance: none;
+        padding: 7px 14px;
+        border-radius: 999px;
+        border: 1.5px solid #dcebe7;
+        background: #f8fafc;
+        color: #334155;
+        font-family: inherit;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+    }
+    .pst-filters button.pst-filter:hover {
+        border-color: #0f766e;
+        background: #f0fdfa;
+        color: #0f766e;
+    }
+    .pst-filters button.pst-filter.on {
+        background: #0f766e;
+        border-color: #0f766e;
+        color: #fff;
+        box-shadow: 0 4px 12px rgba(15, 118, 110, 0.22);
+    }
+
+    .pst-badge-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 12px;
+    }
+    .pst-badge {
+        display: flex;
+        gap: 12px;
+        padding: 14px;
+        border-radius: 16px;
+        border: 1.5px solid #e2e8f0;
+        background: #fff;
+    }
+    .pst-badge.unlocked {
+        border-color: #a7f3d0;
+        background: #f0fdf4;
+    }
+    .pst-badge.locked {
+        opacity: 0.78;
+        background: #f8fafc;
+    }
+    .pst-badge-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        display: grid;
+        place-items: center;
+        font-size: 1.5rem;
+        flex-shrink: 0;
+    }
+    .pst-badge-body { flex: 1; min-width: 0; }
+    .pst-badge-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 3px;
+    }
+    .pst-badge-top b { font-size: 0.92rem; color: var(--tz-ink, #102a2a); }
+    .pst-badge-state { font-size: 0.78rem; font-weight: 800; color: #0f766e; white-space: nowrap; }
+    .pst-badge-body p { margin: 0 0 3px; font-size: 0.8rem; color: #475569; line-height: 1.35; }
+    .pst-badge-body small { display: block; font-size: 0.74rem; color: #64748b; font-weight: 600; margin-bottom: 6px; }
+    .pst-mini-bar { height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .pst-mini-fill { height: 100%; background: #0f766e; border-radius: 999px; }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public string UserId { get; set; } = "";
+    [Parameter] public bool IsFilipino { get; set; }
+
+    private bool _loading = true;
+    private ProgressSummary? _summary;
+    private string _statusFilter = "all";
+
+    private IEnumerable<BadgeItem> FilteredBadges
+    {
+        get
+        {
+            if (_summary is null) return Enumerable.Empty<BadgeItem>();
+            return _statusFilter switch
+            {
+                "unlocked" => _summary.Badges.Where(b => b.Unlocked),
+                "locked" => _summary.Badges.Where(b => !b.Unlocked),
+                _ => _summary.Badges.OrderByDescending(b => b.Unlocked)
+            };
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.IsNullOrEmpty(UserId))
+        {
+            _loading = false;
+            return;
+        }
+
+        _loading = true;
+        _summary = await ProgressSvc.GetSummaryAsync(UserId, IsFilipino);
+        _loading = false;
+    }
+}

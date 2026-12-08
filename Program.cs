@@ -47,6 +47,7 @@ builder.Services.AddScoped<CurrentProfile>();
 builder.Services.AddScoped<EmailSender>();
 builder.Services.AddScoped<QuizService>(); // quizzes: Library and Create
 builder.Services.AddScoped<ProfileService>();
+builder.Services.AddScoped<ProgressService>();
 
 // AI quiz generation & multi-provider fallback (Batch 4A)
 builder.Services.Configure<AiSettings>(builder.Configuration.GetSection("Ai"));

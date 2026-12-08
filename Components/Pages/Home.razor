@@ -5,6 +5,7 @@
 @inject QuizService Quizzes
 @inject NavigationManager Nav
 @inject Localizer L
+@inject ProgressService Progress
 
 <PageTitle>TaraQuiz</PageTitle>
 
@@ -184,6 +185,14 @@
 
 @if (_ready)
 {
+    if (_p.IsAuthenticated)
+    {
+        <StreakCelebration UserId="@_p.UserId" IsAuthenticated="true" />
+        <StreakHubModal UserId="@_p.UserId"
+                        AutoOpen="@(OpenStreakParam == "1")"
+                        Lang="@L.Lang" />
+    }
+
     if (_p.IsGuest)
     {
         <div class="tz-guest">
@@ -379,9 +388,28 @@
             </div>
 
             <div class="tz-box">
-                <h3>@L["home.level"]</h3>
-                <progress value="0" max="100"></progress>
-                <small>@L["home.xp"]</small>
+                @if (_progress is not null)
+                {
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                        <h3 style="margin:0;">Level @_progress.Level</h3>
+                        <span style="font-size:0.78rem;font-weight:800;padding:3px 9px;border-radius:99px;background:#f0fdfa;color:var(--tz-main,#0f766e);border:1px solid #ccfbf1;">
+                            @_progress.RankTitle
+                        </span>
+                    </div>
+                    <progress value="@_progress.CurrentLevelXp" max="@_progress.XpForNextLevel"></progress>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;">
+                        <small>@_progress.CurrentLevelXp / @_progress.XpForNextLevel XP (@_progress.TotalXp total)</small>
+                        <a href="/profile?tab=stats" style="font-size:0.78rem;font-weight:800;color:var(--tz-main,#0f766e);text-decoration:none;">
+                            Stats →
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    <h3>@L["home.level"]</h3>
+                    <progress value="0" max="100"></progress>
+                    <small>@L["home.xp"]</small>
+                }
             </div>
 
             @* Accurate Weak Topics Widget *@
@@ -492,6 +520,7 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "chat")] public string? ChatParam { get; set; }
+    [SupplyParameterFromQuery(Name = "openStreak")] public string? OpenStreakParam { get; set; }
 
     private static readonly string[] SpinePalette =
     {
@@ -511,6 +540,7 @@
     private List<ExamPlanInfo> _examPlans = new();
     private List<SmartReviewSubjectInfo> _subjectStatuses = new();
     private SmartReviewSummary? _smartReview;
+    private ProgressSummary? _progress;
 
     private bool _showExamModal;
     private bool _savingPlans;
@@ -550,6 +580,11 @@
         _subjectStatuses = await Quizzes.GetSmartReviewSubjectStatusesAsync(_p.UserId);
         _smartReview = await Quizzes.GetSmartReviewSummaryAsync(_p.UserId);
         _weakTopics = await Quizzes.GetWeakTopicsAsync(_p.UserId, 4);
+
+        if (_p.IsAuthenticated)
+        {
+            _progress = await Progress.GetSummaryAsync(_p.UserId, L.IsFilipino);
+        }
 
         var examMap = _examPlans
             .Where(p => p.SubjectId.HasValue)

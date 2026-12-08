@@ -122,8 +122,19 @@ body {
   border-color: var(--tz-main, #0f766e);
   text-decoration: none !important;
   transform: translateY(-1px);
+} 
+ .tz-pill.tz-streak-landed {
+  border-color: #f97316;
+  background: #fff7ed;
+  color: #c2410c !important;
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.22);
+  animation: tzStreakLand 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
-
+@keyframes tzStreakLand {
+  0%   { transform: scale(1); }
+  45%  { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
 .tz-main { padding: 0 28px 40px; }
 
 /* Account menu */

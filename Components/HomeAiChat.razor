@@ -121,6 +121,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         Session.OnChanged += OnSessionChanged;
+        Session.OnPromptRequested += HandleExternalPromptAsync;
         if (AutoExpand)
         {
             Session.SetHomeExpanded(true);
@@ -152,6 +153,9 @@ else
         }
         StateHasChanged();
     });
+
+    private Task HandleExternalPromptAsync(string prompt) =>
+        InvokeAsync(() => SendTextAsync(prompt));
 
     private Task SubmitBarAsync() => SendTextAsync(_input);
     private Task SubmitExpandedAsync() => SendTextAsync(_input);
@@ -224,6 +228,7 @@ else
     public void Dispose()
     {
         Session.OnChanged -= OnSessionChanged;
+        Session.OnPromptRequested -= HandleExternalPromptAsync;
         Session.SetHomeExpanded(false);
     }
 }

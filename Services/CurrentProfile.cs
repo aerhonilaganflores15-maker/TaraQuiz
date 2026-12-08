@@ -15,6 +15,7 @@ public sealed class ProfileInfo
     public string? EducationLevel { get; init; }
     public string? GradeOrYear { get; init; }
     public int StreakDays { get; init; }
+    public bool IsStreakActiveToday { get; init; }
     public string? AvatarUrl { get; init; }
     public bool ShowFloatingAi { get; init; } = true;
 }
@@ -41,6 +42,9 @@ public sealed class CurrentProfile
             var user = await _users.GetUserAsync(ctx.User);
             if (user is not null)
             {
+                var (displayStreak, activeToday) = ProgressService.ComputeEffectiveStreak(
+                    user.StreakDays, user.LastActivity, user.TimeZone);
+
                 return new ProfileInfo
                 {
                     UserId = user.Id,
@@ -52,7 +56,8 @@ public sealed class CurrentProfile
                     Email = user.Email,
                     EducationLevel = user.EducationLevel,
                     GradeOrYear = user.GradeOrYear,
-                    StreakDays = user.StreakDays,
+                    StreakDays = displayStreak,
+                    IsStreakActiveToday = activeToday,
                     AvatarUrl = user.AvatarUrl,
                     ShowFloatingAi = user.ShowFloatingAi
                 };
