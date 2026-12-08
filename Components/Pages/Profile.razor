@@ -81,19 +81,25 @@ else if (_view is not null)
                 <div class="pf-grid">
                     @foreach (var q in _done)
                     {
-                        <article class="pf-quiz">
-                            <h3>@q.Title</h3>
-                            @if (!string.IsNullOrWhiteSpace(q.Subject))
-                            {
-                                <p class="pf-muted">@q.Subject@(string.IsNullOrWhiteSpace(q.Topic) ? "" : " · " + q.Topic)</p>
-                            }
+                        <a class="pf-quiz pf-quiz-link" href="/play/@q.QuizId">
+                            <div class="pf-quiz-top">
+                                <h3>@q.Title</h3>
+                                @if (!string.IsNullOrWhiteSpace(q.Subject))
+                                {
+                                    <p class="pf-muted">@q.Subject@(string.IsNullOrWhiteSpace(q.Topic) ? "" : " · " + q.Topic)</p>
+                                }
+                            </div>
+
                             <div class="pf-tags">
                                 <span class="pf-tag good">✅ @L.Format("library.best", Math.Round(q.Best))</span>
                                 <span class="pf-tag">@(q.Count == 1 ? L["library.try.one"] : L.Format("library.try.many", q.Count))</span>
                             </div>
-                            <p class="pf-muted">@L.Format("profile.last", Fmt(q.Last))</p>
-                            <a class="qz-btn accent small" href="/play/@q.QuizId">@L["play.results.again"]</a>
-                        </article>
+
+                            <div class="pf-quiz-foot">
+                                <span class="pf-last">@L.Format("profile.last", Fmt(q.Last))</span>
+                                <span class="pf-go" aria-hidden="true">→</span>
+                            </div>
+                        </a>
                     }
                 </div>
             }
@@ -106,30 +112,40 @@ else if (_view is not null)
             }
             else
             {
-                <div class="pf-table-wrap">
-                    <table class="pf-table">
-                        <thead>
-                            <tr>
-                                <th>@L["profile.col.date"]</th>
-                                <th>@L["profile.col.quiz"]</th>
-                                <th>@L["profile.col.score"]</th>
-                                <th>@L["profile.col.correct"]</th>
-                                <th>@L["profile.col.time"]</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var h in _history)
+                <div class="pf-hist-wrap">
+                    <div class="pf-hist-head" aria-hidden="true">
+                        <span>@L["profile.col.date"]</span>
+                        <span>@L["profile.col.quiz"]</span>
+                        <span>@L["profile.col.score"]</span>
+                        <span>@L["profile.col.correct"]</span>
+                        <span>@L["profile.col.time"]</span>
+                    </div>
+
+                    <div class="pf-hist-list">
+                        @foreach (var h in _history)
+                        {
+                            if (h.QuizId.HasValue)
                             {
-                                <tr>
-                                    <td>@Fmt(h.CompletedAt)</td>
-                                    <td>@(h.QuizTitle ?? L["profile.deleted"])</td>
-                                    <td><b>@Math.Round(h.Score)%</b></td>
-                                    <td>@h.Correct / @h.Total</td>
-                                    <td>@Clock(h.Seconds)</td>
-                                </tr>
+                                <a class="pf-hist-row clickable" href="/play/@h.QuizId.Value">
+                                    <span class="pf-hist-date">@Fmt(h.CompletedAt)</span>
+                                    <span class="pf-hist-title">@(h.QuizTitle ?? L["profile.deleted"])</span>
+                                    <span class="pf-hist-score">@Math.Round(h.Score)%</span>
+                                    <span class="pf-hist-correct">@h.Correct / @h.Total</span>
+                                    <span class="pf-hist-time">@Clock(h.Seconds)</span>
+                                </a>
                             }
-                        </tbody>
-                    </table>
+                            else
+                            {
+                                <div class="pf-hist-row muted">
+                                    <span class="pf-hist-date">@Fmt(h.CompletedAt)</span>
+                                    <span class="pf-hist-title">@(h.QuizTitle ?? L["profile.deleted"])</span>
+                                    <span class="pf-hist-score">@Math.Round(h.Score)%</span>
+                                    <span class="pf-hist-correct">@h.Correct / @h.Total</span>
+                                    <span class="pf-hist-time">@Clock(h.Seconds)</span>
+                                </div>
+                            }
+                        }
+                    </div>
                 </div>
 
                 @if (_historyTotal > _history.Count)
@@ -145,8 +161,8 @@ else if (_view is not null)
     .pf-page { max-width: 900px; margin: 0 auto; padding-bottom: 60px; }
     .pf-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 24px; padding: 28px; box-shadow: 0 12px 30px rgba(16, 42, 42, 0.06); }
     .pf-head { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; margin-bottom: 22px; }
-    .pf-pencil { position: absolute; top: 16px; right: 16px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7); text-decoration: none; font-size: 1.1rem; }
-    .pf-pencil:hover { background: #e6f4f1; }
+    .pf-pencil { position: absolute; top: 16px; right: 16px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7); text-decoration: none !important; font-size: 1.1rem; transition: transform .15s ease, background-color .15s ease; }
+    .pf-pencil:hover { background: #e6f4f1; transform: translateY(-2px); text-decoration: none !important; }
     .pf-avatar { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; font-size: 3rem; border: 3px solid #fff; box-shadow: 0 6px 18px rgba(16, 42, 42, 0.12); }
     .pf-info h1 { margin: 0 0 4px; font-size: 1.6rem; color: var(--tz-ink, #102a2a); }
     .pf-sub { margin: 0 0 2px; color: #4a5568; font-weight: 600; }
@@ -155,22 +171,145 @@ else if (_view is not null)
     .pf-priv { padding: 2px 10px; border-radius: 99px; background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7); font-size: 0.85rem; font-weight: 600; }
     .pf-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .pf-actions .qz-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* Tabs */
     .pf-tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
-    .pf-tabs a { padding: 9px 18px; border-radius: 99px; text-decoration: none; font-weight: 700; color: #4a5568; background: #fff; border: 1px solid var(--tz-line, #dcebe7); }
-    .pf-tabs a.on { background: var(--tz-main, #0f766e); color: #fff; border-color: var(--tz-main, #0f766e); }
+    .tz-shell .pf-tabs a,
+    .pf-tabs a {
+        padding: 9px 18px;
+        border-radius: 99px;
+        text-decoration: none !important;
+        font-weight: 700;
+        color: #4a5568 !important;
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .tz-shell .pf-tabs a:hover,
+    .pf-tabs a:hover {
+        transform: translateY(-2px);
+        border-color: var(--tz-main, #0f766e);
+        background: #f0fdfa;
+        color: var(--tz-main, #0f766e) !important;
+        text-decoration: none !important;
+    }
+    .tz-shell .pf-tabs a.on,
+    .pf-tabs a.on {
+        background: var(--tz-main, #0f766e);
+        color: #fff !important;
+        border-color: var(--tz-main, #0f766e);
+        box-shadow: 0 6px 16px rgba(15, 118, 110, 0.2);
+    }
+    .tz-shell .pf-tabs a.on:hover,
+    .pf-tabs a.on:hover {
+        background: #0c5c56;
+        color: #fff !important;
+    }
+
+    /* Finished Tab: Whole Box Clickable + Create-Quiz Tactile Hover */
     .pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
-    .pf-quiz { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px; padding: 18px; }
-    .pf-quiz h3 { margin: 0 0 6px; font-size: 1.1rem; color: var(--tz-ink, #102a2a); }
-    .pf-muted { margin: 0 0 10px; color: #64748b; font-size: 0.9rem; }
-    .pf-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-    .pf-tag { padding: 3px 10px; border-radius: 99px; background: var(--tz-bg, #f4faf8); font-size: 0.8rem; font-weight: 600; color: #4a5568; }
-    .pf-tag.good { background: #ecfdf5; color: #065f46; }
-    .pf-table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 18px; }
-    .pf-table { width: 100%; border-collapse: collapse; }
-    .pf-table th, .pf-table td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--tz-line, #dcebe7); white-space: nowrap; }
-    .pf-table th { font-size: 0.8rem; text-transform: uppercase; color: #64748b; }
-    .pf-table tr:last-child td { border-bottom: none; }
+    .tz-shell a.pf-quiz-link,
+    .pf-quiz-link {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-bottom: 4px solid var(--tz-main, #0f766e);
+        border-radius: 20px;
+        padding: 18px;
+        text-decoration: none !important;
+        color: var(--tz-ink, #102a2a) !important;
+        box-shadow: 0 4px 12px rgba(16, 42, 42, 0.04);
+        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+                    border-color 0.16s ease,
+                    background-color 0.16s ease,
+                    box-shadow 0.16s ease;
+    }
+    .tz-shell a.pf-quiz-link:hover,
+    .pf-quiz-link:hover {
+        transform: translateY(-4px);
+        background: #f0fdfa;
+        border-color: var(--tz-main, #0f766e);
+        box-shadow: 0 12px 24px rgba(15, 118, 110, 0.14);
+        text-decoration: none !important;
+        color: var(--tz-ink, #102a2a) !important;
+    }
+    .tz-shell a.pf-quiz-link:active,
+    .pf-quiz-link:active {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 10px rgba(15, 118, 110, 0.08);
+    }
+    .pf-quiz-top h3 { margin: 0 0 4px; font-size: 1.08rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.3; transition: color 0.15s ease; }
+    .pf-quiz-link:hover .pf-quiz-top h3 { color: var(--tz-main, #0f766e); }
+    .pf-muted { margin: 0; color: #64748b; font-size: 0.88rem; font-weight: 600; }
+    .pf-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pf-tag { padding: 3px 10px; border-radius: 99px; background: var(--tz-bg, #f4faf8); font-size: 0.8rem; font-weight: 700; color: #4a5568; }
+    .pf-tag.good { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .pf-quiz-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--tz-line, #dcebe7); font-size: 0.82rem; color: #64748b; font-weight: 600; }
+    .pf-go { font-weight: 800; color: var(--tz-main, #0f766e); transition: transform 0.16s ease; }
+    .pf-quiz-link:hover .pf-go { transform: translateX(3px); }
+
+    /* History Tab: Interactive Card Rows */
+    .pf-hist-wrap { display: flex; flex-direction: column; gap: 8px; }
+    .pf-hist-head {
+        display: grid;
+        grid-template-columns: 120px 1fr 80px 88px 72px;
+        gap: 12px;
+        padding: 4px 18px;
+        font-size: 0.76rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+    }
+    .pf-hist-list { display: flex; flex-direction: column; gap: 10px; }
+    .tz-shell a.pf-hist-row,
+    .pf-hist-row {
+        display: grid;
+        grid-template-columns: 120px 1fr 80px 88px 72px;
+        gap: 12px;
+        align-items: center;
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-bottom: 3.5px solid var(--tz-main, #0f766e);
+        border-radius: 16px;
+        padding: 14px 18px;
+        text-decoration: none !important;
+        color: var(--tz-ink, #102a2a) !important;
+        box-shadow: 0 4px 12px rgba(16, 42, 42, 0.04);
+        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+                    border-color 0.16s ease,
+                    background-color 0.16s ease,
+                    box-shadow 0.16s ease;
+    }
+    .tz-shell a.pf-hist-row.clickable:hover,
+    .pf-hist-row.clickable:hover {
+        transform: translateY(-3px);
+        background: #f0fdfa;
+        border-color: var(--tz-main, #0f766e);
+        box-shadow: 0 10px 22px rgba(15, 118, 110, 0.13);
+        text-decoration: none !important;
+        color: var(--tz-ink, #102a2a) !important;
+    }
+    .pf-hist-row.muted { border-bottom-color: #cbd5e1; opacity: 0.75; }
+    .pf-hist-date { font-size: 0.85rem; color: #64748b; font-weight: 600; }
+    .pf-hist-title { font-weight: 800; color: var(--tz-ink, #102a2a); overflow-wrap: anywhere; transition: color 0.15s ease; }
+    .pf-hist-row.clickable:hover .pf-hist-title { color: var(--tz-main, #0f766e); }
+    .pf-hist-score { font-weight: 800; color: var(--tz-main, #0f766e); }
+    .pf-hist-correct, .pf-hist-time { font-size: 0.9rem; font-weight: 600; color: #475569; }
     .pf-more { text-align: center; margin-top: 16px; }
+
+    @@media (max-width: 680px) {
+        .pf-hist-head { display: none; }
+        .tz-shell a.pf-hist-row,
+        .pf-hist-row {
+            grid-template-columns: 1fr auto;
+            gap: 6px 12px;
+        }
+        .pf-hist-title { grid-column: 1 / -1; font-size: 1rem; }
+    }
     @@media (max-width: 560px) {
         .pf-head { grid-template-columns: 1fr; justify-items: center; text-align: center; }
         .pf-stats, .pf-actions { justify-content: center; }
@@ -181,7 +320,6 @@ else if (_view is not null)
     [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
     [SupplyParameterFromQuery(Name = "take")] public int? Take { get; set; }
     [SupplyParameterFromQuery(Name = "saved")] public string? Saved { get; set; }
-
     [CascadingParameter] private Task<AuthenticationState>? AuthTask { get; set; }
 
     private bool _guest;

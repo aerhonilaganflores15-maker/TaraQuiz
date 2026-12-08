@@ -84,6 +84,17 @@
     </div>
 }
 
+<style>
+    .tq-dock:not(.open):hover {
+        transform: translateY(-4px);
+        background: #f0fdfa;
+        box-shadow: 0 14px 32px rgba(15, 118, 110, 0.28);
+    }
+    .tq-dock:not(.open):active {
+        transform: translateY(-1px);
+    }
+</style>
+
 @code {
     [Parameter] public string? UserId { get; set; }
     [Parameter] public bool IsAuthenticated { get; set; }

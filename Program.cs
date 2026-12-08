@@ -13,13 +13,13 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseMySql(
         builder.Configuration.GetConnectionString("DefaultConnection"),
         new MySqlServerVersion(new Version(8, 0, 33))
-    )
-);
+    ));
 
 // Configure Identity
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddDefaultTokenProviders();
+
 builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, GuestClaimsFactory>();
 
 // Login cookie settings
@@ -56,6 +56,9 @@ builder.Services.AddScoped<AiQuizGeneratorService>();
 builder.Services.AddScoped<StudyChatSession>();
 builder.Services.AddScoped<StudyChatService>();
 
+// Live Multiplayer Duel coordinator (Batch 6)
+builder.Services.AddSingleton<DuelService>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -78,7 +81,6 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseStaticFiles();
-
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -86,6 +88,7 @@ app.UseAuthorization();
 // Add or remove names here (start of the address, lower case).
 var pagesThatNeedAnAccount = new[] { "/duel", "/profile", "/review", "/exam" };
 var pagesThatNeedSession = new[] { "/library" };
+
 app.Use(async (context, next) =>
 {
     var path = context.Request.Path;
@@ -111,7 +114,6 @@ app.Use(async (context, next) =>
     }
 
     await next();
-
 });
 
 app.UseAntiforgery();

@@ -1,5 +1,6 @@
 @using global::TaraQuiz.Services
 @inject QuizService Quizzes
+@inject NavigationManager Nav
 
 @if (_loading)
 {
@@ -14,7 +15,7 @@ else if (_items.Count == 0)
 }
 else
 {
-    @if (Compact && SelectedSubject is null && string.IsNullOrWhiteSpace(_query))
+    @if (Compact)
     {
         <div class="lb-prof-head">
             <h2>@Tr("library.my")</h2>
@@ -39,7 +40,7 @@ else
         </div>
     }
 
-    @if (!string.IsNullOrWhiteSpace(_query))
+    @if (!Compact && !string.IsNullOrWhiteSpace(_query))
     {
         var matches = SearchMatches.ToList();
         if (matches.Count == 0)
@@ -210,10 +211,10 @@ else
         _done = await Quizzes.GetAttemptSummariesAsync(UserId);
         _loading = false;
         if (!string.IsNullOrWhiteSpace(InitialSubject) &&
-    SubjectGroups.Any(s => s.Key.Equals(InitialSubject, StringComparison.OrdinalIgnoreCase)))
-{
-    _selectedSubjectKey = SubjectGroups.First(s => s.Key.Equals(InitialSubject, StringComparison.OrdinalIgnoreCase)).Key;
-}
+            SubjectGroups.Any(s => s.Key.Equals(InitialSubject, StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedSubjectKey = SubjectGroups.First(s => s.Key.Equals(InitialSubject, StringComparison.OrdinalIgnoreCase)).Key;
+        }
     }
 
     private List<SubjectGroup> SubjectGroups =>
@@ -266,6 +267,14 @@ else
         _selectedTopic = null;
         _menuOpenId = null;
         _confirmDeleteId = null;
+    }
+
+    private void PlayQuiz(LibraryItem item)
+    {
+        if (item.QuestionCount > 0)
+        {
+            Nav.NavigateTo($"/play/{item.Id}");
+        }
     }
 
     private void OnCardKey(KeyboardEventArgs e, string key)
@@ -324,8 +333,10 @@ else
     private RenderFragment RenderQuizRow(LibraryItem item, bool showContext) => __builder =>
     {
         var isDone = _done.TryGetValue(item.Id, out var summary);
+        var isMenuOpen = _menuOpenId == item.Id;
 
-        <article class="lb-row-card @(isDone ? "done" : "todo")">
+        <article class="lb-row-card lb-quiz-row @(isDone ? "done" : "todo") @(item.QuestionCount > 0 ? "lb-clickable" : "") @(isMenuOpen ? "menu-open" : "")"
+                 @onclick="() => PlayQuiz(item)">
             <span class="lb-spine" aria-hidden="true"></span>
             <div class="lb-row-body">
                 <div class="lb-row-main">
@@ -353,7 +364,7 @@ else
 
                     @if (_confirmDeleteId == item.Id)
                     {
-                        <div class="lb-del-confirm">
+                        <div class="lb-del-confirm" @onclick:stopPropagation="true">
                             <span>@Tr("library.delete.ask")</span>
                             <button type="button" class="qz-btn danger small" disabled="@_deleting" @onclick="() => ConfirmDeleteAsync(item.Id)">
                                 @Tr("library.delete.yes")
@@ -365,7 +376,7 @@ else
                     }
                 </div>
 
-                <div class="lb-row-right quiz-actions">
+                <div class="lb-row-right quiz-actions" @onclick:stopPropagation="true">
                     @if (item.QuestionCount > 0)
                     {
                         <a class="lb-play-btn @(isDone ? "done" : "")" href="/play/@item.Id">
@@ -373,11 +384,13 @@ else
                         </a>
                     }
 
-                    <div class="lb-dots-wrap">
-                        @if (!Compact)
-                        {
+                    @RenderStatusRing(isDone ? 100 : 0, isDone)
+
+                    @if (!Compact)
+                    {
+                        <div class="lb-dots-wrap">
                             <button type="button" class="lb-dots" aria-label="More" @onclick="() => ToggleMenu(item.Id)">⋮</button>
-                            @if (_menuOpenId == item.Id)
+                            @if (isMenuOpen)
                             {
                                 <div class="lb-popover">
                                     <button type="button" class="lb-pop-del" @onclick="() => { _confirmDeleteId = item.Id; _menuOpenId = null; }">
@@ -385,9 +398,8 @@ else
                                     </button>
                                 </div>
                             }
-                        }
-                        @RenderStatusRing(isDone ? 100 : 0, isDone)
-                    </div>
+                        </div>
+                    }
                 </div>
             </div>
         </article>
@@ -399,12 +411,14 @@ else
 <style>
     .lb-prof-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 14px; }
     .lb-prof-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; color: var(--tz-ink, #102a2a); }
+    .tz-shell a.lb-plus-btn,
     .lb-plus-btn {
         width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
-        background: #fff; border: 1px solid var(--tz-line, #dcebe7); color: var(--tz-main, #0f766e);
-        font-size: 1.25rem; font-weight: 700; text-decoration: none; transition: all .15s;
+        background: #fff; border: 1.5px solid var(--tz-line, #dcebe7); color: var(--tz-main, #0f766e) !important;
+        font-size: 1.25rem; font-weight: 700; text-decoration: none !important; transition: all .15s;
     }
-    .lb-plus-btn:hover { background: var(--tz-main, #0f766e); color: #fff; border-color: var(--tz-main, #0f766e); }
+    .tz-shell a.lb-plus-btn:hover,
+    .lb-plus-btn:hover { background: var(--tz-main, #0f766e); color: #fff !important; border-color: var(--tz-main, #0f766e); transform: translateY(-2px); text-decoration: none !important; }
 
     .lb-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
     .lb-search-wrap { position: relative; flex: 1; min-width: 220px; }
@@ -418,27 +432,41 @@ else
     .lb-stack { display: flex; flex-direction: column; gap: 12px; }
     .lb-row-card {
         position: relative; display: flex; align-items: stretch;
-        background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px;
-        overflow: visible; box-shadow: 0 6px 18px rgba(16, 42, 42, 0.04);
-        transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+        background: #fff; border: 1.5px solid var(--tz-line, #dcebe7); border-radius: 20px;
+        overflow: visible; box-shadow: 0 4px 14px rgba(16, 42, 42, 0.04);
+        transition: transform .16s cubic-bezier(0.22, 1, 0.36, 1),
+                    box-shadow .16s ease,
+                    border-color .16s ease,
+                    background-color .16s ease;
     }
+    .lb-row-card.menu-open { z-index: 30; }
     .lb-clickable { cursor: pointer; }
-    .lb-clickable:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(16, 42, 42, 0.09); }
+    .lb-clickable:hover {
+        transform: translateY(-3px);
+        background: #f0fdfa;
+        border-color: var(--tz-main, #0f766e);
+        box-shadow: 0 12px 24px rgba(15, 118, 110, 0.12);
+    }
+    .lb-clickable:active {
+        transform: translateY(-1px);
+    }
 
-    .lb-spine { width: 12px; flex-shrink: 0; border-radius: 19px 0 0 19px; transition: background-color .2s ease; }
+    .lb-spine { width: 12px; flex-shrink: 0; border-radius: 18px 0 0 18px; transition: background-color .2s ease; }
     .lb-spine.colored { background: var(--spine-color, #0f766e); }
     .lb-row-card.todo .lb-spine { background: #ffffff; border-right: 1px solid var(--tz-line, #dcebe7); }
     .lb-row-card.done .lb-spine { background: var(--tz-main, #0f766e); }
 
-    .lb-row-body { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 20px; }
+    .lb-row-body { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; }
     .lb-row-main { flex: 1; min-width: 0; }
-    .lb-row-title { margin: 0 0 4px; font-size: 1.08rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.3; overflow-wrap: anywhere; }
+    .lb-row-title { margin: 0 0 4px; font-size: 1.08rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.3; overflow-wrap: anywhere; transition: color 0.15s ease; }
+    .lb-clickable:hover .lb-row-title { color: var(--tz-main, #0f766e); }
     .lb-row-sub { margin: 0; color: #64748b; font-size: 0.88rem; font-weight: 600; }
     .lb-ctx { font-size: 0.76rem; font-weight: 700; color: var(--tz-main, #0f766e); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 4px; }
 
+    /* Universal Horizontal Alignment for Quiz Actions (Button + Ring + 3 Dots) */
     .lb-row-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+    .lb-row-right.quiz-actions { display: flex; align-items: center; gap: 10px; }
 
-    /* Teal Progress / Completed Circle */
     .lb-ring {
         width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
         background: conic-gradient(var(--tz-main, #0f766e) calc(var(--pct, 0) * 1%), #e2ece9 0);
@@ -448,35 +476,45 @@ else
     .lb-ring.done { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }
 
     .lb-breadcrumb { margin-bottom: 12px; }
-    .lb-back-btn { border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-main, #0f766e); font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 12px; cursor: pointer; }
-    .lb-back-btn:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); }
+    .lb-back-btn { border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-main, #0f766e); font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 12px; cursor: pointer; transition: all .15s; }
+    .lb-back-btn:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); transform: translateY(-1px); }
     .lb-subj-banner { margin-bottom: 18px; }
     .lb-banner-title { margin: 0 0 4px; font-size: 1.32rem; font-weight: 800; color: var(--tz-ink, #102a2a); }
-
     .lb-topic-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-    .lb-topic-pill { border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: #475569; font: inherit; font-size: 0.85rem; font-weight: 700; padding: 7px 14px; border-radius: 99px; cursor: pointer; }
-    .lb-topic-pill:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); }
+    .lb-topic-pill { border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: #475569; font: inherit; font-size: 0.85rem; font-weight: 700; padding: 7px 14px; border-radius: 99px; cursor: pointer; transition: all .15s; }
+    .lb-topic-pill:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); transform: translateY(-1px); }
     .lb-topic-pill.on { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }
-
     .lb-topic-section { margin-bottom: 24px; }
     .lb-topic-title { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 0.96rem; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.03em; }
     .lb-topic-title small { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 99px; padding: 1px 9px; color: var(--tz-main, #0f766e); font-size: 0.78rem; }
 
+    .tz-shell a.lb-play-btn,
     .lb-play-btn {
-        display: inline-block; padding: 8px 16px; border-radius: 12px; text-decoration: none;
-        background: var(--tz-accent, #f97316); color: #fff; font-weight: 700; font-size: 0.86rem; transition: background .15s;
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 108px; height: 36px; padding: 0 14px; box-sizing: border-box;
+        border-radius: 12px; text-decoration: none !important;
+        background: var(--tz-accent, #f97316); color: #fff !important;
+        font-weight: 700; font-size: 0.86rem; white-space: nowrap;
+        transition: transform .15s ease, background-color .15s ease, box-shadow .15s ease;
     }
-    .lb-play-btn:hover { background: #ea580c; }
+    .tz-shell a.lb-play-btn:hover,
+    .lb-play-btn:hover { background: #ea580c; color: #fff !important; text-decoration: none !important; transform: translateY(-2px); box-shadow: 0 6px 14px rgba(249, 115, 22, 0.25); }
+    .tz-shell a.lb-play-btn.done,
     .lb-play-btn.done { background: var(--tz-main, #0f766e); }
-    .lb-play-btn.done:hover { background: #115e59; }
+    .tz-shell a.lb-play-btn.done:hover,
+    .lb-play-btn.done:hover { background: #115e59; box-shadow: 0 6px 14px rgba(15, 118, 110, 0.25); }
 
-    .lb-dots-wrap { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-    .lb-dots { border: 0; background: none; color: #64748b; font-size: 1.2rem; line-height: 1; padding: 2px 6px; border-radius: 8px; cursor: pointer; }
-    .lb-dots:hover { background: var(--tz-bg, #f4faf8); color: var(--tz-ink, #102a2a); }
+    .lb-dots-wrap { position: relative; display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; }
+    .lb-dots {
+        width: 32px; height: 32px; border: 0; background: none; color: #64748b;
+        font-size: 1.25rem; line-height: 1; display: grid; place-items: center;
+        border-radius: 10px; cursor: pointer; transition: background-color .15s, color .15s;
+    }
+    .lb-dots:hover { background: #e6f4f1; color: var(--tz-ink, #102a2a); }
     .lb-popover {
-        position: absolute; top: 26px; right: 0; z-index: 20;
+        position: absolute; top: 36px; right: 0; z-index: 40;
         background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 12px;
-        padding: 4px; box-shadow: 0 10px 25px rgba(16, 42, 42, 0.12); min-width: 120px;
+        padding: 4px; box-shadow: 0 10px 25px rgba(16, 42, 42, 0.14); min-width: 120px;
     }
     .lb-pop-del { width: 100%; text-align: left; border: 0; background: none; color: #b91c1c; font: inherit; font-size: 0.85rem; font-weight: 700; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
     .lb-pop-del:hover { background: #fef2f2; }
@@ -486,11 +524,13 @@ else
     .lb-viewall-btn {
         border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-ink, #102a2a);
         font: inherit; font-weight: 700; font-size: 0.9rem; padding: 9px 22px; border-radius: 99px; cursor: pointer;
+        transition: all .15s;
     }
-    .lb-viewall-btn:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); }
+    .lb-viewall-btn:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); transform: translateY(-2px); }
 
     @@media (max-width: 560px) {
-        .lb-row-body { padding: 14px 16px; }
+        .lb-row-body { padding: 14px 16px; gap: 10px; }
         .lb-row-right.quiz-actions { gap: 8px; }
+        .tz-shell a.lb-play-btn, .lb-play-btn { min-width: 86px; padding: 0 10px; font-size: 0.82rem; }
     }
 </style>

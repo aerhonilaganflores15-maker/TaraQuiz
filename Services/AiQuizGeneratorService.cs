@@ -190,7 +190,7 @@ public sealed class AiQuizGeneratorService
             1. Language: Write all questions, choices, and explanations in {{lang}} (unless the topic explicitly requests English or Filipino).
             2. Identify an appropriate concise SubjectName (max 80 chars, e.g. "Philippine History", "Biology") and concise TopicName (max 80 chars).
             3. {{modeInstruction}}
-            4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be 1 to 2 words ONLY (maximum 3 short words, under 35 characters — e.g. a name, year, acronym, or exact term). NEVER use a full sentence or long descriptive phrase as an Identification answer. If a concept needs a long phrase, make it MultipleChoice instead.
+            4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (NEVER 3 or more words, under 35 characters — e.g. a name, year, acronym, or exact term). NEVER use a 3-word phrase or full sentence as an Identification answer. If a concept needs 3 or more words, make it MultipleChoice instead.
             5. For MultipleChoice, provide 4 unique, plausible choices and set "correctIndex" (0..3).
             Return STRICT JSON only:
             {
@@ -436,7 +436,7 @@ public sealed class AiQuizGeneratorService
             2. Every question MUST match the exact terminology and details in the SOURCE TEXT.
             3. Language: Write all questions, choices, and explanations in {{language}}.
             4. {{modePrompt}}
-            5. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be 1 to 2 words ONLY (maximum 3 short words, under 35 characters — e.g. a single term, acronym, person, or year). NEVER use a full sentence or long phrase like "atomic single values with no repeating groups". If a concept requires a long phrase, make it MultipleChoice instead.
+            5. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (NEVER 3 or more words, under 35 characters — e.g. a single term, acronym, person, or year). NEVER use a 3-word phrase or full sentence. If a concept requires 3 or more words, make it MultipleChoice instead (or rephrase the Identification question so the answer is 1 to 2 exact words).
             6. Every question MUST include "sourcePassage": an EXACT verbatim quote (40 to 250 characters) copied directly from the SOURCE TEXT that proves the answer.
             7. For MultipleChoice, set "correctIndex" (0..3) and ensure all 4 choices are unique and plausible from the text.
             8. Avoid repeating these already-asked questions: {{string.Join(" | ", seenQuestions.Take(30))}}
@@ -551,8 +551,8 @@ public sealed class AiQuizGeneratorService
     private static string GetQuestionModePrompt(string mode, int count) => mode switch
     {
         "multiple_choice" => $"Generate {count} questions: ALL must be \"MultipleChoice\" with 4 distinct choices. Do NOT generate Identification.",
-        "identification" => $"Generate {count} questions: ALL must be \"Identification\" with short 1-2 word exact answers. Do NOT generate MultipleChoice.",
-        _ => $"Generate {count} questions (mix of \"MultipleChoice\" with 4 distinct choices, and \"Identification\" with short 1-2 word answers)."
+        "identification" => $"Generate {count} questions: ALL must be \"Identification\" with strictly 1 to 2 word exact answers. Do NOT generate MultipleChoice.",
+        _ => $"Generate {count} questions (mix of \"MultipleChoice\" with 4 distinct choices, and \"Identification\" with strictly 1 to 2 word answers)."
     };
 
     private static QuestionInput? BuildQuestionInput(GeneratedQuestionJson gq, string questionMode)
@@ -571,8 +571,9 @@ public sealed class AiQuizGeneratorService
             var ans = Clamp(gq.Answer ?? "", QuizRules.AnswerMax, "");
             if (string.IsNullOrWhiteSpace(ans) || !ans.Any(char.IsLetterOrDigit)) return null;
 
+            // Strict 2-word limit for AI-generated Identification (PDF upload, Paste text, Chat AI)
             var words = ans.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length > 3 || ans.Length > 35) return null;
+            if (words.Length > 2 || ans.Length > 35) return null;
 
             return new QuestionInput
             {

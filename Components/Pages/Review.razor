@@ -7,276 +7,720 @@
 @inject CurrentProfile Profiles
 @inject QuizService Quizzes
 @inject NavigationManager Nav
-@inject Localizer L
 
 <PageTitle>@L["review.title"] - TaraQuiz</PageTitle>
 
 <div class="rev-shell">
+    @* Top Organized Header & Subject Bar *@
+    @if (!_loading)
+    {
+        var totalDue = _subjectStatuses.Sum(s => s.DueCount);
+
+        <div class="rev-header-card">
+            <div class="rev-header-top">
+                <div class="rev-header-left">
+                    <a class="rev-back" href="/home">← @L["review.back"]</a>
+                    <div class="rev-heading">
+                        <h1>🧠 @L["review.title"]</h1>
+                        <p>@L["review.sub"]</p>
+                    </div>
+                </div>
+                <div class="rev-header-stat">
+                    @if (SelectedSubjectStatus is { IsFinished: true } fin)
+                    {
+                        <span class="rev-status-badge done">✓ @fin.Name Finished</span>
+                    }
+                    else if (totalDue > 0)
+                    {
+                        <span class="rev-status-badge due">🔁 @totalDue due to review</span>
+                    }
+                    else
+                    {
+                        <span class="rev-status-badge done">🌟 All caught up</span>
+                    }
+                </div>
+            </div>
+
+            @if (_subjectStatuses.Count > 0)
+            {
+                <div class="rev-chips" role="tablist" aria-label="Filter by subject">
+                    <button type="button"
+                            class="rev-chip @(!_activeSubjectId.HasValue ? "active" : "")"
+                            @onclick="() => FilterBySubject(null)">
+                        <span>@L["review.filter.all"]</span>
+                        @if (totalDue > 0)
+                        {
+                            <span class="rev-chip-count">@totalDue</span>
+                        }
+                    </button>
+
+                    @foreach (var s in _subjectStatuses)
+                    {
+                        var isSelected = _activeSubjectId == s.SubjectId;
+                        <button type="button"
+                                class="rev-chip @(isSelected ? "active" : "") @(s.IsFinished ? "finished" : "")"
+                                @onclick="() => FilterBySubject(s.SubjectId)">
+                            <span class="rev-chip-dot" style="background:@s.Color"></span>
+                            <span class="rev-chip-name">@s.Name</span>
+
+                            @if (s.ExamDays.HasValue)
+                            {
+                                <span class="rev-chip-exam @(s.ExamDays <= 1 ? "urgent" : "")">
+                                    @(s.ExamDays == 0 ? "🔥 Today" : s.ExamDays == 1 ? "🚨 1d" : $"⏳ {s.ExamDays}d")
+                                </span>
+                            }
+
+                            @if (s.IsFinished)
+                            {
+                                <span class="rev-chip-done" title="Smart Review Finished">✓</span>
+                            }
+                            else if (s.DueCount > 0)
+                            {
+                                <span class="rev-chip-count">@s.DueCount</span>
+                            }
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    }
+
     @if (_loading)
     {
-        <div class="rev-card rev-center"><p class="rev-muted">Loading your Smart Review queue…</p></div>
-    }
-    else if (_items.Count == 0 && _masteredCount == 0)
-    {
-        @* Empty State - All Caught Up *@
         <div class="rev-card rev-center">
-            <div style="display:flex;justify-content:center;margin-bottom:12px;">
-                <TaraOwlMascot Pose="trophy" Anim="trophy" Size="88" />
-            </div>
-            <h1 class="rev-title">@L["review.empty.title"]</h1>
-            <p class="rev-sub">@L["review.empty.body"]</p>
-            <div class="rev-actions" style="justify-content:center;margin-top:20px;">
-                <a class="rev-primary" href="/home">@L["review.back"]</a>
-                <a class="rev-ghost" href="/library">@L["layout.library"]</a>
-            </div>
+            <TaraOwlMascot Pose="think" Anim="think" Size="64" />
+            <p class="rev-sub" style="margin-top:12px;">Loading your review session…</p>
         </div>
     }
     else if (_sessionDone)
     {
-        @* Session Finished Celebration *@
+        var nextPending = NextPendingSubject;
+        var finishedSubj = SelectedSubjectStatus;
+
         <div class="rev-card rev-center">
             <div style="display:flex;justify-content:center;margin-bottom:12px;">
                 <TaraOwlMascot Pose="cheer" Anim="cheer" Size="96" />
             </div>
             <h1 class="rev-title">@L["smartreview.done.title"]</h1>
-            <p class="rev-sub">@L["smartreview.done.msg"]</p>
+            <p class="rev-sub">
+                @if (finishedSubj is not null)
+                {
+                    <strong>@finishedSubj.Name</strong>
+                    <span> is now marked as Finished! You can revisit it anytime or move to the next subject.</span>
+                }
+                else
+                {
+                    @L["smartreview.done.msg"]
+                }
+            </p>
             <div class="rev-stat-pill">🎉 @_masteredCount questions mastered in this session!</div>
-            <div class="rev-actions" style="justify-content:center;margin-top:24px;">
-                <button type="button" class="rev-primary" @onclick="ReloadQueueAsync">@L["review.again"]</button>
+
+            <div class="rev-actions-row">
+                @if (nextPending is not null)
+                {
+                    <button type="button" class="rev-primary" @onclick="() => FilterBySubject(nextPending.SubjectId)">
+                        Next Subject: @nextPending.Name →
+                    </button>
+                }
+                <button type="button" class="rev-ghost-btn" @onclick="PracticeAllAsync">
+                    @L["review.again"]
+                </button>
                 <a class="rev-ghost" href="/home">@L["review.back"]</a>
             </div>
+        </div>
+    }
+    else if (_items.Count == 0)
+    {
+        var selected = SelectedSubjectStatus;
+        var nextPending = NextPendingSubject;
+
+        <div class="rev-card rev-center">
+            <div style="display:flex;justify-content:center;margin-bottom:12px;">
+                <TaraOwlMascot Pose="cheer" Anim="cheer" Size="86" />
+            </div>
+
+            @if (selected is { IsFinished: true })
+            {
+                <div class="rev-finished-pill">✓ Marked as Finished</div>
+                <h1 class="rev-title">@selected.Name</h1>
+                <p class="rev-sub">
+                    You've completed Smart Review for this subject! You can still review all @selected.TotalQuestions questions anytime for extra practice.
+                </p>
+                <div class="rev-actions-row">
+                    @if (nextPending is not null)
+                    {
+                        <button type="button" class="rev-primary" @onclick="() => FilterBySubject(nextPending.SubjectId)">
+                            Next Subject: @nextPending.Name →
+                        </button>
+                        <button type="button" class="rev-ghost-btn" @onclick="PracticeAllAsync">
+                            Practice All Questions
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="rev-primary" @onclick="PracticeAllAsync">
+                            Practice All Questions
+                        </button>
+                    }
+                    <a class="rev-ghost" href="/home">@L["review.back"]</a>
+                </div>
+            }
+            else
+            {
+                <h1 class="rev-title">@L["review.empty.title"]</h1>
+                <p class="rev-sub">@L["review.empty.body"]</p>
+                <div class="rev-actions-row">
+                    @if (nextPending is not null)
+                    {
+                        <button type="button" class="rev-primary" @onclick="() => FilterBySubject(nextPending.SubjectId)">
+                            Review @nextPending.Name →
+                        </button>
+                    }
+                    <a class="rev-ghost" href="/home">@L["review.back"]</a>
+                </div>
+            }
         </div>
     }
     else
     {
         var current = Current;
-        <div>
-            @* Top Navigation & Filters *@
-            <div class="rev-nav-row">
-                <a class="rev-back" href="/home">← @L["review.back"]</a>
-                @if (_filterSubjects.Count > 1)
-                {
-                    <div class="rev-chips">
-                        <button type="button"
-                                class="rev-chip @(!SubjectId.HasValue ? "active" : "")"
-                                @onclick="() => FilterBySubject(null)">
-                            @L["review.filter.all"]
-                        </button>
-                        @foreach (var s in _filterSubjects)
-                        {
-                            <button type="button"
-                                    class="rev-chip @(SubjectId == s.Id ? "active" : "")"
-                                    @onclick="() => FilterBySubject(s.Id)">
-                                @s.Name
-                            </button>
-                        }
-                    </div>
-                }
-            </div>
 
-            @* Question Card *@
-            <div class="rev-card">
-                <div class="rev-top">
-                    <div class="rev-topic-badge">
-                        <span class="rev-subj-dot" style="background:@(current.SubjectColor ?? "#0f766e")"></span>
-                        <b>@(current.SubjectName ?? "General")</b>
-                        <span class="rev-topic-sep">·</span>
-                        <span>@(current.TopicName ?? "Topic")</span>
-                    </div>
+        <div class="rev-card">
+            <div class="rev-top">
+                <div class="rev-topic-badge">
+                    <TaraOwlMascot Pose="@OwlPose" Anim="none" Size="32" />
+                    <span class="rev-subj-dot" style="background:@(current.SubjectColor ?? "#0f766e")"></span>
+                    <b>@(current.SubjectName ?? "General")</b>
+                    <span class="rev-topic-sep">·</span>
+                    <span>@(current.TopicName ?? "Topic")</span>
+                </div>
 
+                <div class="rev-top-right">
+                    @if (_practiceAll)
+                    {
+                        <span class="rev-practice-tag">Practice Mode</span>
+                    }
                     <div class="rev-box-tag">
                         @L.Format("review.box.badge", current.BoxNumber)
                     </div>
                 </div>
+            </div>
 
-                <div class="rev-progress-bar">
-                    <div class="rev-progress-fill" style="width:@ProgressPct%"></div>
-                </div>
-                <div class="rev-progress-label">
-                    @L.Format("review.progress", _masteredCount, _initialTotal)
-                </div>
+            <div class="rev-progress-bar">
+                <div class="rev-progress-fill" style="width:@ProgressPct%"></div>
+            </div>
+            <div class="rev-progress-label">
+                @L.Format("review.progress", _masteredCount, _initialTotal)
+            </div>
 
-                <h2 class="rev-qtext">@current.QuestionText</h2>
+            <h2 class="rev-qtext">@current.QuestionText</h2>
 
-                @if (current.Type == QuestionType.Identification)
-                {
-                    @* Identification Input *@
-                    <div class="rev-id-wrap">
-                        @if (_hintLevel > 0)
-                        {
-                            var expectedAns = current.CorrectAnswerText ?? current.Choices.FirstOrDefault(c => c.IsCorrect)?.Text ?? "";
-                            <div class="rev-clue">
-                                <span class="rev-clue-label">Clue</span>
-                                <span class="rev-clue-text">@BuildClue(expectedAns, _hintLevel)</span>
-                            </div>
-                        }
+            @if (current.Type == QuestionType.Identification)
+            {
+                var expectedAns = current.CorrectAnswerText ?? current.Choices.FirstOrDefault(c => c.IsCorrect)?.Text ?? "";
+                <div class="rev-id-wrap">
+                    <div class="rev-clue">
+                        <span class="rev-clue-label">@L["play.clue"]</span>
+                        <span class="rev-clue-text">@BuildClue(expectedAns, _hintLevel)</span>
+                    </div>
+
+                    <div class="rev-id-input-row">
                         <input class="rev-input @(_inputWrong ? "wrong" : "")"
-                               placeholder="Type your answer…"
+                               placeholder="@L["play.type"]"
                                value="@_typed"
-                               disabled="@_checked"
+                               disabled="@(_checked && (_isCorrect || _usedReveal))"
                                @oninput="OnTypedInput"
                                @onkeydown="OnIdKeyDown" />
                     </div>
-                }
-                else
-                {
-                    @* Multiple Choice Options *@
-                    <div class="rev-choices">
-                        @for (var i = 0; i < current.Choices.Count; i++)
-                        {
-                            var c = current.Choices[i];
-                            var idx = i;
-                            <button type="button"
-                                    class="rev-choice @GetChoiceClass(c) @(_selectedChoiceId == c.Id ? "selected" : "")"
-                                    disabled="@_checked"
-                                    @onclick="() => PickChoice(c)">
-                                <span class="rev-key">@(idx + 1)</span>
-                                <span class="rev-text">@c.Text</span>
-                            </button>
-                        }
-                    </div>
-                }
 
-                @* Answer Feedback *@
-                @if (_checked)
+                    @if (!_checked || (!_isCorrect && !_usedReveal))
+                    {
+                        <button type="button"
+                                class="rev-primary rev-submit-btn"
+                                @onclick="CheckIdentification"
+                                disabled="@string.IsNullOrWhiteSpace(_typed)">
+                            @(_checked && !_isCorrect ? L["play.retry"] : L["play.check"])
+                        </button>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="rev-choices">
+                    @for (var i = 0; i < current.Choices.Count; i++)
+                    {
+                        var c = current.Choices[i];
+                        var keyChar = ((char)('A' + i)).ToString();
+                        var isEliminated = _eliminatedIds.Contains(c.Id);
+                        var isLocked = (_checked && (_isCorrect || _usedReveal)) || isEliminated;
+
+                        <button type="button"
+                                class="rev-choice @GetChoiceClass(c) @(_selectedChoiceId == c.Id ? "selected" : "") @(isEliminated ? "eliminated" : "")"
+                                disabled="@isLocked"
+                                @onclick="() => PickChoice(c)">
+                            <span class="rev-key">@keyChar</span>
+                            <span class="rev-text">@c.Text</span>
+                        </button>
+                    }
+                </div>
+            }
+
+            @* Answer Feedback *@
+            @if (_checked)
+            {
+                if (_isCorrect)
                 {
-                    <div class="rev-feedback @(_isCorrect ? "good" : "bad")">
+                    <div class="rev-feedback good">
                         <div class="rev-feedback-head">
-                            <b>@(_isCorrect ? L["play.correct"] : L["play.wrong"])</b>
+                            <b>@L["play.correct"]</b>
                             <span class="rev-duration-tag">⏱ @_lastDuration s</span>
                         </div>
-
                         @if (!string.IsNullOrEmpty(_feedbackNote))
                         {
                             <div class="rev-feedback-note">@_feedbackNote</div>
                         }
-
-                        @if (!_isCorrect && current.Type != QuestionType.Identification)
-                        {
-                            <p class="rev-feedback-ans">@L.Format("play.answer.is", current.CorrectAnswerText ?? current.Choices.FirstOrDefault(c => c.IsCorrect)?.Text ?? "")</p>
-                        }
-                        @if (!_isCorrect && current.Type == QuestionType.Identification)
-                        {
-                            <p class="rev-feedback-ans">@L.Format("play.answer.is", current.CorrectAnswerText ?? current.Choices.FirstOrDefault(c => c.IsCorrect)?.Text ?? "")</p>
-                        }
                         @if (!string.IsNullOrWhiteSpace(current.Explanation))
                         {
-                            <p class="rev-feedback-exp"><b>Explanation:</b> @current.Explanation</p>
+                            <p class="rev-feedback-exp"><b>@L["play.explain"]:</b> @current.Explanation</p>
                         }
                     </div>
                 }
+                else if (_usedReveal)
+                {
+                    <div class="rev-feedback bad">
+                        <div class="rev-feedback-head">
+                            <b>@L["play.revealed"]</b>
+                            <span class="rev-duration-tag">⏱ @_lastDuration s</span>
+                        </div>
+                        <p class="rev-feedback-ans">@L.Format("play.answer.is", current.CorrectAnswerText ?? current.Choices.FirstOrDefault(c => c.IsCorrect)?.Text ?? "")</p>
+                        @if (!string.IsNullOrWhiteSpace(current.Explanation))
+                        {
+                            <p class="rev-feedback-exp"><b>@L["play.explain"]:</b> @current.Explanation</p>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="rev-feedback warn">
+                        <div class="rev-feedback-head">
+                            <b>@L.Format("play.tries", TriesLeft)</b>
+                        </div>
+                    </div>
+                }
+            }
 
-                @* Action Buttons *@
-                <div class="rev-card-actions">
-                    @if (current.Type == QuestionType.Identification && !_checked)
-                    {
-                        <button type="button" class="rev-hint-btn" @onclick="OnAddClue">
-                            💡 Clue
-                        </button>
-                        <button type="button" class="rev-primary" @onclick="CheckIdentification" disabled="@string.IsNullOrWhiteSpace(_typed)">
-                            Check Answer
-                        </button>
-                    }
-                    else if (_checked)
-                    {
-                        <button type="button" class="rev-primary" @onclick="NextQuestion">
-                            Continue →
-                        </button>
-                    }
+            @* Bottom Actions: Hint (with shake), Reveal, or Next *@
+            @if (_checked && (_isCorrect || _usedReveal))
+            {
+                <div class="rev-card-actions end">
+                    <button type="button" class="rev-primary" @onclick="NextQuestion">
+                        @L["play.next"]
+                    </button>
                 </div>
-            </div>
+            }
+            else
+            {
+                <div class="rev-bottom-actions">
+                    <button type="button"
+                            class="rev-action @(_shakeHint ? "shake" : "")"
+                            @onclick="OnHintClicked"
+                            disabled="@(HintsLeft == 0)">
+                        @L["quiz.hint"] (@HintsLeft)
+                    </button>
+                    <button type="button"
+                            class="rev-action"
+                            @onclick="OnRevealClicked">
+                        @L["quiz.reveal"]
+                    </button>
+                </div>
+            }
         </div>
     }
 </div>
 
 <style>
-    .rev-shell { max-width: 680px; margin: 0 auto; padding: 24px 16px 80px; box-sizing: border-box; }
-    .rev-card { background: #fff; border-radius: 24px; padding: 28px; box-shadow: 0 4px 20px rgba(16,42,42,0.06); border: 1px solid var(--tz-line, #dcebe7); position: relative; }
-    .rev-center { text-align: center; }
-    .rev-title { font-size: 1.6rem; font-weight: 800; color: var(--tz-ink, #102a2a); margin: 0 0 8px; }
-    .rev-sub { font-size: 0.95rem; color: #64748b; margin: 0; line-height: 1.5; }
-    .rev-stat-pill { display: inline-block; background: #ecfdf5; color: #065f46; border: 1.5px solid #a7f3d0; font-weight: 800; font-size: 0.95rem; padding: 8px 18px; border-radius: 99px; margin-top: 16px; }
-    
-    .rev-nav-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
-    .rev-back { text-decoration: none; font-weight: 700; font-size: 0.9rem; color: var(--tz-main, #0f766e); }
-    .rev-chips { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; padding-bottom: 4px; }
-    .rev-chip { background: #fff; border: 1.5px solid var(--tz-line, #dcebe7); border-radius: 99px; padding: 5px 12px; font-size: 0.8rem; font-weight: 700; color: #475569; cursor: pointer; white-space: nowrap; transition: all 0.15s; }
-    .rev-chip:hover { border-color: var(--tz-main, #0f766e); background: #f0fdfa; }
-    .rev-chip.active { background: var(--tz-main, #0f766e); color: #fff; border-color: var(--tz-main, #0f766e); }
+    .rev-shell { max-width: 780px; margin: 0 auto; padding: 20px 16px 80px; box-sizing: border-box; }
 
-    .rev-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-    .rev-topic-badge { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: #475569; }
-    .rev-subj-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    /* Organized Header & Subject Filter Card */
+    .rev-header-card {
+        background: #fff;
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 22px;
+        padding: 18px 20px;
+        margin-bottom: 18px;
+        box-shadow: 0 6px 18px rgba(16, 42, 42, 0.04);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+    }
+    .rev-header-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .rev-header-left { display: flex; flex-direction: column; gap: 8px; }
+    .tz-shell a.rev-back,
+    .rev-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        width: fit-content;
+        text-decoration: none !important;
+        font-weight: 700;
+        font-size: 0.85rem;
+        color: var(--tz-main, #0f766e) !important;
+        background: #f0fdfa;
+        border: 1px solid #ccfbf1;
+        padding: 5px 12px;
+        border-radius: 99px;
+        transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    .tz-shell a.rev-back:hover,
+    .rev-back:hover {
+        text-decoration: none !important;
+        background: #ccfbf1;
+        transform: translateY(-1px);
+    }
+    .rev-heading h1 {
+        margin: 0;
+        font-size: 1.35rem;
+        font-weight: 800;
+        color: var(--tz-ink, #102a2a);
+        line-height: 1.25;
+    }
+    .rev-heading p {
+        margin: 2px 0 0;
+        font-size: 0.86rem;
+        color: #64748b;
+        font-weight: 500;
+    }
+    .rev-status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 99px;
+        font-size: 0.8rem;
+        font-weight: 800;
+        white-space: nowrap;
+    }
+    .rev-status-badge.due {
+        background: #fff7ed;
+        color: #c2410c;
+        border: 1px solid #fed7aa;
+    }
+    .rev-status-badge.done {
+        background: #ecfdf5;
+        color: #065f46;
+        border: 1px solid #a7f3d0;
+    }
+
+    /* Clean Wrapping Subject Filter Chips (no scrollbar) */
+    .rev-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-top: 12px;
+        border-top: 1px solid var(--tz-line, #dcebe7);
+    }
+    .rev-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 14px;
+        padding: 7px 12px;
+        font: inherit;
+        font-size: 0.83rem;
+        font-weight: 700;
+        color: #475569;
+        cursor: pointer;
+        transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .rev-chip:hover {
+        border-color: var(--tz-main, #0f766e);
+        background: #f0fdfa;
+        color: var(--tz-ink, #102a2a);
+        transform: translateY(-2px);
+        box-shadow: 0 6px 14px rgba(15, 118, 110, 0.1);
+    }
+    .rev-chip.active {
+        background: var(--tz-main, #0f766e);
+        color: #fff;
+        border-color: var(--tz-main, #0f766e);
+        box-shadow: 0 6px 14px rgba(15, 118, 110, 0.18);
+    }
+    .rev-chip.active:hover { color: #fff; }
+    .rev-chip-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+    }
+    .rev-chip.active .rev-chip-dot { box-shadow: 0 0 0 2px rgba(255,255,255,0.65); }
+    .rev-chip-name { line-height: 1.2; }
+    .rev-chip-exam {
+        font-size: 0.72rem;
+        font-weight: 800;
+        padding: 2px 6px;
+        border-radius: 99px;
+        background: #fef3c7;
+        color: #b45309;
+    }
+    .rev-chip-exam.urgent {
+        background: #fee2e2;
+        color: #dc2626;
+    }
+    .rev-chip.active .rev-chip-exam {
+        background: rgba(255,255,255,0.2);
+        color: #fff;
+    }
+    .rev-chip-count {
+        font-size: 0.72rem;
+        font-weight: 800;
+        padding: 1px 7px;
+        border-radius: 99px;
+        background: #f1f5f9;
+        color: #475569;
+    }
+    .rev-chip.active .rev-chip-count {
+        background: rgba(255,255,255,0.24);
+        color: #fff;
+    }
+    .rev-chip-done {
+        font-size: 0.72rem;
+        font-weight: 800;
+        padding: 1px 6px;
+        border-radius: 99px;
+        background: #dcfce7;
+        color: #15803d;
+    }
+    .rev-chip.active .rev-chip-done {
+        background: rgba(255,255,255,0.26);
+        color: #fff;
+    }
+
+    /* Main Question & Status Card */
+    .rev-card {
+        background: #fff;
+        border-radius: 24px;
+        padding: 28px;
+        box-shadow: 0 10px 28px rgba(16,42,42,0.06);
+        border: 1px solid var(--tz-line, #dcebe7);
+        position: relative;
+    }
+    .rev-center { text-align: center; }
+    .rev-title { font-size: 1.55rem; font-weight: 800; color: var(--tz-ink, #102a2a); margin: 0 0 8px; }
+    .rev-sub { font-size: 0.95rem; color: #64748b; margin: 0 auto; line-height: 1.55; max-width: 520px; }
+    .rev-stat-pill {
+        display: inline-block;
+        background: #ecfdf5;
+        color: #065f46;
+        border: 1.5px solid #a7f3d0;
+        font-weight: 800;
+        font-size: 0.92rem;
+        padding: 8px 18px;
+        border-radius: 99px;
+        margin-top: 16px;
+    }
+    .rev-finished-pill {
+        display: inline-block;
+        background: #ecfdf5;
+        color: #047857;
+        border: 1.5px solid #a7f3d0;
+        font-weight: 800;
+        font-size: 0.85rem;
+        padding: 5px 14px;
+        border-radius: 99px;
+        margin-bottom: 10px;
+    }
+    .rev-actions-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+        margin-top: 22px;
+    }
+
+    .rev-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    .rev-topic-badge { display: flex; align-items: center; gap: 6px; font-size: 0.86rem; color: #475569; }
+    .rev-subj-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
     .rev-topic-sep { color: #cbd5e1; }
-    .rev-box-tag { background: #fef3c7; color: #92400e; font-weight: 800; font-size: 0.75rem; padding: 3px 10px; border-radius: 99px; border: 1px solid #fde68a; }
+    .rev-top-right { display: flex; align-items: center; gap: 8px; }
+    .rev-practice-tag {
+        background: #f0fdfa;
+        color: var(--tz-main, #0f766e);
+        font-weight: 800;
+        font-size: 0.74rem;
+        padding: 3px 10px;
+        border-radius: 99px;
+        border: 1px solid #ccfbf1;
+    }
+    .rev-box-tag {
+        background: #fef3c7;
+        color: #92400e;
+        font-weight: 800;
+        font-size: 0.75rem;
+        padding: 3px 10px;
+        border-radius: 99px;
+        border: 1px solid #fde68a;
+    }
 
     .rev-progress-bar { height: 8px; background: #e2ece9; border-radius: 99px; overflow: hidden; margin-bottom: 4px; }
     .rev-progress-fill { height: 100%; background: var(--tz-main, #0f766e); transition: width 0.3s ease; }
     .rev-progress-label { font-size: 0.78rem; font-weight: 700; color: #64748b; text-align: right; margin-bottom: 18px; }
 
-    .rev-qtext { font-size: 1.25rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.45; margin: 0 0 22px; }
+    .rev-qtext { font-size: 1.25rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.45; margin: 0 0 22px; overflow-wrap: anywhere; }
 
     .rev-choices { display: flex; flex-direction: column; gap: 10px; }
-    .rev-choice { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 16px; background: #fff; font-size: 0.98rem; font-weight: 600; color: var(--tz-ink, #102a2a); cursor: pointer; text-align: left; transition: all 0.15s ease; width: 100%; }
+    .rev-choice {
+        display: flex; align-items: center; gap: 14px; padding: 14px 18px;
+        border: 2px solid var(--tz-line, #dcebe7); border-radius: 16px; background: #fff;
+        font-size: 0.98rem; font-weight: 600; color: var(--tz-ink, #102a2a);
+        cursor: pointer; text-align: left; transition: all 0.15s ease; width: 100%;
+    }
     .rev-choice:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); background: #f0fdfa; transform: translateY(-1px); }
     .rev-choice.selected { border-color: var(--tz-main, #0f766e); background: #f0fdfa; }
     .rev-choice.correct { border-color: #059669; background: #ecfdf5; color: #065f46; font-weight: 700; }
     .rev-choice.incorrect { border-color: #dc2626; background: #fef2f2; color: #991b1b; }
+    .rev-choice.eliminated { opacity: 0.38; text-decoration: line-through; cursor: not-allowed; }
     .rev-choice.dim { opacity: 0.45; }
     .rev-key { width: 28px; height: 28px; border-radius: 8px; background: #e2ece9; display: grid; place-items: center; font-size: 0.8rem; font-weight: 800; color: #475569; flex-shrink: 0; }
-    .rev-text { flex: 1; line-height: 1.35; }
+    .rev-text { flex: 1; line-height: 1.35; overflow-wrap: anywhere; }
 
-    .rev-id-wrap { display: flex; flex-direction: column; gap: 10px; }
-    .rev-clue { background: #fefce8; border: 1px solid #fef08a; padding: 8px 12px; border-radius: 10px; font-size: 0.88rem; color: #854d0e; display: flex; gap: 8px; align-items: baseline; }
-    .rev-clue-label { font-weight: 800; text-transform: uppercase; font-size: 0.72rem; }
-    .rev-clue-text { font-family: monospace; letter-spacing: 2px; font-weight: 700; font-size: 1rem; }
+    .rev-id-wrap { display: flex; flex-direction: column; gap: 12px; }
+    .rev-clue { background: #f0fdfa; border: 1.5px dashed #99f6e4; padding: 12px 16px; border-radius: 14px; color: var(--tz-ink, #102a2a); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .rev-clue-label { background: var(--tz-main, #0f766e); color: #fff; font-weight: 800; text-transform: uppercase; font-size: 0.72rem; padding: 3px 9px; border-radius: 8px; letter-spacing: 0.04em; }
+    .rev-clue-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.14em; font-weight: 800; font-size: 1.15rem; color: var(--tz-ink, #102a2a); }
+    .rev-id-input-row { display: flex; }
     .rev-input { width: 100%; padding: 14px 18px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; font-size: 1.05rem; font-weight: 600; color: var(--tz-ink, #102a2a); box-sizing: border-box; outline: none; }
     .rev-input:focus { border-color: var(--tz-main, #0f766e); }
     .rev-input.wrong { border-color: #dc2626; background: #fef2f2; }
+    .rev-submit-btn { width: 100%; }
 
     .rev-feedback { margin-top: 18px; padding: 14px 18px; border-radius: 16px; border: 1.5px solid; }
     .rev-feedback.good { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
     .rev-feedback.bad { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .rev-feedback.warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
     .rev-feedback-head { display: flex; align-items: center; justify-content: space-between; font-size: 1rem; }
     .rev-duration-tag { font-size: 0.8rem; font-weight: 700; opacity: 0.85; }
     .rev-feedback-note { margin-top: 6px; font-weight: 800; font-size: 0.88rem; }
-    .rev-feedback-ans { margin: 6px 0 0; font-weight: 600; font-size: 0.9rem; }
-    .rev-feedback-exp { margin: 6px 0 0; font-size: 0.85rem; line-height: 1.4; }
+    .rev-feedback-ans { margin: 6px 0 0; font-weight: 700; font-size: 0.92rem; }
+    .rev-feedback-exp { margin: 6px 0 0; font-size: 0.88rem; line-height: 1.45; }
 
-    .rev-card-actions { display: flex; gap: 10px; margin-top: 22px; justify-content: flex-end; }
-    .rev-primary { background: var(--tz-main, #0f766e); color: #fff !important; border: none; border-radius: 14px; padding: 12px 24px; font-weight: 700; font-size: 0.95rem; cursor: pointer; text-decoration: none; display: inline-block; }
-    .rev-primary:hover:not(:disabled) { background: #0c5c56; }
+    .rev-card-actions { display: flex; gap: 10px; margin-top: 22px; }
+    .rev-card-actions.end { justify-content: flex-end; }
+    .rev-bottom-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+
+    .rev-action {
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 14px;
+        padding: 12px 16px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 0.92rem;
+        color: var(--tz-ink, #102a2a);
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .rev-action:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); background: #f0fdfa; transform: translateY(-1px); }
+    .rev-action:disabled { opacity: 0.45; cursor: not-allowed; }
+    .rev-action.shake { animation: rev-shake 0.4s ease; border-color: #f97316; background: #fff7ed; }
+
+    @@keyframes rev-shake {
+        0%, 100% { transform: translateX(0); }
+        20% { transform: translateX(-6px); }
+        40% { transform: translateX(6px); }
+        60% { transform: translateX(-4px); }
+        80% { transform: translateX(4px); }
+    }
+
+    .tz-shell a.rev-primary,
+    .rev-primary {
+        background: var(--tz-main, #0f766e); color: #fff !important; border: none; border-radius: 14px;
+        padding: 12px 24px; font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+        text-decoration: none !important; display: inline-block; transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .rev-primary:hover:not(:disabled) { background: #0c5c56; transform: translateY(-2px); text-decoration: none !important; }
     .rev-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    .rev-ghost { border: 2px solid var(--tz-main, #0f766e); border-radius: 14px; padding: 12px 22px; color: var(--tz-main, #0f766e) !important; font-weight: 700; font-size: 0.95rem; text-decoration: none; display: inline-block; }
-    .rev-ghost:hover { background: #f0fdfa; }
-    .rev-hint-btn { background: #fff; border: 1.5px solid var(--tz-line, #dcebe7); border-radius: 14px; padding: 12px 18px; font-weight: 700; font-size: 0.9rem; color: var(--tz-ink, #102a2a); cursor: pointer; }
+
+    .rev-ghost-btn,
+    .tz-shell a.rev-ghost,
+    .rev-ghost {
+        border: 2px solid var(--tz-main, #0f766e); border-radius: 14px; padding: 11px 20px;
+        color: var(--tz-main, #0f766e) !important; background: #fff; font: inherit; font-weight: 700;
+        font-size: 0.95rem; text-decoration: none !important; display: inline-block; cursor: pointer;
+        transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .rev-ghost-btn:hover,
+    .tz-shell a.rev-ghost:hover,
+    .rev-ghost:hover { background: #f0fdfa; transform: translateY(-2px); text-decoration: none !important; }
 </style>
 
 @code {
     [SupplyParameterFromQuery(Name = "subjectId")] public int? SubjectId { get; set; }
 
     private bool _loading = true;
+    private bool _initialized;
+    private int? _activeSubjectId;
+    private int? _lastQuerySubjectId;
+    private bool _practiceAll;
+
     private string _userId = "";
     private List<SmartReviewItem> _items = new();
+    private List<SmartReviewSubjectInfo> _subjectStatuses = new();
     private int _initialTotal;
     private int _masteredCount;
     private bool _sessionDone;
 
-    // Filter Subjects
-    private List<SubjectOption> _filterSubjects = new();
-
     // Per-question State
     private int _selectedChoiceId;
     private string _typed = "";
-    private bool _checked, _isCorrect;
-    private int _hintLevel;
-    private bool _inputWrong;
+    private bool _checked, _isCorrect, _usedReveal, _inputWrong, _shakeHint;
+    private int _hintLevel, _wrongCount;
+    private HashSet<int> _eliminatedIds = new();
     private DateTime _qStarted = DateTime.UtcNow;
     private int _lastDuration;
     private string? _feedbackNote;
 
     private SmartReviewItem Current => _items.Count > 0 ? _items[0] : null!;
     private int ProgressPct => _initialTotal == 0 ? 0 : (int)Math.Round(_masteredCount * 100.0 / _initialTotal);
+
+    private SmartReviewSubjectInfo? SelectedSubjectStatus =>
+        _activeSubjectId.HasValue
+            ? _subjectStatuses.FirstOrDefault(s => s.SubjectId == _activeSubjectId.Value)
+            : null;
+
+    private SmartReviewSubjectInfo? NextPendingSubject =>
+        _subjectStatuses.FirstOrDefault(s => !s.IsFinished && s.SubjectId != _activeSubjectId && (s.DueCount > 0 || s.ReviewedCount == 0))
+        ?? _subjectStatuses.FirstOrDefault(s => !s.IsFinished && s.SubjectId != _activeSubjectId);
+
+    private int MaxTries => Current.Type == QuestionType.Identification ? 3 : 2;
+    private int TriesLeft => Math.Max(0, MaxTries - _wrongCount);
+
+    private int HintsLeft
+    {
+        get
+        {
+            if (Current.Type == QuestionType.Identification)
+            {
+                var ans = Current.CorrectAnswerText ?? "";
+                var letters = ans.Count(char.IsLetterOrDigit);
+                var maxHints = Math.Max(0, Math.Min(3, letters - 1));
+                return Math.Max(0, maxHints - _hintLevel);
+            }
+            var wrongCount = Current.Choices.Count(c => !c.IsCorrect);
+            return Math.Max(0, wrongCount - 1 - _eliminatedIds.Count);
+        }
+    }
+
+    private string OwlPose => _checked
+        ? (_isCorrect ? "cheer" : (_usedReveal ? "think" : "read"))
+        : "think";
 
     protected override async Task OnInitializedAsync()
     {
@@ -288,10 +732,30 @@
         }
 
         _userId = profile.UserId;
-        _filterSubjects = await Quizzes.GetSubjectsAsync(_userId);
+        _activeSubjectId = SubjectId;
+        _lastQuerySubjectId = SubjectId;
+        await RefreshSubjectStatusesAsync();
+        await LoadQueueAsync();
+        _initialized = true;
+        _loading = false;
+    }
 
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_initialized || SubjectId == _lastQuerySubjectId) return;
+
+        _lastQuerySubjectId = SubjectId;
+        _activeSubjectId = SubjectId;
+        _practiceAll = false;
+        _loading = true;
+        await RefreshSubjectStatusesAsync();
         await LoadQueueAsync();
         _loading = false;
+    }
+
+    private async Task RefreshSubjectStatusesAsync()
+    {
+        _subjectStatuses = await Quizzes.GetSmartReviewSubjectStatusesAsync(_userId);
     }
 
     private void OnTypedInput(ChangeEventArgs e)
@@ -300,78 +764,134 @@
         _inputWrong = false;
     }
 
-    private void OnAddClue()
-    {
-        if (_hintLevel < 4) _hintLevel++;
-    }
-
     private async Task FilterBySubject(int? subjectId)
     {
-        SubjectId = subjectId;
+        _activeSubjectId = subjectId;
+        _practiceAll = false;
         _loading = true;
+        await RefreshSubjectStatusesAsync();
         await LoadQueueAsync();
         _loading = false;
     }
 
     private async Task LoadQueueAsync()
     {
-        _items = await Quizzes.GetSmartReviewQuestionsAsync(_userId, SubjectId);
+        _items = await Quizzes.GetSmartReviewQuestionsAsync(_userId, _activeSubjectId, _practiceAll);
         _initialTotal = _items.Count;
         _masteredCount = 0;
         _sessionDone = false;
         ResetQuestion();
     }
 
-    private async Task ReloadQueueAsync()
+    private async Task PracticeAllAsync()
     {
+        _practiceAll = true;
         _loading = true;
         await LoadQueueAsync();
         _loading = false;
     }
 
-    private void PickChoice(SmartReviewChoice c)
+    private async Task OnHintClicked()
     {
-        if (_checked) return;
+        if (HintsLeft == 0 || (_checked && (_isCorrect || _usedReveal))) return;
+
+        if (Current.Type == QuestionType.Identification)
+        {
+            _hintLevel++;
+        }
+        else
+        {
+            var wrong = Current.Choices.FirstOrDefault(c => !c.IsCorrect && !_eliminatedIds.Contains(c.Id));
+            if (wrong is not null) _eliminatedIds.Add(wrong.Id);
+        }
+        await Task.CompletedTask;
+    }
+
+    private async Task OnRevealClicked()
+    {
+        if (_checked && (_isCorrect || _usedReveal)) return;
+
+        _lastDuration = Math.Max(1, (int)(DateTime.UtcNow - _qStarted).TotalSeconds);
+        _checked = true;
+        _isCorrect = false;
+        _usedReveal = true;
+        _inputWrong = false;
+        await RecordOutcomeAsync(false, _lastDuration);
+    }
+
+    private async Task PickChoice(SmartReviewChoice c)
+    {
+        if ((_checked && (_isCorrect || _usedReveal)) || _eliminatedIds.Contains(c.Id)) return;
+
         _selectedChoiceId = c.Id;
         _lastDuration = Math.Max(1, (int)(DateTime.UtcNow - _qStarted).TotalSeconds);
-
         _checked = true;
         _isCorrect = c.IsCorrect;
 
-        EvaluateAnswer(_isCorrect, _lastDuration);
+        if (!_isCorrect)
+        {
+            _wrongCount++;
+            if (_wrongCount >= MaxTries)
+            {
+                _usedReveal = true;
+                await RecordOutcomeAsync(false, _lastDuration);
+            }
+            else
+            {
+                _ = ShakeAsync();
+            }
+            return;
+        }
+
+        await RecordOutcomeAsync(true, _lastDuration);
     }
 
-    private void OnIdKeyDown(KeyboardEventArgs e)
+    private async Task OnIdKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter") CheckIdentification();
+        if (e.Key == "Enter") await CheckIdentification();
     }
 
-    private void CheckIdentification()
+    private async Task CheckIdentification()
     {
-        if (_checked || string.IsNullOrWhiteSpace(_typed)) return;
+        if ((_checked && (_isCorrect || _usedReveal)) || string.IsNullOrWhiteSpace(_typed)) return;
+
         _lastDuration = Math.Max(1, (int)(DateTime.UtcNow - _qStarted).TotalSeconds);
-
         var expected = Norm(Current.CorrectAnswerText ?? Current.Choices.FirstOrDefault(c => c.IsCorrect)?.Text);
         var actual = Norm(_typed);
-
         _checked = true;
         _isCorrect = expected == actual;
         _inputWrong = !_isCorrect;
 
-        EvaluateAnswer(_isCorrect, _lastDuration);
+        if (!_isCorrect)
+        {
+            _wrongCount++;
+            if (_wrongCount >= MaxTries)
+            {
+                _usedReveal = true;
+                await RecordOutcomeAsync(false, _lastDuration);
+            }
+            else
+            {
+                _ = ShakeAsync();
+            }
+            return;
+        }
+
+        await RecordOutcomeAsync(true, _lastDuration);
     }
 
-    private void EvaluateAnswer(bool correct, int duration)
+    private async Task RecordOutcomeAsync(bool correct, int duration)
     {
-        var isFastAndCorrect = correct && duration <= 15;
-
-        if (isFastAndCorrect)
+        var cleanFast = correct && !_usedReveal && _wrongCount == 0 && duration <= QuizService.FastThresholdSeconds;
+        if (cleanFast)
         {
             _feedbackNote = L["review.fast"];
         }
-        else if (correct)
+        else if (correct && !_usedReveal)
         {
-            _feedbackNote = L.Format("review.slow", duration);
+            _feedbackNote = _wrongCount > 0
+                ? $"Got it after {_wrongCount + 1} tries! Let's review this once more soon."
+                : L.Format("review.slow", duration);
         }
         else
         {
@@ -380,19 +900,32 @@
 
         if (!string.IsNullOrEmpty(_userId))
         {
-            _ = Task.Run(async () =>
+            try
             {
-                try { await Quizzes.RecordSmartReviewAnswerAsync(_userId, Current.QuestionId, correct, duration); }
-                catch { /* graceful fallback */ }
-            });
+                await Quizzes.RecordSmartReviewAnswerAsync(_userId, Current.QuestionId, cleanFast, duration);
+            }
+            catch
+            {
+                // Graceful fallback if DB fails
+            }
         }
     }
 
-    private void NextQuestion()
+    private async Task ShakeAsync()
+    {
+        await Task.Delay(450);
+        _shakeHint = true;
+        StateHasChanged();
+        await Task.Delay(400);
+        _shakeHint = false;
+        StateHasChanged();
+    }
+
+    private async Task NextQuestion()
     {
         if (!_checked || _items.Count == 0) return;
 
-        var isMastered = _isCorrect && _lastDuration <= 15;
+        var isMastered = _isCorrect && !_usedReveal && _wrongCount == 0 && _lastDuration <= QuizService.FastThresholdSeconds;
         if (isMastered)
         {
             _masteredCount++;
@@ -400,7 +933,6 @@
         }
         else
         {
-            // Rotate to the end of the queue
             var failed = _items[0];
             _items.RemoveAt(0);
             _items.Add(failed);
@@ -409,6 +941,8 @@
         if (_items.Count == 0)
         {
             _sessionDone = true;
+            _practiceAll = false;
+            await RefreshSubjectStatusesAsync();
             return;
         }
 
@@ -421,8 +955,12 @@
         _typed = "";
         _checked = false;
         _isCorrect = false;
-        _hintLevel = 0;
+        _usedReveal = false;
         _inputWrong = false;
+        _shakeHint = false;
+        _hintLevel = 0;
+        _wrongCount = 0;
+        _eliminatedIds.Clear();
         _feedbackNote = null;
         _qStarted = DateTime.UtcNow;
     }
@@ -430,9 +968,10 @@
     private string GetChoiceClass(SmartReviewChoice c)
     {
         if (!_checked) return "";
-        if (c.IsCorrect) return "correct";
-        if (c.Id == _selectedChoiceId) return "incorrect";
-        return "dim";
+        if (c.IsCorrect && (_isCorrect || _usedReveal)) return "correct";
+        if (c.Id == _selectedChoiceId && !_isCorrect) return "incorrect";
+        if (_isCorrect || _usedReveal) return "dim";
+        return "";
     }
 
     private static string BuildClue(string answer, int extra)
@@ -440,6 +979,7 @@
         var sb = new StringBuilder();
         var pos = 0;
         var toReveal = extra;
+
         foreach (var ch in answer.Trim())
         {
             if (char.IsLetterOrDigit(ch))

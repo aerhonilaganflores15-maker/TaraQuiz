@@ -1,0 +1,404 @@
+@page "/duel"
+@rendermode InteractiveServer
+@using System.Security.Claims
+@inject DuelService Duels
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider Auth
+@implements IAsyncDisposable
+
+<PageTitle>@T("Duel Arena - TaraQuiz", "Duel Arena - TaraQuiz")</PageTitle>
+
+<div class="dl-wrap">
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="qz-alert error dl-alert">
+            <span>@_error</span>
+            <button type="button" class="dl-x" @onclick="() => _error = null" aria-label="Close">✕</button>
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <div class="qz-card dl-center">
+            <TaraOwlMascot Pose="fly" Anim="run" Size="72" />
+            <p class="tz-muted" style="margin-top:10px;">@T("Loading Duel Hub...", "Binubuksan ang Duel Hub...")</p>
+        </div>
+    }
+    else
+    {
+        <header class="dl-hero">
+            <div>
+                <span class="dl-kicker">⚔️ @T("REAL-TIME MULTIPLAYER", "LIVE MULTIPLAYER")</span>
+                <h1>@T("Quiz Duel Arena", "Quiz Duel Arena")</h1>
+                <p class="tz-muted">@T("Challenge friends in 1v1 or up to 4-player Free-For-All Race & Steal battles.", "Makipagtagisan sa 1v1 o hanggang 4-player Free-For-All sa Race at Steal battles.")</p>
+            </div>
+            <div class="dl-hero-owl">
+                <TaraOwlMascot Pose="cheer" Anim="cheer" Size="72" />
+            </div>
+        </header>
+
+        <div class="dl-hub-grid">
+            @* --- Create Room Card --- *@
+            <section class="dl-card">
+                <div class="dl-card-head">
+                    <span class="dl-ico teal">🛠️</span>
+                    <div>
+                        <h2>@T("Create Duel Room", "Gumawa ng Duel Room")</h2>
+                        <small class="tz-muted">@T("Pick a quiz and set your battle rules.", "Pumili ng quiz at i-set ang rules ng laban.")</small>
+                    </div>
+                </div>
+
+                @if (_myQuizzes.Count == 0)
+                {
+                    <div class="dl-empty">
+                        <p>@T("You don't have a quiz with questions yet.", "Wala ka pang quiz na may lamang tanong.")</p>
+                        <a class="qz-btn" href="create">@T("+ Create Quiz First", "+ Gumawa Muna ng Quiz")</a>
+                    </div>
+                }
+                else
+                {
+                    <div class="qz-field">
+                        <span>@T("Quiz Deck", "Quiz na Gagamitin")</span>
+                        <select class="qz-input" @bind="_createQuizId">
+                            @foreach (var q in _myQuizzes)
+                            {
+                                <option value="@q.Id">
+                                    @q.Title (@q.QuestionCount @(q.QuestionCount == 1 ? "q" : "qs")@(string.IsNullOrWhiteSpace(q.Subject) ? "" : $" · {q.Subject}"))
+                                </option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="qz-field">
+                        <span>@T("Match Format", "Format ng Laban")</span>
+                        <div class="dl-seg">
+                            <button type="button"
+                                    class="dl-seg-btn @(_createMaxPlayers == 2 ? "on" : "")"
+                                    @onclick="() => _createMaxPlayers = 2">
+                                <strong>1v1</strong>
+                                <small>@T("Head-to-head (2 players)", "Dalawahan (2 players)")</small>
+                            </button>
+                            <button type="button"
+                                    class="dl-seg-btn @(_createMaxPlayers == 4 ? "on" : "")"
+                                    @onclick="() => _createMaxPlayers = 4">
+                                <strong>🔥 @T("Free-For-All", "Free-For-All")</strong>
+                                <small>@T("Up to 4 players", "Hanggang 4 players")</small>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="qz-field">
+                        <span>@T("Battle Mode", "Mode ng Laban")</span>
+                        <div class="dl-seg">
+                            <button type="button"
+                                    class="dl-seg-btn @(_createMode == "race" ? "on" : "")"
+                                    @onclick='() => _createMode = "race"'>
+                                <strong>⚡ @T("Race", "Race")</strong>
+                                <small>@T("Fastest correct wins", "Bilisan ng tamang sagot")</small>
+                            </button>
+                            <button type="button"
+                                    class="dl-seg-btn @(_createMode == "steal" ? "on" : "")"
+                                    @onclick='() => _createMode = "steal"'>
+                                <strong>🎯 @T("Steal", "Steal")</strong>
+                                <small>@T("Buzz first or get stolen!", "Unahan sa buzzer at agawan!")</small>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="button"
+                            class="qz-btn dl-full-btn"
+                            disabled="@_busy"
+                            @onclick="CreateRoomAsync">
+                        ⚔️ @(_busy ? T("Creating...", "Ginagawa...") : T("Create Duel Room", "Gumawa ng Room"))
+                    </button>
+                }
+            </section>
+
+            @* --- Join Room, Open Lobbies & Recent Matches --- *@
+            <section class="dl-card">
+                <div class="dl-card-head">
+                    <span class="dl-ico orange">🔑</span>
+                    <div>
+                        <h2>@T("Join by Room Code", "Sumali Gamit ang Code")</h2>
+                        <small class="tz-muted">@T("Enter the 6-character code shared by the host.", "Ilagay ang 6-character code mula sa host.")</small>
+                    </div>
+                </div>
+
+                <div class="dl-join-row">
+                    <input type="text"
+                           class="qz-input dl-code-input"
+                           maxlength="6"
+                           placeholder="AB12CD"
+                           @bind="_joinCode"
+                           @bind:event="oninput"
+                           @onkeydown="OnJoinKeyDownAsync" />
+                    <button type="button"
+                            class="qz-btn accent"
+                            disabled="@(_busy || string.IsNullOrWhiteSpace(_joinCode))"
+                            @onclick="JoinEnteredRoomAsync">
+                        @T("Join →", "Sali →")
+                    </button>
+                </div>
+
+                <div class="dl-subblock">
+                    <div class="dl-subhead">
+                        <h3>@T("Open Lobbies", "Mga Bukas na Room")</h3>
+                        <button type="button" class="qz-link" @onclick="RefreshHubListsAsync">↻ @T("Refresh", "I-refresh")</button>
+                    </div>
+
+                    @if (_openLobbies.Count == 0)
+                    {
+                        <p class="tz-muted dl-small">@T("No open rooms waiting right now. Create one or enter a friend's code!", "Walang bukas na room ngayon. Gumawa ng isa o humingi ng code sa kaibigan!")</p>
+                    }
+                    else
+                    {
+                        <div class="dl-lobby-list">
+                            @foreach (var lob in _openLobbies)
+                            {
+                                <div class="dl-lobby-item">
+                                    <div class="dl-lobby-info">
+                                        <div class="dl-lobby-top">
+                                            <span class="dl-code-tag">@lob.RoomCode</span>
+                                            <span class="dl-tag">@(lob.MaxPlayers == 4 ? "🔥 FFA" : "1v1")</span>
+                                            <span class="dl-tag @(lob.Mode == "steal" ? "orange" : "")">
+                                                @(lob.Mode == "steal" ? "🎯 Steal" : "⚡ Race")
+                                            </span>
+                                        </div>
+                                        <strong>@lob.QuizTitle</strong>
+                                        <small class="tz-muted">@T("Host:", "Host:") @lob.HostName · @lob.PlayerCount/@lob.MaxPlayers</small>
+                                    </div>
+                                    <button type="button"
+                                            class="qz-btn small"
+                                            disabled="@_busy"
+                                            @onclick="() => JoinSpecificRoomAsync(lob.RoomCode)">
+                                        @T("Join", "Sali")
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+
+                @if (_history.Count > 0)
+                {
+                    <div class="dl-subblock">
+                        <h3>@T("Recent Matches", "Mga Nakaraang Laban")</h3>
+                        <div class="dl-hist-list">
+                            @foreach (var h in _history)
+                            {
+                                <div class="dl-hist-row">
+                                    <span class="dl-outcome @h.Outcome">
+                                        @(h.Outcome == "win" ? "🏆 WIN" : h.Outcome == "tie" ? "🤝 TIE" : $"#{h.Rank}")
+                                    </span>
+                                    <span class="dl-hist-meta">
+                                        <b>@h.RoomCode</b> · @(h.MaxPlayers == 4 ? $"FFA ({h.PlayerCount}p)" : "1v1") · @(h.Mode == "steal" ? "Steal" : "Race")
+                                    </span>
+                                    <span class="dl-hist-score">@h.MyScore pts</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </section>
+        </div>
+    }
+</div>
+
+<style>
+    .dl-wrap { max-width: 960px; margin: 0 auto; padding: 6px 0 40px; }
+    .dl-center { text-align: center; }
+    .dl-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .dl-x { border: 0; background: none; font-weight: 800; color: inherit; cursor: pointer; font-size: 1rem; }
+
+    .dl-hero {
+        display: flex; align-items: center; justify-content: space-between; gap: 18px;
+        background: linear-gradient(135deg, #f0fdfa 0%, #fff7ed 100%);
+        border: 1.5px solid var(--tz-line); border-radius: 22px; padding: 22px 26px; margin-bottom: 20px;
+    }
+    .dl-hero h1 { margin: 4px 0 6px; font-size: 1.8rem; font-weight: 900; color: var(--tz-ink); }
+    .dl-kicker { display: inline-block; font-size: .75rem; font-weight: 800; letter-spacing: .08em; color: var(--tz-main); text-transform: uppercase; }
+
+    .dl-hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+    .dl-card { background: #fff; border: 1.5px solid var(--tz-line); border-radius: 20px; padding: 22px; box-shadow: 0 6px 18px rgba(16,42,42,.04); }
+    .dl-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .dl-card-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; }
+    .dl-ico { width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0; }
+    .dl-ico.teal { background: #ccfbf1; }
+    .dl-ico.orange { background: #ffedd5; }
+
+    .dl-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .dl-seg-btn {
+        display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+        padding: 12px 14px; border: 2px solid var(--tz-line); border-radius: 14px;
+        background: #fff; color: var(--tz-ink); text-align: left; cursor: pointer;
+        transition: transform .15s ease, border-color .15s ease, background .15s ease, box-shadow .15s ease;
+    }
+    .dl-seg-btn:hover { transform: translateY(-2px); border-color: var(--tz-main); box-shadow: 0 8px 18px rgba(15,118,110,.1); }
+    .dl-seg-btn.on { border-color: var(--tz-main); background: #f0fdfa; }
+    .dl-seg-btn small { color: #64748b; font-weight: 500; font-size: .8rem; }
+    .dl-full-btn { width: 100%; margin-top: 6px; padding: 13px; font-size: 1rem; }
+    .dl-empty { text-align: center; padding: 20px 10px; color: #64748b; }
+
+    .dl-join-row { display: flex; gap: 10px; }
+    .dl-code-input { font-size: 1.15rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; text-align: center; }
+
+    .dl-subblock { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--tz-line); }
+    .dl-subblock h3 { margin: 0 0 10px; font-size: .95rem; font-weight: 800; color: #334155; }
+    .dl-subhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .dl-subhead h3 { margin: 0; }
+    .dl-small { font-size: .88rem; margin: 0; }
+
+    .dl-lobby-list, .dl-hist-list { display: flex; flex-direction: column; gap: 10px; }
+    .dl-lobby-item {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 12px 14px; border: 1.5px solid var(--tz-line); border-radius: 14px; background: #f8fafc;
+        transition: transform .15s ease, border-color .15s ease;
+    }
+    .dl-lobby-item:hover { transform: translateY(-2px); border-color: var(--tz-main); }
+    .dl-lobby-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .dl-lobby-info strong { font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dl-lobby-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .dl-code-tag { background: #102a2a; color: #fff; font-weight: 800; font-size: .78rem; padding: 2px 8px; border-radius: 8px; letter-spacing: .08em; }
+    .dl-tag { display: inline-flex; align-items: center; background: #e6f4f1; color: #0f766e; font-weight: 700; font-size: .78rem; padding: 3px 10px; border-radius: 99px; }
+    .dl-tag.orange { background: #ffedd5; color: #c2410c; }
+
+    .dl-hist-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 9px 12px; border: 1px solid var(--tz-line); border-radius: 12px; font-size: .88rem;
+    }
+    .dl-outcome { font-weight: 800; font-size: .75rem; padding: 3px 9px; border-radius: 99px; }
+    .dl-outcome.win { background: #dcfce7; color: #15803d; }
+    .dl-outcome.tie { background: #fef3c7; color: #b45309; }
+    .dl-outcome.loss { background: #f1f5f9; color: #475569; }
+    .dl-hist-meta { flex: 1; color: #475569; }
+    .dl-hist-score { font-weight: 800; color: var(--tz-ink); }
+
+    @@media (max-width: 780px) {
+        .dl-hub-grid { grid-template-columns: 1fr; }
+    }
+</style>
+
+@code {
+    [SupplyParameterFromQuery(Name = "err")] public string? ErrQuery { get; set; }
+
+    private bool _loading = true;
+    private bool _busy;
+    private bool _disposed;
+    private string _userId = "";
+    private string? _error;
+
+    private List<DuelQuizOption> _myQuizzes = new();
+    private List<DuelOpenLobbySummary> _openLobbies = new();
+    private List<DuelHistoryItem> _history = new();
+
+    private int _createQuizId;
+    private int _createMaxPlayers = 2;
+    private string _createMode = "race";
+    private string _joinCode = "";
+
+    private string T(string en, string ph) => L.IsFilipino ? ph : en;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await Auth.GetAuthenticationStateAsync();
+        var user = state.User;
+        _userId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+
+        if (string.IsNullOrEmpty(_userId) || user.HasClaim("tq_guest", "1"))
+        {
+            Nav.NavigateTo("/auth?mode=signin&returnUrl=%2Fduel", forceLoad: true);
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ErrQuery))
+            _error = ErrQuery;
+
+        Duels.RoomUpdated += OnRoomUpdated;
+
+        _myQuizzes = await Duels.GetHostQuizzesAsync(_userId);
+        if (_myQuizzes.Count > 0)
+            _createQuizId = _myQuizzes[0].Id;
+
+        await RefreshHubListsAsync();
+        _loading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !string.IsNullOrEmpty(_userId))
+        {
+            await RefreshHubListsAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task RefreshHubListsAsync()
+    {
+        _openLobbies = Duels.GetOpenLobbySummaries();
+        _history = await Duels.GetRecentDuelsAsync(_userId);
+    }
+
+    private async Task CreateRoomAsync()
+    {
+        if (_busy || _createQuizId <= 0) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var res = await Duels.CreateRoomAsync(_userId, _createQuizId, _createMaxPlayers, _createMode);
+            if (!res.Ok || string.IsNullOrEmpty(res.RoomCode))
+            {
+                _error = res.Error ?? T("Failed to create room.", "Hindi nagawa ang room.");
+                return;
+            }
+            Nav.NavigateTo($"/duel/{res.RoomCode}");
+        }
+        finally { _busy = false; }
+    }
+
+    private Task JoinEnteredRoomAsync() => JoinSpecificRoomAsync(_joinCode);
+
+    private async Task JoinSpecificRoomAsync(string code)
+    {
+        if (_busy || string.IsNullOrWhiteSpace(code)) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var res = await Duels.JoinRoomAsync(code, _userId);
+            if (!res.Ok || string.IsNullOrEmpty(res.RoomCode))
+            {
+                _error = res.Error ?? T("Failed to join room.", "Hindi makapasok sa room.");
+                return;
+            }
+            Nav.NavigateTo($"/duel/{res.RoomCode}");
+        }
+        finally { _busy = false; }
+    }
+
+    private Task OnJoinKeyDownAsync(KeyboardEventArgs e)
+        => e.Key == "Enter" ? JoinEnteredRoomAsync() : Task.CompletedTask;
+
+    private void OnRoomUpdated(string updatedCode)
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            try
+            {
+                _openLobbies = Duels.GetOpenLobbySummaries();
+                StateHasChanged();
+            }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
+        });
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        Duels.RoomUpdated -= OnRoomUpdated;
+        return ValueTask.CompletedTask;
+    }
+}

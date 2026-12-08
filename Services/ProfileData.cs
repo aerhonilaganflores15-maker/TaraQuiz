@@ -60,7 +60,7 @@ public sealed record ProfileView(
 
 public sealed record CompletedQuiz(int QuizId, string Title, string? Subject, string? Topic, int Count, decimal Best, DateTime? Last);
 
-public sealed record HistoryRow(int AttemptId, string? QuizTitle, decimal Score, int Seconds, DateTime? CompletedAt, int Correct, int Total);
+public sealed record HistoryRow(int AttemptId, string? QuizTitle, decimal Score, int Seconds, DateTime? CompletedAt, int Correct, int Total, int? QuizId = null);
 
 /// <summary>What the Edit profile form sends.</summary>
 public sealed record ProfileChanges(string? Nickname, string? Level, string? Grade, string? Country, string? Avatar, bool IsPrivate);
@@ -139,16 +139,17 @@ public class ProfileService
             .Select(a => new
             {
                 a.Id,
+                QuizId = a.QuestionSet != null ? (int?)a.QuestionSet.Id : null,
                 Title = a.QuestionSet != null ? a.QuestionSet.Title : null,
                 a.Score,
                 a.TimeSpentSeconds,
                 a.CompletedAt,
-                Correct = a.Answers.Count(x => x.IsCorrect),
+                Correct = a.Answers.Count(x => x.IsCorrect && !x.Revealed),
                 Total = a.Answers.Count()
             })
             .ToListAsync();
 
-        return (rows.Select(r => new HistoryRow(r.Id, r.Title, r.Score, r.TimeSpentSeconds, r.CompletedAt, r.Correct, r.Total)).ToList(), total);
+        return (rows.Select(r => new HistoryRow(r.Id, r.Title, r.Score, r.TimeSpentSeconds, r.CompletedAt, r.Correct, r.Total, r.QuizId)).ToList(), total);
     }
 
     /// <summary>Checks every rule again on the server, then saves the new profile details.</summary>

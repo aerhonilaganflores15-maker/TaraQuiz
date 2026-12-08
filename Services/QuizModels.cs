@@ -83,7 +83,7 @@ public sealed record LibraryItem(
     int QuestionCount);
 
 // ---------------------------------------------------------------------------
-// NEW (Batch 5): Smart Review, Weak Topics, & Exam Schedule Records
+// Smart Review, Weak Topics, & Exam Schedule Records
 // ---------------------------------------------------------------------------
 
 public sealed record WeakTopicInfo(
@@ -93,7 +93,8 @@ public sealed record WeakTopicInfo(
     string SubjectColor,
     int AccuracyPct,
     int TotalAttempts,
-    int? SampleQuizId);
+    int? SampleQuizId,
+    int? SubjectId = null);
 
 public sealed record ExamPlanInfo(
     int Id,
@@ -109,6 +110,16 @@ public sealed record SmartReviewSummary(
     int TotalMastered,
     int? UrgentExamDays,
     string? UrgentSubjectName);
+
+public sealed record SmartReviewSubjectInfo(
+    int SubjectId,
+    string Name,
+    string Color,
+    int TotalQuestions,
+    int DueCount,
+    int ReviewedCount,
+    int? ExamDays,
+    bool IsFinished);
 
 public sealed record SmartReviewChoice(
     int Id,

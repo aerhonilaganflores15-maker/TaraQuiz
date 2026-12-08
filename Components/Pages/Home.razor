@@ -14,10 +14,11 @@
         display: flex; align-items: stretch; text-decoration: none !important; color: var(--tz-ink, #102a2a) !important;
         background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px;
         box-shadow: 0 6px 18px rgba(16, 42, 42, 0.04);
-        transition: transform .16s ease, box-shadow .16s ease;
+        transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
     }
     .tz-shell a.hm-subj-card:hover {
         transform: translateY(-2px);
+        border-color: var(--tz-main, #0f766e);
         box-shadow: 0 12px 26px rgba(16, 42, 42, 0.09);
     }
     .hm-spine {
@@ -29,7 +30,7 @@
         justify-content: space-between; gap: 14px; padding: 18px 22px;
     }
     .hm-main { flex: 1; min-width: 0; }
-    .hm-title-row { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+    .hm-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
     .hm-title {
         margin: 0; font-size: 1.08rem; font-weight: 800;
         color: var(--tz-ink, #102a2a); line-height: 1.3; overflow-wrap: anywhere;
@@ -42,6 +43,10 @@
     .hm-exam-badge.urgent {
         background: #fee2e2; color: #dc2626; border-color: #fecaca;
     }
+    .hm-reviewed-badge {
+        font-size: 0.75rem; font-weight: 800; padding: 2px 9px; border-radius: 99px;
+        background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; flex-shrink: 0;
+    }
     .hm-ring {
         width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
         background: conic-gradient(var(--tz-main, #0f766e) calc(var(--pct, 0) * 1%), #e2ece9 0);
@@ -49,6 +54,19 @@
     }
     .hm-ring-inner { width: 24px; height: 24px; border-radius: 50%; background: #ffffff; }
     .hm-ring.done { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }
+
+    /* Ask TaraOwl button hover float */
+    .tz-ask button {
+        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .tz-ask button:hover:not(:disabled) {
+        transform: translateY(-2px);
+        background: #115e59;
+        box-shadow: 0 8px 18px rgba(15, 118, 110, 0.24);
+    }
+    .tz-ask button:active:not(:disabled) {
+        transform: translateY(0);
+    }
 
     /* Smart Review Card Badge */
     .tz-card { position: relative; }
@@ -60,6 +78,7 @@
 
     /* Exam Mode Widget */
     .tz-exam { display: flex; flex-direction: column; gap: 8px; }
+    .tz-exam-kicker { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; opacity: 0.9; text-transform: uppercase; }
     .tz-exam-tag-countdown {
         display: inline-block; font-size: 0.78rem; font-weight: 800;
         background: #f0fdfa; color: var(--tz-main, #0f766e);
@@ -69,16 +88,27 @@
         display: inline-block; font-size: 0.78rem; font-weight: 800;
         background: #fee2e2; color: #dc2626;
         padding: 3px 10px; border-radius: 99px; border: 1px solid #fecaca; width: fit-content;
-        animation: pulse 1.5s infinite;
     }
-    .tz-exam-cta-btn {
-        display: inline-block; text-align: center; background: var(--tz-main, #0f766e); color: #fff !important;
-        font-size: 0.9rem; font-weight: 700; padding: 9px 16px; border-radius: 12px;
-        text-decoration: none !important; border: none; cursor: pointer; transition: background 0.15s;
+    .tz-exam-done-tag {
+        display: inline-block; font-size: 0.78rem; font-weight: 800;
+        background: #ecfdf5; color: #047857;
+        padding: 3px 10px; border-radius: 99px; border: 1px solid #a7f3d0; width: fit-content;
     }
-    .tz-exam-cta-btn:hover { background: #0c5c56; }
-    
-    /* White Manage Schedule Link without underline */
+    .tz-shell .tz-exam a.tz-exam-cta-btn,
+    .tz-exam .tz-exam-cta-btn {
+        display: block; width: 100%; box-sizing: border-box; text-align: center;
+        background: #ffffff !important; color: var(--tz-main, #0f766e) !important;
+        font-size: 0.92rem; font-weight: 800; padding: 10px 16px; border-radius: 12px;
+        text-decoration: none !important; border: none; cursor: pointer;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+        transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+    .tz-shell .tz-exam a.tz-exam-cta-btn:hover,
+    .tz-exam .tz-exam-cta-btn:hover {
+        background: #f0fdfa !important; color: #115e59 !important;
+        text-decoration: none !important; transform: translateY(-2px);
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
+    }
     .tz-exam-manage-btn {
         background: none; border: none; font-size: 0.82rem; font-weight: 600;
         color: #ffffff !important; text-decoration: none !important; cursor: pointer;
@@ -90,23 +120,24 @@
     .tz-weak-list { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
     .tz-weak-item {
         background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7);
-        border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+        border-radius: 14px; padding: 11px 12px; display: flex; flex-direction: column; gap: 7px;
     }
-    .tz-weak-header { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-    .tz-weak-topic { font-size: 0.9rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.25; }
-    .tz-weak-subj { font-size: 0.75rem; font-weight: 600; color: #64748b; }
+    .tz-weak-top { display: flex; flex-direction: column; gap: 3px; }
+    .tz-weak-topic { font-size: 0.9rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.28; overflow-wrap: anywhere; }
+    .tz-weak-subj-row { display: flex; align-items: center; gap: 6px; }
+    .tz-weak-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .tz-weak-subj { font-size: 0.76rem; font-weight: 700; color: #64748b; }
     .tz-weak-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .tz-weak-bar-wrap { flex: 1; height: 6px; background: #e2ece9; border-radius: 99px; overflow: hidden; }
-    .tz-weak-bar-fill { height: 100%; background: #f97316; border-radius: 99px; }
-    .tz-weak-acc { font-size: 0.78rem; font-weight: 800; color: #d97706; min-width: 60px; text-align: right; }
+    .tz-weak-bar-fill { height: 100%; background: #f97316; border-radius: 99px; transition: width 0.3s ease; }
+    .tz-weak-acc { font-size: 0.78rem; font-weight: 800; color: #d97706; min-width: 34px; text-align: right; }
     .tz-weak-btn {
         display: inline-block; font-size: 0.75rem; font-weight: 800;
         background: #fff; border: 1px solid var(--tz-line, #dcebe7);
         color: var(--tz-ink, #102a2a) !important; padding: 4px 10px; border-radius: 8px;
-        text-decoration: none !important; transition: all 0.15s;
+        text-decoration: none !important; transition: all 0.15s; white-space: nowrap;
     }
-    .tz-weak-btn:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e) !important; }
-    .tz-weak-allgood { font-size: 0.88rem; font-weight: 700; color: #059669; margin: 4px 0; }
+    .tz-weak-btn:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e) !important; transform: translateY(-1px); }
 
     /* Modal Styling */
     .tz-modal-backdrop {
@@ -194,7 +225,7 @@
                     <b>@L["home.card1.t"]</b>
                     <small>@L["home.card1.d"]</small>
                 </a>
-                
+
                 <a class="tz-card" href="review">
                     <i>🔁</i>
                     <b>@L["home.card2.t"]</b>
@@ -245,6 +276,10 @@
                                                 @(subj.ExamDays == 0 ? "🔥 Today" : (subj.ExamDays == 1 ? "🚨 Tomorrow" : $"⏳ {subj.ExamDays}d"))
                                             </span>
                                         }
+                                        @if (subj.IsReviewFinished)
+                                        {
+                                            <span class="hm-reviewed-badge">✓ Reviewed</span>
+                                        }
                                     </div>
                                     <p class="hm-sub">
                                         @(subj.TopicCount == 1 ? L["library.topic.one"] : L.Format("library.topics.count", subj.TopicCount))
@@ -277,39 +312,63 @@
         </section>
 
         <aside class="tz-panel">
-            @* Exam Mode Widget *@
+            @* Exam Mode Widget (automatically advances to next unfinished scheduled subject) *@
             <div class="tz-box tz-exam">
-                <small style="font-weight: 800; letter-spacing: 0.05em;">EXAM MODE</small>
+                <small class="tz-exam-kicker">EXAM MODE</small>
                 @if (_examPlans.Count > 0)
                 {
-                    var nearest = _examPlans[0];
-                    @if (nearest.DaysRemaining == 0)
+                    var nextPendingPlan = _examPlans.FirstOrDefault(p => !IsPlanFinished(p));
+                    var finishedPlansCount = _examPlans.Count(p => IsPlanFinished(p));
+
+                    if (nextPendingPlan != null)
                     {
-                        <span class="tz-exam-urgent">🚨 Exam is today!</span>
-                    }
-                    else if (nearest.DaysRemaining == 1)
-                    {
-                        <span class="tz-exam-urgent">🚨 Exam is tomorrow!</span>
+                        @if (nextPendingPlan.DaysRemaining == 0)
+                        {
+                            <span class="tz-exam-urgent">🔥 Exam is today!</span>
+                        }
+                        else if (nextPendingPlan.DaysRemaining == 1)
+                        {
+                            <span class="tz-exam-urgent">🚨 Exam is tomorrow!</span>
+                        }
+                        else
+                        {
+                            <span class="tz-exam-tag-countdown">⏳ Exam in @nextPendingPlan.DaysRemaining days!</span>
+                        }
+
+                        <h3 style="margin:4px 0 2px; font-weight: 800; font-size: 1.15rem; color: #ffffff;">
+                            @(nextPendingPlan.SubjectName ?? L["library.nosubject"])
+                        </h3>
+
+                        <a class="tz-exam-cta-btn" href="/review?subjectId=@nextPendingPlan.SubjectId">
+                            Review Subject ➔
+                        </a>
+
+                        <button type="button" class="tz-exam-manage-btn" @onclick="OpenExamModal">
+                            Manage schedule (@(finishedPlansCount > 0 ? $"{finishedPlansCount}/{_examPlans.Count} finished" : $"{_examPlans.Count} scheduled"))
+                        </button>
                     }
                     else
                     {
-                        <span class="tz-exam-tag-countdown">⏳ Exam in @nearest.DaysRemaining days!</span>
+                        var nearest = _examPlans[0];
+                        <span class="tz-exam-done-tag">✓ All scheduled reviewed!</span>
+
+                        <h3 style="margin:4px 0 2px; font-weight: 800; font-size: 1.15rem; color: #ffffff;">
+                            @(nearest.SubjectName ?? L["library.nosubject"])
+                        </h3>
+
+                        <a class="tz-exam-cta-btn" href="/review?subjectId=@nearest.SubjectId">
+                            Review Again ➔
+                        </a>
+
+                        <button type="button" class="tz-exam-manage-btn" @onclick="OpenExamModal">
+                            Manage schedule (@_examPlans.Count scheduled)
+                        </button>
                     }
-
-                    <h3 style="margin:4px 0 2px; font-weight: 800; font-size: 1.15rem; color: #ffffff;">@(nearest.SubjectName ?? L["library.nosubject"])</h3>
-
-                    <a class="tz-exam-cta-btn" href="/review?subjectId=@nearest.SubjectId">
-                        Review Subject ➔
-                    </a>
-
-                    <button type="button" class="tz-exam-manage-btn" @onclick="OpenExamModal">
-                        Manage schedule (@_examPlans.Count scheduled)
-                    </button>
                 }
                 else
                 {
-                    <h3 style="font-weight: 750; color: #ffffff;">When is your exam?</h3>
-                    <p style="font-size: 0.85rem; color: #e2e8f0; margin: 0 0 4px 0;">Set target dates to prioritize your review.</p>
+                    <h3 style="margin:4px 0 2px; font-weight: 800; color: #ffffff;">When is your exam?</h3>
+                    <p style="font-size: 0.85rem; color: #e2e8f0; margin: 0 0 6px 0;">Set target dates to prioritize your review.</p>
                     <button type="button" class="tz-exam-cta-btn" @onclick="OpenExamModal">
                         Set exam date
                     </button>
@@ -325,7 +384,7 @@
                 <small>@L["home.xp"]</small>
             </div>
 
-            @* Dynamic Weak Topics Widget *@
+            @* Accurate Weak Topics Widget *@
             <div class="tz-box">
                 <h3>@L["home.weak"]</h3>
                 @if (_weakTopics.Count == 0)
@@ -337,24 +396,24 @@
                     <div class="tz-weak-list">
                         @foreach (var wt in _weakTopics)
                         {
+                            var practiceHref = wt.SampleQuizId.HasValue
+                                ? $"/play/{wt.SampleQuizId.Value}"
+                                : (wt.SubjectId.HasValue ? $"/review?subjectId={wt.SubjectId.Value}" : "/review");
+
                             <div class="tz-weak-item">
-                                <div class="tz-weak-header">
+                                <div class="tz-weak-top">
                                     <span class="tz-weak-topic">@wt.TopicName</span>
-                                    <span class="tz-weak-subj" style="color:@wt.SubjectColor">@wt.SubjectName</span>
+                                    <div class="tz-weak-subj-row">
+                                        <span class="tz-weak-dot" style="background:@wt.SubjectColor"></span>
+                                        <span class="tz-weak-subj">@wt.SubjectName</span>
+                                    </div>
                                 </div>
                                 <div class="tz-weak-row">
                                     <div class="tz-weak-bar-wrap">
                                         <div class="tz-weak-bar-fill" style="width:@wt.AccuracyPct%"></div>
                                     </div>
                                     <span class="tz-weak-acc">@wt.AccuracyPct%</span>
-                                    @if (wt.SampleQuizId.HasValue)
-                                    {
-                                        <a class="tz-weak-btn" href="/play/@wt.SampleQuizId">@L["home.weak.practice"]</a>
-                                    }
-                                    else
-                                    {
-                                        <a class="tz-weak-btn" href="/review">@L["home.weak.practice"]</a>
-                                    }
+                                    <a class="tz-weak-btn" href="@practiceHref">@L["home.weak.practice"]</a>
                                 </div>
                             </div>
                         }
@@ -380,15 +439,16 @@
                 <button type="button" class="tz-modal-close" @onclick="CloseExamModal">✕</button>
             </div>
 
-            <p style="margin:0;font-size:0.88rem;color:#64748b;line-height:1.4;">
-                Set target dates per subject so TaraQuiz can prioritize your review.
+            <p style="font-size:0.86rem;color:#64748b;margin:0;">
+                Set exam dates per subject so TaraQuiz can prioritize your Smart Review.
             </p>
 
             <div style="display:flex;flex-direction:column;gap:10px;">
                 @foreach (var s in _modalSubjects)
                 {
                     var plan = _examPlans.FirstOrDefault(p => p.SubjectId == s.Id);
-                    var dateVal = _modalDateDrafts.TryGetValue(s.Id, out var dt) ? dt : (plan?.ExamDate.ToString("yyyy-MM-dd") ?? "");
+                    var dateVal = _modalDateDrafts.TryGetValue(s.Id, out var dt) ? (dt ?? "") : (plan?.ExamDate.ToString("yyyy-MM-dd") ?? "");
+                    var ver = _dateInputVersions.TryGetValue(s.Id, out var v) ? v : 0;
 
                     <div class="tz-modal-row">
                         <div class="tz-modal-row-head">
@@ -396,7 +456,7 @@
                                 <span class="tz-modal-color-dot" style="background:@s.Color"></span>
                                 @s.Name
                             </span>
-                            @if (plan != null)
+                            @if (plan != null && !string.IsNullOrWhiteSpace(dateVal))
                             {
                                 <span style="font-size:0.75rem;font-weight:700;color:#0f766e;">
                                     Scheduled: @plan.ExamDate.ToString("MMM dd")
@@ -405,10 +465,10 @@
                         </div>
                         <div class="tz-modal-input-row">
                             <input type="date"
+                                   @key="@($"{s.Id}-{ver}")"
                                    class="tz-modal-date-input"
                                    value="@dateVal"
                                    @onchange="(e) => UpdateDraftDate(s.Id, e.Value?.ToString())" />
-
                             <button type="button" class="tz-preset-chip" @onclick='() => SetPresetDate(s.Id, 1)'>Tomorrow</button>
                             <button type="button" class="tz-preset-chip" @onclick='() => SetPresetDate(s.Id, 3)'>+3 days</button>
                             <button type="button" class="tz-preset-chip" @onclick='() => SetPresetDate(s.Id, 7)'>Next week</button>
@@ -439,7 +499,9 @@
         "#f97316", "#ec4899", "#eab308", "#3b82f6"
     };
 
-    private sealed record HomeSubject(int? Id, string Name, string Color, int TopicCount, int QuizCount, int QuestionCount, int Pct, bool AllDone, int? ExamDays);
+    private static DateTime LocalToday => DateTime.UtcNow.AddHours(8).Date;
+
+    private sealed record HomeSubject(int? Id, string Name, string Color, int TopicCount, int QuizCount, int QuestionCount, int Pct, bool AllDone, int? ExamDays, bool IsReviewFinished);
     private sealed record ModalSubjectItem(int Id, string Name, string Color);
 
     private ProfileInfo _p = new();
@@ -447,12 +509,14 @@
     private List<HomeSubject> _subjects = new();
     private List<WeakTopicInfo> _weakTopics = new();
     private List<ExamPlanInfo> _examPlans = new();
+    private List<SmartReviewSubjectInfo> _subjectStatuses = new();
     private SmartReviewSummary? _smartReview;
 
     private bool _showExamModal;
     private bool _savingPlans;
     private List<ModalSubjectItem> _modalSubjects = new();
     private readonly Dictionary<int, string?> _modalDateDrafts = new();
+    private readonly Dictionary<int, int> _dateInputVersions = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -462,7 +526,6 @@
             Nav.NavigateTo("/start");
             return;
         }
-
         if (_p.IsAuthenticated && !_p.OnboardingCompleted)
         {
             Nav.NavigateTo("/welcome");
@@ -473,20 +536,33 @@
         _ready = true;
     }
 
+    private bool IsPlanFinished(ExamPlanInfo plan) =>
+        plan.SubjectId.HasValue
+        && _subjectStatuses.Any(s => s.SubjectId == plan.SubjectId.Value && s.IsFinished);
+
     private async Task LoadDashboardDataAsync()
     {
         if (string.IsNullOrEmpty(_p.UserId)) return;
 
         var items = await Quizzes.GetLibraryAsync(_p.UserId);
         var done = await Quizzes.GetAttemptSummariesAsync(_p.UserId);
-
         _examPlans = await Quizzes.GetUpcomingExamPlansAsync(_p.UserId);
+        _subjectStatuses = await Quizzes.GetSmartReviewSubjectStatusesAsync(_p.UserId);
         _smartReview = await Quizzes.GetSmartReviewSummaryAsync(_p.UserId);
         _weakTopics = await Quizzes.GetWeakTopicsAsync(_p.UserId, 4);
 
-        var examMap = _examPlans.Where(p => p.SubjectId.HasValue).ToDictionary(p => p.SubjectId!.Value, p => p.DaysRemaining);
+        var examMap = _examPlans
+            .Where(p => p.SubjectId.HasValue)
+            .GroupBy(p => p.SubjectId!.Value)
+            .ToDictionary(g => g.Key, g => g.First().DaysRemaining);
+
+        var statusMap = _subjectStatuses
+            .ToDictionary(s => s.SubjectId, s => s);
+
         var allSubjects = await Quizzes.GetSubjectsAsync(_p.UserId);
-        var subjectIdMap = allSubjects.ToDictionary(s => s.Name, s => s.Id, StringComparer.OrdinalIgnoreCase);
+        var subjectIdMap = allSubjects
+            .GroupBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
 
         _subjects = items
             .GroupBy(i => i.SubjectName ?? string.Empty)
@@ -514,10 +590,14 @@
                     examDays = planMatch?.DaysRemaining;
                 }
 
-                return new HomeSubject(subjId, g.Key, color, topicCount, quizCount, qCount, pct, allDone, examDays);
+                var isReviewFinished = subjId.HasValue
+                    && statusMap.TryGetValue(subjId.Value, out var st)
+                    && st.IsFinished;
+
+                return new HomeSubject(subjId, g.Key, color, topicCount, quizCount, qCount, pct, allDone, examDays, isReviewFinished);
             })
-            .OrderBy(s => s.ExamDays.HasValue ? s.ExamDays.Value : 9999)
-            .ThenBy(s => s.Name)
+            .OrderBy(s => s.ExamDays ?? 9999)
+            .ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }
 
@@ -527,8 +607,8 @@
 
         var subjects = await Quizzes.GetSubjectsAsync(_p.UserId);
         _modalSubjects = subjects.Select(s => new ModalSubjectItem(s.Id, s.Name, SpinePalette[s.Id % SpinePalette.Length])).ToList();
-
         _modalDateDrafts.Clear();
+        _dateInputVersions.Clear();
         foreach (var p in _examPlans)
         {
             if (p.SubjectId.HasValue)
@@ -536,41 +616,44 @@
                 _modalDateDrafts[p.SubjectId.Value] = p.ExamDate.ToString("yyyy-MM-dd");
             }
         }
-
         _showExamModal = true;
     }
 
-    private void CloseExamModal()
-    {
-        _showExamModal = false;
-    }
+    private void CloseExamModal() => _showExamModal = false;
 
     private void UpdateDraftDate(int subjectId, string? val)
     {
         _modalDateDrafts[subjectId] = val;
     }
 
+    private void BumpInputVersion(int subjectId)
+    {
+        _dateInputVersions[subjectId] = _dateInputVersions.TryGetValue(subjectId, out var v) ? v + 1 : 1;
+    }
+
     private void SetPresetDate(int subjectId, int daysFromNow)
     {
-        var target = DateTime.UtcNow.Date.AddDays(daysFromNow).ToString("yyyy-MM-dd");
-        _modalDateDrafts[subjectId] = target;
+        _modalDateDrafts[subjectId] = LocalToday.AddDays(daysFromNow).ToString("yyyy-MM-dd");
+        BumpInputVersion(subjectId);
     }
 
     private void ClearDraftDate(int subjectId)
     {
         _modalDateDrafts[subjectId] = string.Empty;
+        BumpInputVersion(subjectId);
     }
 
     private async Task SaveAllExamPlansAsync()
     {
         if (string.IsNullOrEmpty(_p.UserId) || _savingPlans) return;
         _savingPlans = true;
-
         try
         {
             foreach (var s in _modalSubjects)
             {
-                if (_modalDateDrafts.TryGetValue(s.Id, out var dtStr) && !string.IsNullOrWhiteSpace(dtStr) && DateTime.TryParse(dtStr, out var parsed))
+                if (_modalDateDrafts.TryGetValue(s.Id, out var dtStr)
+                    && !string.IsNullOrWhiteSpace(dtStr)
+                    && DateTime.TryParse(dtStr, out var parsed))
                 {
                     await Quizzes.SaveExamPlanAsync(_p.UserId, s.Id, parsed.Date);
                 }

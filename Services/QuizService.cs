@@ -11,6 +11,9 @@ namespace TaraQuiz.Services;
 public class QuizService
 {
     public const int GuestMaxQuizzes = 5;
+    public const int FastThresholdSeconds = 10;
+
+    private static DateTime LocalToday => DateTime.UtcNow.AddHours(8).Date;
 
     public virtual async Task<(int Count, int? Limit)> GetQuizQuotaAsync(string userId)
     {
@@ -234,7 +237,7 @@ public class QuizService
     }
 
     // -----------------------------------------------------------------------
-    // NEW (Batch 5): Weak Topics & Diagnostics
+    // Weak Topics & Diagnostics (Accurate latest-state calculation per question)
     // -----------------------------------------------------------------------
 
     public virtual async Task<List<WeakTopicInfo>> GetWeakTopicsAsync(string userId, int take = 4)
@@ -242,36 +245,108 @@ public class QuizService
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-        var answers = await db.AttemptAnswers
+        var userQuestions = await db.Questions
             .AsNoTracking()
-            .Where(aa => aa.Attempt.UserId == userId && aa.QuestionId != null)
-            .Join(db.Questions.AsNoTracking().Include(q => q.Topic).ThenInclude(t => t!.Subject),
-                  aa => aa.QuestionId!.Value,
-                  q => q.Id,
-                  (aa, q) => new
-                  {
-                      TopicId = q.TopicId != null ? q.TopicId.Value : 0,
-                      TopicName = q.Topic != null ? q.Topic.Name : "General",
-                      SubjectName = q.Topic != null && q.Topic.Subject != null ? q.Topic.Subject.Name : "General",
-                      SubjectColor = q.Topic != null && q.Topic.Subject != null ? (q.Topic.Subject.Color ?? "#0f766e") : "#0f766e",
-                      aa.IsCorrect,
-                      aa.Revealed,
-                      QuizId = aa.Attempt.QuestionSetId
-                  })
-            .Where(x => x.TopicId != 0)
+            .Where(q => q.QuestionSet != null && q.QuestionSet.CreatedByUserId == userId
+                        && q.TopicId != null && q.Topic != null)
+            .Select(q => new
+            {
+                QuestionId = q.Id,
+                QuestionSetId = q.QuestionSetId,
+                TopicId = q.TopicId!.Value,
+                TopicName = q.Topic!.Name,
+                SubjectId = q.Topic.SubjectId,
+                SubjectName = q.Topic.Subject != null ? q.Topic.Subject.Name : "General",
+                SubjectColor = q.Topic.Subject != null ? (q.Topic.Subject.Color ?? "#0f766e") : "#0f766e"
+            })
             .ToListAsync();
 
-        if (answers.Count == 0) return new();
+        if (userQuestions.Count == 0) return new();
 
-        var grouped = answers
-            .GroupBy(a => a.TopicId)
+        var attemptAnswers = await db.AttemptAnswers
+            .AsNoTracking()
+            .Where(aa => aa.Attempt.UserId == userId && aa.Attempt.IsCompleted && aa.QuestionId != null)
+            .Select(aa => new
+            {
+                aa.Id,
+                QuestionId = aa.QuestionId!.Value,
+                aa.IsCorrect,
+                aa.Revealed,
+                aa.DurationSeconds,
+                CompletedAt = aa.Attempt.CompletedAt ?? DateTime.MinValue
+            })
+            .ToListAsync();
+
+        var schedules = await db.ReviewSchedules
+            .AsNoTracking()
+            .Where(rs => rs.UserId == userId)
+            .Select(rs => new
+            {
+                rs.QuestionId,
+                rs.IsMastered,
+                rs.LastReviewedAt,
+                rs.NextReviewDate
+            })
+            .ToListAsync();
+
+        var latestAnswerByQ = attemptAnswers
+            .GroupBy(a => a.QuestionId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id).First());
+
+        var scheduleByQ = schedules
+            .GroupBy(s => s.QuestionId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var now = DateTime.UtcNow;
+
+        var evaluated = userQuestions
+            .Select(q =>
+            {
+                var hasAns = latestAnswerByQ.TryGetValue(q.QuestionId, out var ans);
+                var hasRs = scheduleByQ.TryGetValue(q.QuestionId, out var rs);
+
+                if (!hasAns && (!hasRs || rs!.LastReviewedAt == null))
+                    return (HasData: false, Score: 1.0, q);
+
+                double score;
+                if (hasRs && rs!.LastReviewedAt.HasValue && (!hasAns || rs.LastReviewedAt.Value >= ans!.CompletedAt))
+                {
+                    score = (rs.IsMastered || (rs.NextReviewDate.HasValue && rs.NextReviewDate.Value > now)) ? 1.0 : 0.0;
+                }
+                else
+                {
+                    if (!ans!.IsCorrect || ans.Revealed)
+                        score = 0.0;
+                    else if (ans.DurationSeconds > FastThresholdSeconds)
+                        score = 0.5;
+                    else
+                        score = 1.0;
+                }
+
+                return (HasData: true, Score: score, q);
+            })
+            .Where(x => x.HasData)
+            .ToList();
+
+        if (evaluated.Count == 0) return new();
+
+        var grouped = evaluated
+            .GroupBy(x => x.q.TopicId)
             .Select(g =>
             {
                 var total = g.Count();
-                var correct = g.Count(x => x.IsCorrect && !x.Revealed);
-                var accuracy = (int)Math.Round((double)correct * 100.0 / total);
-                var first = g.First();
-                var sampleQuizId = g.Select(x => x.QuizId).FirstOrDefault(id => id != null);
+                var accuracy = (int)Math.Round(g.Average(x => x.Score) * 100.0);
+                var first = g.First().q;
+
+                // Pick the active quiz in this topic that has the most weak questions (fallback to newest quiz in topic)
+                var sampleQuizId = g
+                    .Where(x => x.q.QuestionSetId.HasValue)
+                    .GroupBy(x => x.q.QuestionSetId!.Value)
+                    .OrderByDescending(qg => qg.Count(x => x.Score < 1.0))
+                    .ThenByDescending(qg => qg.Key)
+                    .Select(qg => (int?)qg.Key)
+                    .FirstOrDefault();
+
                 return new WeakTopicInfo(
                     g.Key,
                     first.TopicName,
@@ -279,11 +354,13 @@ public class QuizService
                     first.SubjectColor,
                     accuracy,
                     total,
-                    sampleQuizId);
+                    sampleQuizId,
+                    first.SubjectId);
             })
             .Where(t => t.AccuracyPct < 85)
             .OrderBy(t => t.AccuracyPct)
             .ThenByDescending(t => t.TotalAttempts)
+            .ThenBy(t => t.TopicName, StringComparer.CurrentCultureIgnoreCase)
             .Take(take)
             .ToList();
 
@@ -291,7 +368,7 @@ public class QuizService
     }
 
     // -----------------------------------------------------------------------
-    // NEW (Batch 5): Exam Schedule Plans
+    // Exam Schedule Plans (Synced sorting with Home & Smart Review)
     // -----------------------------------------------------------------------
 
     public virtual async Task<List<ExamPlanInfo>> GetUpcomingExamPlansAsync(string userId)
@@ -299,17 +376,19 @@ public class QuizService
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
+        var today = LocalToday;
+
         var plans = await db.ExamPlans
             .AsNoTracking()
             .Include(ep => ep.Subject)
-            .Where(ep => ep.UserId == userId && ep.IsActive)
-            .OrderBy(ep => ep.ExamDate)
+            .Where(ep => ep.UserId == userId && ep.IsActive && ep.ExamDate.Date >= today)
+            .OrderBy(ep => ep.ExamDate.Date)
+            .ThenBy(ep => ep.Subject != null ? ep.Subject.Name : "")
             .ToListAsync();
 
-        var now = DateTime.UtcNow.Date;
         return plans.Select(p =>
         {
-            var days = (int)Math.Ceiling((p.ExamDate.Date - now).TotalDays);
+            var days = Math.Max(0, (int)(p.ExamDate.Date - today).TotalDays);
             return new ExamPlanInfo(
                 p.Id,
                 p.SubjectId,
@@ -360,44 +439,137 @@ public class QuizService
     }
 
     // -----------------------------------------------------------------------
-    // NEW (Batch 5): Smart Review & Leitner Progression
+    // Smart Review & Leitner Progression (Synced Across Home & Review)
     // -----------------------------------------------------------------------
 
-    public virtual async Task<SmartReviewSummary> GetSmartReviewSummaryAsync(string userId)
+    public virtual async Task<List<SmartReviewSubjectInfo>> GetSmartReviewSubjectStatusesAsync(string userId)
     {
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
         var now = DateTime.UtcNow;
+        var today = LocalToday;
 
-        var scheduledDue = await db.ReviewSchedules
+        var userQuestions = await db.Questions
             .AsNoTracking()
-            .CountAsync(rs => rs.UserId == userId && !rs.IsMastered && (rs.NextReviewDate == null || rs.NextReviewDate <= now));
+            .Where(q => q.QuestionSet != null && q.QuestionSet.CreatedByUserId == userId
+                        && q.Topic != null && q.Topic.Subject != null)
+            .Select(q => new
+            {
+                QuestionId = q.Id,
+                SubjectId = q.Topic!.SubjectId,
+                SubjectName = q.Topic.Subject!.Name,
+                SubjectColor = q.Topic.Subject.Color ?? "#0f766e"
+            })
+            .ToListAsync();
 
-        var recentMistakesCount = await db.AttemptAnswers
+        if (userQuestions.Count == 0) return new();
+
+        var schedules = await db.ReviewSchedules
             .AsNoTracking()
-            .Where(aa => aa.Attempt.UserId == userId && (!aa.IsCorrect || aa.Revealed || aa.DurationSeconds > 10) && aa.QuestionId != null)
-            .Select(aa => aa.QuestionId!.Value)
-            .Distinct()
-            .CountAsync(qid => !db.ReviewSchedules.Any(rs => rs.UserId == userId && rs.QuestionId == qid && rs.IsMastered));
+            .Where(rs => rs.UserId == userId)
+            .Select(rs => new
+            {
+                rs.QuestionId,
+                rs.IsMastered,
+                rs.LastReviewedAt,
+                rs.NextReviewDate
+            })
+            .ToListAsync();
 
-        var dueTotal = Math.Max(scheduledDue, recentMistakesCount);
-
-        var masteredCount = await db.ReviewSchedules
+        var weakAttempts = await db.AttemptAnswers
             .AsNoTracking()
-            .CountAsync(rs => rs.UserId == userId && rs.IsMastered);
+            .Where(aa => aa.Attempt.UserId == userId
+                         && aa.Attempt.IsCompleted
+                         && aa.QuestionId != null
+                         && (!aa.IsCorrect || aa.Revealed || aa.DurationSeconds > FastThresholdSeconds))
+            .Select(aa => new
+            {
+                QuestionId = aa.QuestionId!.Value,
+                CompletedAt = aa.Attempt.CompletedAt ?? DateTime.MinValue
+            })
+            .ToListAsync();
 
-        var nextExam = await db.ExamPlans
+        var plans = await db.ExamPlans
             .AsNoTracking()
-            .Include(ep => ep.Subject)
-            .Where(ep => ep.UserId == userId && ep.IsActive && ep.ExamDate.Date >= now.Date)
-            .OrderBy(ep => ep.ExamDate)
-            .FirstOrDefaultAsync();
+            .Where(ep => ep.UserId == userId && ep.IsActive && ep.SubjectId != null && ep.ExamDate.Date >= today)
+            .Select(ep => new { SubjectId = ep.SubjectId!.Value, ep.ExamDate })
+            .ToListAsync();
 
-        int? daysLeft = nextExam != null ? (int)Math.Ceiling((nextExam.ExamDate.Date - now.Date).TotalDays) : null;
-        string? subjName = nextExam?.Subject?.Name;
+        var examMap = plans
+            .GroupBy(p => p.SubjectId)
+            .ToDictionary(g => g.Key, g => Math.Max(0, (int)(g.Min(x => x.ExamDate.Date) - today).TotalDays));
 
-        return new SmartReviewSummary(dueTotal, masteredCount, daysLeft, subjName);
+        var scheduleByQ = schedules
+            .GroupBy(s => s.QuestionId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var latestWeakByQ = weakAttempts
+            .GroupBy(w => w.QuestionId)
+            .ToDictionary(g => g.Key, g => g.Max(x => x.CompletedAt));
+
+        return userQuestions
+            .GroupBy(q => new { q.SubjectId, q.SubjectName, q.SubjectColor })
+            .Select(g =>
+            {
+                var total = g.Count();
+                var due = 0;
+                var reviewed = 0;
+
+                foreach (var item in g)
+                {
+                    scheduleByQ.TryGetValue(item.QuestionId, out var rs);
+                    var hasWeak = latestWeakByQ.TryGetValue(item.QuestionId, out var latestWeakAt);
+
+                    var isScheduledDue = rs != null && !rs.IsMastered && (rs.NextReviewDate == null || rs.NextReviewDate <= now);
+                    var isWeakUnresolved = hasWeak && (rs == null || rs.LastReviewedAt == null || latestWeakAt > rs.LastReviewedAt.Value);
+                    var isDue = isScheduledDue || isWeakUnresolved;
+
+                    if (isDue)
+                    {
+                        due++;
+                    }
+                    else if (rs != null && rs.LastReviewedAt != null)
+                    {
+                        reviewed++;
+                    }
+                }
+
+                int? examDays = examMap.TryGetValue(g.Key.SubjectId, out var ed) ? ed : null;
+                var isFinished = total > 0 && due == 0 && reviewed > 0;
+
+                return new SmartReviewSubjectInfo(
+                    g.Key.SubjectId,
+                    g.Key.SubjectName,
+                    g.Key.SubjectColor,
+                    total,
+                    due,
+                    reviewed,
+                    examDays,
+                    isFinished);
+            })
+            .OrderBy(s => s.ExamDays ?? 9999)
+            .ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    public virtual async Task<SmartReviewSummary> GetSmartReviewSummaryAsync(string userId)
+    {
+        var statuses = await GetSmartReviewSubjectStatusesAsync(userId);
+        var plans = await GetUpcomingExamPlansAsync(userId);
+
+        var dueTotal = statuses.Sum(s => s.DueCount);
+        var reviewedTotal = statuses.Sum(s => s.ReviewedCount);
+
+        var nextExam = plans.FirstOrDefault(p =>
+            !statuses.Any(s => s.SubjectId == p.SubjectId && s.IsFinished))
+            ?? plans.FirstOrDefault();
+
+        return new SmartReviewSummary(
+            dueTotal,
+            reviewedTotal,
+            nextExam?.DaysRemaining,
+            nextExam?.SubjectName);
     }
 
     public virtual async Task RecordSmartReviewAnswerAsync(string userId, int questionId, bool isCorrect, int durationSeconds)
@@ -405,10 +577,11 @@ public class QuizService
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
+        var now = DateTime.UtcNow;
         var schedule = await db.ReviewSchedules
             .FirstOrDefaultAsync(rs => rs.UserId == userId && rs.QuestionId == questionId);
 
-        var isFastAndCorrect = isCorrect && durationSeconds <= 10;
+        var isFastAndCorrect = isCorrect && durationSeconds <= FastThresholdSeconds;
 
         if (schedule == null)
         {
@@ -419,15 +592,15 @@ public class QuizService
                 BoxNumber = isFastAndCorrect ? 2 : 1,
                 ConsecutiveFastCorrect = isFastAndCorrect ? 1 : 0,
                 IsMastered = false,
-                LastReviewedAt = DateTime.UtcNow,
+                LastReviewedAt = now,
                 IntervalDays = isFastAndCorrect ? 3 : 1,
-                NextReviewDate = DateTime.UtcNow.AddDays(isFastAndCorrect ? 3 : 1)
+                NextReviewDate = isFastAndCorrect ? now.AddDays(3) : now
             };
             db.ReviewSchedules.Add(schedule);
         }
         else
         {
-            schedule.LastReviewedAt = DateTime.UtcNow;
+            schedule.LastReviewedAt = now;
             if (isFastAndCorrect)
             {
                 schedule.ConsecutiveFastCorrect++;
@@ -447,7 +620,7 @@ public class QuizService
                     4 => 14,
                     _ => 30
                 };
-                schedule.NextReviewDate = DateTime.UtcNow.AddDays(schedule.IntervalDays);
+                schedule.NextReviewDate = now.AddDays(schedule.IntervalDays);
             }
             else
             {
@@ -455,71 +628,164 @@ public class QuizService
                 schedule.BoxNumber = 1;
                 schedule.IntervalDays = 1;
                 schedule.IsMastered = false;
-                schedule.NextReviewDate = DateTime.UtcNow.AddDays(1);
+                schedule.NextReviewDate = now;
             }
         }
 
         await db.SaveChangesAsync();
     }
 
-    public virtual async Task<List<SmartReviewItem>> GetSmartReviewQuestionsAsync(string userId, int? subjectId = null)
+    public virtual async Task<List<SmartReviewItem>> GetSmartReviewQuestionsAsync(
+        string userId,
+        int? subjectId = null,
+        bool includeAllForPractice = false)
     {
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-        var query = db.ReviewSchedules
-            .Include(rs => rs.Question)
-            .ThenInclude(q => q!.Choices)
-            .Include(rs => rs.Question)
-            .ThenInclude(q => q!.Topic)
+        var now = DateTime.UtcNow;
+        var today = LocalToday;
+
+        var qQuery = db.Questions
+            .AsNoTracking()
+            .Include(q => q.Choices)
+            .Include(q => q.Topic)
             .ThenInclude(t => t!.Subject)
-            .Where(rs => rs.UserId == userId && !rs.IsMastered);
+            .Where(q => q.QuestionSet != null && q.QuestionSet.CreatedByUserId == userId);
 
         if (subjectId.HasValue)
         {
-            query = query.Where(rs => rs.Question != null && rs.Question.Topic != null && rs.Question.Topic.SubjectId == subjectId.Value);
+            qQuery = qQuery.Where(q => q.Topic != null && q.Topic.SubjectId == subjectId.Value);
         }
 
-        var list = await query.ToListAsync();
+        var questions = await qQuery.ToListAsync();
+        if (questions.Count == 0) return new();
 
-        if (!list.Any() && subjectId.HasValue)
+        var qIds = questions.Select(q => q.Id).ToList();
+
+        var schedules = await db.ReviewSchedules
+            .AsNoTracking()
+            .Where(rs => rs.UserId == userId && qIds.Contains(rs.QuestionId))
+            .ToListAsync();
+
+        var weakAttempts = await db.AttemptAnswers
+            .AsNoTracking()
+            .Where(aa => aa.Attempt.UserId == userId
+                         && aa.Attempt.IsCompleted
+                         && aa.QuestionId != null
+                         && qIds.Contains(aa.QuestionId.Value)
+                         && (!aa.IsCorrect || aa.Revealed || aa.DurationSeconds > FastThresholdSeconds))
+            .Select(aa => new
+            {
+                QuestionId = aa.QuestionId!.Value,
+                CompletedAt = aa.Attempt.CompletedAt ?? DateTime.MinValue
+            })
+            .ToListAsync();
+
+        var plans = await db.ExamPlans
+            .AsNoTracking()
+            .Where(ep => ep.UserId == userId && ep.IsActive && ep.SubjectId != null && ep.ExamDate.Date >= today)
+            .Select(ep => new { SubjectId = ep.SubjectId!.Value, ep.ExamDate })
+            .ToListAsync();
+
+        var examMap = plans
+            .GroupBy(p => p.SubjectId)
+            .ToDictionary(g => g.Key, g => Math.Max(0, (int)(g.Min(x => x.ExamDate.Date) - today).TotalDays));
+
+        var scheduleByQ = schedules
+            .GroupBy(s => s.QuestionId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var latestWeakByQ = weakAttempts
+            .GroupBy(w => w.QuestionId)
+            .ToDictionary(g => g.Key, g => g.Max(x => x.CompletedAt));
+
+        var evaluated = questions.Select(q =>
         {
-            var unfilteredQuestions = await db.Questions
-                .Include(q => q.Choices)
-                .Include(q => q.Topic)
-                .ThenInclude(t => t!.Subject)
-                .Where(q => q.Topic != null && q.Topic.SubjectId == subjectId.Value)
-                .ToListAsync();
+            scheduleByQ.TryGetValue(q.Id, out var rs);
+            var hasWeak = latestWeakByQ.TryGetValue(q.Id, out var latestWeakAt);
 
-            return unfilteredQuestions.Select(q => new SmartReviewItem(
+            var isScheduledDue = rs != null && !rs.IsMastered && (rs.NextReviewDate == null || rs.NextReviewDate <= now);
+            var isWeakUnresolved = hasWeak && (rs == null || rs.LastReviewedAt == null || latestWeakAt > rs.LastReviewedAt.Value);
+            var isDue = isScheduledDue || isWeakUnresolved;
+            var isReviewedClean = rs != null && rs.LastReviewedAt != null && !isDue;
+            var subjId = q.Topic?.SubjectId ?? 0;
+            var examDays = examMap.TryGetValue(subjId, out var ed) ? ed : 9999;
+
+            return new
+            {
+                Question = q,
+                BoxNumber = rs?.BoxNumber ?? 1,
+                IsDue = isDue,
+                IsReviewedClean = isReviewedClean,
+                ExamDays = examDays,
+                SubjectName = q.Topic?.Subject?.Name ?? ""
+            };
+        }).ToList();
+
+        var dueList = evaluated
+            .Where(x => x.IsDue)
+            .OrderBy(x => x.ExamDays)
+            .ThenBy(x => x.SubjectName, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(x => x.BoxNumber)
+            .ThenBy(x => x.Question.Id)
+            .ToList();
+
+        List<dynamic> selected;
+        if (includeAllForPractice)
+        {
+            selected = evaluated
+                .OrderByDescending(x => x.IsDue)
+                .ThenBy(x => x.ExamDays)
+                .ThenBy(x => x.SubjectName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(x => x.BoxNumber)
+                .ThenBy(x => x.Question.Id)
+                .Cast<dynamic>()
+                .ToList();
+        }
+        else if (dueList.Count > 0)
+        {
+            selected = dueList.Cast<dynamic>().ToList();
+        }
+        else if (subjectId.HasValue)
+        {
+            var isSubjectFinished = evaluated.Count > 0 && evaluated.Any(x => x.IsReviewedClean);
+            if (isSubjectFinished)
+            {
+                // Subject is already marked as finished; Review.razor lets user revisit if desired.
+                return new();
+            }
+
+            // Brand-new / unstarted subject: load all its questions so user can review immediately.
+            selected = evaluated
+                .OrderBy(x => x.Question.Id)
+                .Cast<dynamic>()
+                .ToList();
+        }
+        else
+        {
+            return new();
+        }
+
+        return selected.Select(x =>
+        {
+            Question q = x.Question;
+            int box = x.BoxNumber;
+            return new SmartReviewItem(
                 q.Id,
                 q.Text,
-                q.Explanation, // Clue/Explanation
+                q.Explanation,
                 q.Type,
-                q.Choices.FirstOrDefault(c => c.IsCorrect)?.Text, // Correct answer text for identification
+                q.Choices.FirstOrDefault(c => c.IsCorrect)?.Text,
                 q.Choices.Select(c => new SmartReviewChoice(c.Id, c.Text, c.IsCorrect)).ToList(),
-                1,
+                box,
                 0,
                 q.Topic?.Name,
                 q.Topic?.Subject?.Name,
-                q.Topic?.Subject?.Color
-            )).ToList();
-        }
-
-        return list.Select(rs => new SmartReviewItem(
-            rs.QuestionId,
-            rs.Question?.Text ?? "",
-            rs.Question?.Explanation,
-            rs.Question?.Type ?? QuestionType.MultipleChoice,
-            rs.Question?.Choices.FirstOrDefault(c => c.IsCorrect)?.Text,
-            rs.Question?.Choices.Select(c => new SmartReviewChoice(c.Id, c.Text, c.IsCorrect)).ToList() ?? new(),
-            rs.BoxNumber,
-            0,
-            rs.Question?.Topic?.Name,
-            rs.Question?.Topic?.Subject?.Name,
-            rs.Question?.Topic?.Subject?.Color
-        )).ToList();
+                q.Topic?.Subject?.Color);
+        }).ToList();
     }
 }
+
 /// <summary>How a user did on one quiz so far.</summary>
 public sealed record AttemptSummary(int QuizId, int Count, decimal Best, DateTime? Last);
