@@ -1,6 +1,7 @@
 @inject StudyChatService Chat
 @inject StudyChatSession Session
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 @implements IDisposable
 
 @if (!Session.IsHomeExpanded)
@@ -34,55 +35,57 @@ else
             </div>
         </header>
 
-        <div class="tq-chat-scroll">
-            @if (Session.Messages.Count == 0)
-            {
-                <div class="tq-msg assistant">
-                    <TaraOwlMascot Pose="wave" Anim="wave" Size="40" />
-                    <div class="tq-bubble">@F("chat.welcome", Nickname ?? "")</div>
-                </div>
-            }
-
-            @foreach (var msg in Session.Messages)
-            {
-                <div class="tq-msg @msg.Role">
-                    @if (msg.Role == "assistant")
-                    {
-                        <TaraOwlMascot Pose="@MsgPose(msg)" Anim="none" Size="38" />
-                    }
-                    <div class="tq-bubble">
-                        @msg.Text
-                        @if (msg.AskQuizFormat)
-                        {
-                            <div class="tq-choice-row">
-                                <button type="button" class="tq-choice-btn" disabled="@_sending"
-                                        @onclick="ChooseMcAsync">@Tr("ai.qmode.mc")</button>
-                                <button type="button" class="tq-choice-btn" disabled="@_sending"
-                                        @onclick="ChooseIdAsync">@Tr("ai.qmode.id")</button>
-                                <button type="button" class="tq-choice-btn" disabled="@_sending"
-                                        @onclick="ChooseBothAsync">@Tr("ai.qmode.both")</button>
-                            </div>
-                        }
-                        @if (msg.Shortcuts.Count > 0)
-                        {
-                            <div class="tq-chat-links">
-                                @foreach (var s in msg.Shortcuts)
-                                {
-                                    <a class="tq-shortcut @s.Kind" href="@s.Href">@s.Label</a>
-                                }
-                            </div>
-                        }
+        <div class="tq-chat-scroll" id="tq-chat-scroll">
+            <div class="tq-chat-inner">
+                @if (Session.Messages.Count == 0)
+                {
+                    <div class="tq-msg assistant">
+                        <TaraOwlMascot Pose="wave" Anim="wave" Size="40" />
+                        <div class="tq-bubble">@F("chat.welcome", Nickname ?? "")</div>
                     </div>
-                </div>
-            }
+                }
 
-            @if (_sending)
-            {
-                <div class="tq-msg assistant">
-                    <TaraOwlMascot Pose="think" Anim="think" Size="38" />
-                    <div class="tq-bubble">@Tr("chat.thinking")</div>
-                </div>
-            }
+                @foreach (var msg in Session.Messages)
+                {
+                    <div class="tq-msg @msg.Role">
+                        @if (msg.Role == "assistant")
+                        {
+                            <TaraOwlMascot Pose="@MsgPose(msg)" Anim="none" Size="38" />
+                        }
+                        <div class="tq-bubble">
+                            @msg.Text
+                            @if (msg.AskQuizFormat)
+                            {
+                                <div class="tq-choice-row">
+                                    <button type="button" class="tq-choice-btn" disabled="@_sending"
+                                            @onclick="ChooseMcAsync">@Tr("ai.qmode.mc")</button>
+                                    <button type="button" class="tq-choice-btn" disabled="@_sending"
+                                            @onclick="ChooseIdAsync">@Tr("ai.qmode.id")</button>
+                                    <button type="button" class="tq-choice-btn" disabled="@_sending"
+                                            @onclick="ChooseBothAsync">@Tr("ai.qmode.both")</button>
+                                </div>
+                            }
+                            @if (msg.Shortcuts.Count > 0)
+                            {
+                                <div class="tq-chat-links">
+                                    @foreach (var s in msg.Shortcuts)
+                                    {
+                                        <a class="tq-shortcut @s.Kind" href="@s.Href">@s.Label</a>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (_sending)
+                {
+                    <div class="tq-msg assistant">
+                        <TaraOwlMascot Pose="think" Anim="think" Size="38" />
+                        <div class="tq-bubble">@Tr("chat.thinking")</div>
+                    </div>
+                }
+            </div>
         </div>
 
         <div class="tq-chat-bar">
@@ -106,6 +109,7 @@ else
     private bool _sending;
     private int _used;
     private int _limit = 30;
+    private bool _shouldScroll = true;
 
     private string OwlPose => _sending ? "think" : "wave";
     private string OwlAnim => _sending ? "think" : "wave";
@@ -118,27 +122,53 @@ else
     {
         Session.OnChanged += OnSessionChanged;
         if (AutoExpand)
+        {
             Session.SetHomeExpanded(true);
+            _shouldScroll = true;
+        }
 
         (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Session.IsHomeExpanded && (_shouldScroll || firstRender))
+        {
+            _shouldScroll = false;
+            try
+            {
+                await JS.InvokeVoidAsync("tqScrollChat", "tq-chat-scroll");
+            }
+            catch { }
+        }
     }
 
     private void OnSessionChanged() => _ = InvokeAsync(async () =>
     {
         if (Session.IsHomeExpanded)
+        {
             (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
+            _shouldScroll = true;
+        }
         StateHasChanged();
     });
 
     private Task SubmitBarAsync() => SendTextAsync(_input);
     private Task SubmitExpandedAsync() => SendTextAsync(_input);
+
     private Task QuickSubjectsAsync() => SendTextAsync(Tr("chat.chip.subjects"));
     private Task QuickCreateAsync() => SendTextAsync(Tr("chat.chip.create.prompt"));
     private Task QuickMotivateAsync() => SendTextAsync(Tr("chat.chip.motivate"));
+
     private Task ChooseMcAsync() => ChooseFormatAsync("multiple_choice");
     private Task ChooseIdAsync() => ChooseFormatAsync("identification");
     private Task ChooseBothAsync() => ChooseFormatAsync("both");
-    private void ClearChat() => Session.Clear();
+
+    private void ClearChat()
+    {
+        Session.Clear();
+        _shouldScroll = true;
+    }
 
     private async Task SendTextAsync(string prompt)
     {
@@ -148,7 +178,9 @@ else
 
         _input = "";
         _sending = true;
+        _shouldScroll = true;
         StateHasChanged();
+
         try
         {
             await Chat.SendMessageAsync(UserId, IsAuthenticated, Lang, q);
@@ -157,6 +189,8 @@ else
         finally
         {
             _sending = false;
+            _shouldScroll = true;
+            StateHasChanged();
         }
     }
 
@@ -164,7 +198,9 @@ else
     {
         if (_sending) return;
         _sending = true;
+        _shouldScroll = true;
         StateHasChanged();
+
         try
         {
             await Chat.SelectQuizFormatAsync(UserId, IsAuthenticated, Lang, mode);
@@ -173,6 +209,8 @@ else
         finally
         {
             _sending = false;
+            _shouldScroll = true;
+            StateHasChanged();
         }
     }
 

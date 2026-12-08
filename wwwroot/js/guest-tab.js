@@ -1,8 +1,9 @@
-// TaraQuiz Guest Tab Manager:
-// 1. Guest data is preserved in this tab across browsing and navigation.
+// TaraQuiz Tab & Guest Manager:
+// 1. Guest data is preserved across browsing and navigation in this tab.
 // 2. Opening TaraQuiz in a second tab evicts the guest session, and this tab refreshes after 15 seconds.
 // 3. Opening external/blank tabs (Facebook, Google, etc.) does NOT affect the guest session.
 // 4. Closing the guest tab, or staying inactive for 1 hour, clears the guest data.
+// 5. Automatic scrolling for TaraOwl chat to keep up with latest messages.
 (function () {
     var TAB_KEY = "tq_tab_id";
     var GUEST_OWNER_KEY = "tq_guest_owner";
@@ -15,6 +16,19 @@
 
     var EVICTION_COUNTDOWN_SEC = 15;
     var INACTIVITY_LIMIT_MS = 60 * 60 * 1000; // 1 hour
+
+    // Global scroll helper for Blazor chat
+    window.tqScrollChat = function (elementId) {
+        try {
+            var el = document.getElementById(elementId || "tq-chat-scroll");
+            if (el) {
+                el.scrollTop = el.scrollHeight;
+                setTimeout(function () {
+                    el.scrollTop = el.scrollHeight;
+                }, 50);
+            }
+        } catch (e) { }
+    };
 
     var channel = null;
     try {
@@ -176,7 +190,6 @@
     function initTab() {
         var pageGuest = getPageGuestToken();
         if (!pageGuest) {
-            // Not a guest account. Do nothing.
             return;
         }
 
@@ -194,7 +207,6 @@
             activeTab = localStorage.getItem(ACTIVE_TAB_KEY) || "";
         } catch (e) { }
 
-        // Scenario 1: This tab just finished onboarding or was explicitly granted ownership
         if (adopting === "1" || !activeTab || activeTab === tabId) {
             try {
                 sessionStorage.setItem(GUEST_OWNER_KEY, pageGuest);
@@ -205,7 +217,6 @@
             return;
         }
 
-        // Scenario 2: This tab already owns this guest account and is navigating inside it
         if (ownGuest === pageGuest) {
             try {
                 localStorage.setItem(ACTIVE_TAB_KEY, tabId);
@@ -214,19 +225,15 @@
             return;
         }
 
-        // Scenario 3: TaraQuiz was opened in a second tab!
         if (isTabAlive(activeTab)) {
-            // Tab 1 is currently open! Evict Tab 1, clear guest on server, and reload Tab 2 cleanly.
             broadcastEviction(pageGuest);
             clearServerGuestAndReload();
             return;
         }
 
-        // Scenario 4: Tab 1 was closed earlier! Clear leftover guest cookie and start fresh.
         clearServerGuestAndReload();
     }
 
-    // Listen to eviction broadcast from 2nd tab
     if (channel) {
         channel.onmessage = function (ev) {
             if (ev && ev.data && ev.data.type === "EVICT_GUEST" && ev.data.from !== tabId) {
@@ -253,7 +260,6 @@
         }
     });
 
-    // Mark adopting when submitting /welcome/complete
     document.addEventListener("submit", function (ev) {
         var form = ev.target;
         if (form && form.action && form.action.toLowerCase().indexOf("/welcome/complete") !== -1) {

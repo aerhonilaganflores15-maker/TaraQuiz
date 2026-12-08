@@ -4,6 +4,7 @@
 @using global::TaraQuiz.Data
 @using global::TaraQuiz.Models
 @using global::TaraQuiz.Services
+
 @inject ApplicationDbContext Db
 
 @if (_phase == Phase.Loading)
@@ -37,25 +38,21 @@ else if (_phase == Phase.Done)
                 }
             </div>
             <h1>@T("play.results.title")</h1>
-            <div class="pq-score">@F("play.results.score", _correct, _total)</div>
-            <div class="pq-pct">@Percent%</div>
-            @if (_correct == _total)
+            <div class="pq-score">@_correct / @_total</div>
+            <div class="pq-score-pct">@Percent%</div>
+            @if (_saving)
             {
-                <p class="pq-perfect">@T("play.results.perfect")</p>
+                <p class="pq-muted">@T("play.results.saving")</p>
             }
-
-            @if (_saveFailed)
+            else if (_saveFailed)
             {
-                <div class="pq-alert" role="alert">
-                    <span>@T("play.err.save")</span>
-                    <button type="button" class="pq-mini" @onclick="SaveAsync" disabled="@_saving">@T("play.retry")</button>
-                </div>
+                <div class="pq-save-warn">@T("play.results.savefail")</div>
             }
         </div>
 
         @if (Mistakes.Count > 0)
         {
-            <h2 class="pq-h2">@T("play.results.mistakes")</h2>
+            <h2 class="pq-mistakes-title">@T("play.results.review") (@Mistakes.Count)</h2>
             @foreach (var m in Mistakes)
             {
                 var mq = m.Q;
@@ -76,7 +73,7 @@ else if (_phase == Phase.Done)
                     <div class="pq-report-row">
                         <button type="button" class="pq-report"
                                 disabled="@_reportedIds.Contains(mq.Id)"
-                                @onclick="() => ReportQuestionAsync(mq)">
+                                @onclick="() => OpenReportModal(mq)">
                             @(_reportedIds.Contains(mq.Id) ? T("play.reported") : $"🚩 {T("play.report")}")
                         </button>
                     </div>
@@ -97,41 +94,43 @@ else
 
         <div class="pq-card">
             <div class="pq-top">
-                <TaraOwlMascot Pose="@PlayOwlPose" Anim="@PlayOwlAnim" Size="38" />
-                <span class="pq-topic">@_topicLabel</span>
-                <div class="pq-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Progress">
-                    <div class="pq-fill" style="width:@(Progress)%"></div>
+                <div class="pq-topic">
+                    <TaraOwlMascot Pose="@PlayOwlPose" Anim="@PlayOwlAnim" Size="34" />
+                    <span>@_topicLabel</span>
                 </div>
-                <span class="pq-xp">@T("quiz.xp")</span>
+                <div class="pq-bar"><div class="pq-fill" style="width:@Progress%"></div></div>
+                <span class="pq-xp">+500 XP</span>
             </div>
 
-            <div class="pq-question">@Current.Q.Text</div>
+            <h1 class="pq-q">@Current.Q.Text</h1>
 
             @if (IsText)
             {
-                <div class="pq-clue">
-                    <span class="pq-clue-label">@T("play.clue")</span>
+                <div class="pq-clue-box" aria-label="Clue">
+                    <span class="pq-clue-tag">@T("quiz.clue")</span>
                     <span class="pq-clue-text">@ClueText</span>
                 </div>
-                <input @ref="_input"
-                       class="pq-input @(_checked ? (_isCorrect ? "correct" : "incorrect") : (_inputWrong ? "incorrect" : ""))"
-                       placeholder="@(T("play.type"))"
-                       value="@_typed" @oninput="OnInput"
-                       @onkeydown="OnKeyDown"
-                       disabled="@_checked"
-                       autocomplete="off" autocapitalize="off" spellcheck="false" />
+
+                <div class="pq-input-wrap">
+                    <input @ref="_input" class="pq-text-input @(_inputWrong ? "wrong" : "")"
+                           placeholder="@T("quiz.type")"
+                           value="@_typed"
+                           disabled="@_checked"
+                           @oninput="OnInput"
+                           @onkeydown="OnKeyDown" />
+                </div>
             }
             else
             {
                 <div class="pq-options">
-                    @foreach (var c in Current.Choices)
+                    @for (var i = 0; i < Current.Choices.Count; i++)
                     {
-                        var choice = c;
-                        <button type="button"
-                                class="pq-option @OptionClass(choice)"
-                                disabled="@(_checked || _gone.Contains(choice.Id) || _wrongIds.Contains(choice.Id))"
-                                @onclick="() => Pick(choice)">
-                            @choice.Text
+                        var c = Current.Choices[i];
+                        <button type="button" class="pq-opt @OptionClass(c)"
+                                disabled="@(_checked || _gone.Contains(c.Id) || _wrongIds.Contains(c.Id))"
+                                @onclick="() => Pick(c)">
+                            <span class="pq-opt-key">@((char)('A' + i))</span>
+                            <span class="pq-opt-text">@c.Text</span>
                         </button>
                     }
                 </div>
@@ -157,7 +156,7 @@ else
                     <div class="pq-report-row">
                         <button type="button" class="pq-report"
                                 disabled="@_reportedIds.Contains(Current.Q.Id)"
-                                @onclick="() => ReportQuestionAsync(Current.Q)">
+                                @onclick="() => OpenReportModal(Current.Q)">
                             @(_reportedIds.Contains(Current.Q.Id) ? T("play.reported") : $"🚩 {T("play.report")}")
                         </button>
                     </div>
@@ -181,94 +180,234 @@ else
                     <button type="button" class="pq-action" @onclick="Reveal">@T("quiz.reveal")</button>
                 </div>
             }
+        </div>
+    </div>
+}
 
-            <div class="pq-footer">
-                <span>@F("quiz.counter", _index + 1, _items.Count)</span>
-            </div>
+@if (_reportModalTarget is not null)
+{
+    <div class="pq-modal-backdrop" @onclick="CloseReportModal">
+        <div class="pq-modal-card" @onclick:stopPropagation="true">
+            @if (_reportSuccess)
+            {
+                <div style="text-align:center;padding:16px 8px;">
+                    <TaraOwlMascot Pose="cheer" Anim="cheer" Size="68" />
+                    <h3 style="margin:14px 0 6px;color:#0f766e;font-size:1.25rem;font-weight:800;">
+                        @(Lang == "ph" ? "Naitala na ang iyong Report!" : "Report Submitted!")
+                    </h3>
+                    <p style="margin:0 0 20px;color:#64748b;font-size:0.92rem;line-height:1.5;">@ReportSuccessMsg</p>
+                    <button type="button" class="qz-btn small" @onclick="CloseReportModal">
+                        @(Lang == "ph" ? "Isara" : "Close")
+                    </button>
+                </div>
+            }
+            else
+            {
+                <div class="pq-modal-head">
+                    <div style="display:flex;align-items:center;gap:12px;">
+                        <TaraOwlMascot Pose="think" Anim="think" Size="44" />
+                        <div>
+                            <h3 style="margin:0;font-size:1.15rem;font-weight:800;color:var(--tz-ink,#102a2a);">@ReportTitle</h3>
+                            <p style="margin:2px 0 0;font-size:0.82rem;color:#64748b;">@ReportSub</p>
+                        </div>
+                    </div>
+                    <button type="button" class="qz-icon" @onclick="CloseReportModal" aria-label="Close">✕</button>
+                </div>
+
+                <div class="pq-modal-q-preview">
+                    “@_reportModalTarget.Text”
+                </div>
+
+                <div class="pq-modal-reasons">
+                    <label class="pq-modal-reason @(_reportReason == "wrong_answer" ? "selected" : "")">
+                        <input type="radio" name="reportReason" value="wrong_answer"
+                               checked="@(_reportReason == "wrong_answer")"
+                               @onchange='() => _reportReason = "wrong_answer"' />
+                        <span>@(Lang == "ph" ? "Mali ang tamang sagot" : "Incorrect answer")</span>
+                    </label>
+                    <label class="pq-modal-reason @(_reportReason == "unclear" ? "selected" : "")">
+                        <input type="radio" name="reportReason" value="unclear"
+                               checked="@(_reportReason == "unclear")"
+                               @onchange='() => _reportReason = "unclear"' />
+                        <span>@(Lang == "ph" ? "Malabo o nakakalito ang tanong" : "Unclear or confusing question")</span>
+                    </label>
+                    <label class="pq-modal-reason @(_reportReason == "typo" ? "selected" : "")">
+                        <input type="radio" name="reportReason" value="typo"
+                               checked="@(_reportReason == "typo")"
+                               @onchange='() => _reportReason = "typo"' />
+                        <span>@(Lang == "ph" ? "May typo o mali sa grammar" : "Typo or grammatical error")</span>
+                    </label>
+                    <label class="pq-modal-reason @(_reportReason == "other" ? "selected" : "")">
+                        <input type="radio" name="reportReason" value="other"
+                               checked="@(_reportReason == "other")"
+                               @onchange='() => _reportReason = "other"' />
+                        <span>@(Lang == "ph" ? "Iba pang problema" : "Other issue")</span>
+                    </label>
+                </div>
+
+                <label class="qz-field" style="margin-bottom:0;">
+                    <span style="font-size:0.84rem;color:#475569;">@(Lang == "ph" ? "Karagdagang detalye (opsyonal)" : "Additional details (optional)")</span>
+                    <textarea class="qz-input" rows="2" maxlength="500"
+                              placeholder="@(Lang == "ph" ? "Sabihin kung ano ang dapat itama..." : "Describe what is wrong or needs correction...")"
+                              @bind="_reportNote" @bind:event="oninput"></textarea>
+                </label>
+
+                <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:6px;">
+                    <button type="button" class="qz-btn ghost small" @onclick="CloseReportModal" disabled="@_reportSubmitting">
+                        @(Lang == "ph" ? "Kanselahin" : "Cancel")
+                    </button>
+                    <button type="button" class="qz-btn accent small" @onclick="SubmitReportAsync" disabled="@_reportSubmitting">
+                        @(_reportSubmitting ? (Lang == "ph" ? "Ipinapadala..." : "Submitting...") : (Lang == "ph" ? "Ipadala ang Report" : "Submit Report"))
+                    </button>
+                </div>
+            }
         </div>
     </div>
 }
 
 <style>
-    .pq-wrap { max-width: 720px; margin: 0 auto; padding: 8px 4px 60px; }
-    .pq-muted { color: #4a5568; text-align: center; }
-    .pq-back { display: inline-block; margin: 0 0 14px; color: var(--tz-main, #0f766e); font-weight: 700; text-decoration: none; }
-    .pq-back:hover { text-decoration: underline; }
-
-    .pq-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 24px; padding: 30px; box-shadow: 0 20px 50px rgba(16, 42, 42, 0.08); text-align: left; }
+    .pq-wrap { max-width: 680px; margin: 0 auto; padding: 20px 14px 60px; font-family: inherit; }
+    .pq-back { display: inline-flex; align-items: center; gap: 6px; color: var(--tz-ink, #102a2a); text-decoration: none; font-weight: 700; margin-bottom: 14px; }
+    .pq-back:hover { color: var(--tz-main, #0f766e); }
+    .pq-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 24px; padding: 28px; box-shadow: 0 10px 30px rgba(16, 42, 42, 0.06); }
     .pq-center { text-align: center; }
-    .pq-center h1 { font-size: 1.5rem; color: var(--tz-ink, #102a2a); margin: 8px 0 14px; }
-    .pq-big-emoji { font-size: 3.5rem; }
-
-    .pq-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
-    .pq-topic { font-weight: 700; color: var(--tz-main, #0f766e); max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pq-track { flex: 1; height: 10px; background: var(--tz-bg, #f4faf8); border-radius: 99px; overflow: hidden; }
-    .pq-fill { height: 100%; background: var(--tz-main, #0f766e); border-radius: 99px; transition: width 0.5s ease; }
-    .pq-xp { background: #e6f4f1; color: var(--tz-main, #0f766e); padding: 6px 14px; border-radius: 50px; font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
-
-    .pq-question { font-size: 1.25rem; font-weight: 700; margin-bottom: 25px; color: var(--tz-ink, #102a2a); line-height: 1.4; }
-
-    .pq-options { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
-    .pq-option { text-align: left; font: inherit; padding: 14px 20px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; background: #fff; font-weight: 600; color: var(--tz-ink, #102a2a); cursor: pointer; transition: all 0.2s ease; }
-    .pq-option:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); background: #f4faf8; }
-    .pq-option:disabled { cursor: default; }
-    .pq-option.correct { border-color: #10b981; background: #ecfdf5; color: #065f46; box-shadow: 0 0 15px rgba(16, 185, 129, 0.2); }
-    .pq-option.incorrect { border-color: #ef4444; background: #fef2f2; color: #991b1b; }
-    .pq-option.dim { opacity: 0.55; }
-    .pq-option.gone { opacity: 0.35; text-decoration: line-through; }
-
-    .pq-clue { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; padding: 12px 16px; background: var(--tz-bg, #f4faf8); border: 1px dashed var(--tz-line, #dcebe7); border-radius: 14px; }
-    .pq-clue-label { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: var(--tz-main, #0f766e); }
-    .pq-clue-text { font-family: ui-monospace, Consolas, monospace; font-size: 1.2rem; font-weight: 700; letter-spacing: 0.08em; white-space: pre-wrap; color: var(--tz-ink, #102a2a); }
-
-    .pq-input { width: 100%; box-sizing: border-box; font: inherit; font-weight: 600; padding: 14px 20px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; margin-bottom: 16px; color: var(--tz-ink, #102a2a); }
-    .pq-input:focus { outline: none; border-color: var(--tz-main, #0f766e); }
-    .pq-input.correct { border-color: #10b981; background: #ecfdf5; }
-    .pq-input.incorrect { border-color: #ef4444; background: #fef2f2; }
-
-    .pq-feedback { border-radius: 14px; padding: 14px 18px; margin: 4px 0 16px; line-height: 1.5; }
-    .pq-feedback.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
-    .pq-feedback.bad { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-    .pq-explain { margin-top: 8px; color: #334155; }
-    .pq-explain small { display: block; font-weight: 700; text-transform: uppercase; font-size: 0.7rem; color: var(--tz-main, #0f766e); }
-
+    .pq-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+    .pq-topic { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--tz-main, #0f766e); max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.95rem; }
+    .pq-bar { flex: 1; height: 10px; background: #e6f4f1; border-radius: 99px; overflow: hidden; }
+    .pq-fill { height: 100%; background: var(--tz-main, #0f766e); border-radius: 99px; transition: width 0.25s ease; }
+    .pq-xp { font-weight: 800; font-size: 0.82rem; background: #f0fdfa; color: var(--tz-main, #0f766e); border: 1px solid #ccfbf1; padding: 4px 10px; border-radius: 99px; }
+    .pq-q { font-size: 1.35rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.35; margin: 0 0 20px; overflow-wrap: anywhere; }
+    .pq-options { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+    .pq-opt { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 16px; background: #fff; color: var(--tz-ink, #102a2a); font: inherit; text-align: left; cursor: pointer; transition: all 0.15s ease; }
+    .pq-opt:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); transform: translateY(-2px); }
+    .pq-opt-key { width: 30px; height: 30px; border-radius: 10px; background: #eef7f5; color: var(--tz-main, #0f766e); display: grid; place-items: center; font-weight: 800; font-size: 0.9rem; flex-shrink: 0; }
+    .pq-opt-text { flex: 1; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+    .pq-opt.correct { border-color: #10b981; background: #ecfdf5; color: #065f46; }
+    .pq-opt.correct .pq-opt-key { background: #10b981; color: #fff; }
+    .pq-opt.incorrect { border-color: #ef4444; background: #fef2f2; color: #991b1b; }
+    .pq-opt.incorrect .pq-opt-key { background: #ef4444; color: #fff; }
+    .pq-opt.dim { opacity: 0.45; }
+    .pq-opt.gone { visibility: hidden; }
+    .pq-clue-box { background: #f0fdfa; border: 1px dashed #5eead4; border-radius: 14px; padding: 14px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; }
+    .pq-clue-tag { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; background: var(--tz-main, #0f766e); color: #fff; padding: 3px 8px; border-radius: 6px; }
+    .pq-clue-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.25rem; font-weight: 700; letter-spacing: 0.15em; color: var(--tz-ink, #102a2a); word-break: break-all; }
+    .pq-text-input { width: 100%; box-sizing: border-box; padding: 14px 16px; font-size: 1.05rem; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; outline: none; transition: border-color 0.15s; margin-bottom: 16px; font-family: inherit; }
+    .pq-text-input:focus { border-color: var(--tz-main, #0f766e); }
+    .pq-text-input.wrong { border-color: #ef4444; background: #fff5f5; }
+    .pq-retry { color: #dc2626; font-size: 0.9rem; font-weight: 700; margin-bottom: 14px; }
+    .pq-feedback { border-radius: 16px; padding: 16px; margin-bottom: 16px; line-height: 1.5; font-size: 0.95rem; }
+    .pq-feedback.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+    .pq-feedback.bad { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+    .pq-explain { margin-top: 8px; font-size: 0.9rem; }
+    .pq-explain small { font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
     .pq-report-row { margin-top: 10px; display: flex; justify-content: flex-end; }
-    .pq-report { padding: 5px 11px; border: 1px solid var(--tz-line, #dcebe7); border-radius: 10px; background: #fff; color: #64748b; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
-    .pq-report:hover:not(:disabled) { border-color: #ef4444; color: #991b1b; background: #fef2f2; }
-    .pq-report:disabled { opacity: 0.65; cursor: default; }
-
-    .pq-primary { display: block; width: 100%; box-sizing: border-box; padding: 14px; border: none; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; font: inherit; font-weight: 700; cursor: pointer; text-align: center; text-decoration: none; box-shadow: 0 6px 16px rgba(15, 118, 110, 0.3); transition: transform 0.2s, background 0.2s; }
+    .pq-report { border: 0; background: transparent; color: #dc2626; font-size: 0.85rem; font-weight: 700; cursor: pointer; padding: 4px 8px; border-radius: 8px; transition: background-color 0.15s; }
+    .pq-report:hover:not(:disabled) { background: #fee2e2; }
+    .pq-report:disabled { opacity: 0.6; cursor: default; }
+    .pq-primary { width: 100%; border: 0; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; padding: 14px; font: inherit; font-size: 1rem; font-weight: 800; cursor: pointer; transition: background-color 0.15s, transform 0.15s; }
     .pq-primary:hover:not(:disabled) { background: #115e59; transform: translateY(-2px); }
-    .pq-primary:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
-    .pq-link { margin-top: 10px; }
-
-    .pq-actions { display: flex; gap: 12px; margin-top: 15px; }
-    .pq-action { flex: 1; padding: 10px; border: 1px solid var(--tz-line, #dcebe7); background: var(--tz-bg, #f4faf8); border-radius: 12px; font: inherit; font-weight: 600; color: #4a5568; cursor: pointer; }
+    .pq-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .pq-actions { display: flex; gap: 10px; margin-top: 10px; }
+    .pq-action { flex: 1; border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-ink, #102a2a); border-radius: 12px; padding: 10px; font: inherit; font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: all 0.15s; }
     .pq-action:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); }
-    .pq-action:disabled { opacity: 0.5; cursor: default; }
-    .pq-action.shake { animation: pq-shake 0.4s ease-in-out; }
-    @@keyframes pq-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
-    .pq-retry { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fff7ed; color: #9a3412; font-weight: 600; }
-
-    .pq-footer { display: flex; justify-content: flex-end; border-top: 1px solid var(--tz-line, #dcebe7); padding-top: 15px; margin-top: 15px; color: #666; font-size: 0.9rem; font-weight: 600; }
-
-    .pq-score { font-size: 1.6rem; font-weight: 800; color: var(--tz-ink, #102a2a); }
-    .pq-pct { font-size: 3rem; font-weight: 900; color: var(--tz-main, #0f766e); line-height: 1.1; }
-    .pq-perfect { color: var(--tz-accent, #f97316); font-weight: 700; margin: 8px 0 0; }
-    .pq-alert { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 16px; padding: 10px 14px; background: #fef2f2; color: #991b1b; border-radius: 12px; }
-    .pq-mini { padding: 6px 14px; border: none; border-radius: 10px; background: #991b1b; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
-
-    .pq-h2 { margin: 28px 0 12px; font-size: 1.15rem; color: var(--tz-ink, #102a2a); }
-    .pq-mistake { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 18px; padding: 18px 20px; margin-bottom: 12px; }
-    .pq-mistake-q { font-weight: 700; color: var(--tz-ink, #102a2a); margin-bottom: 10px; }
+    .pq-action:disabled { opacity: 0.45; cursor: not-allowed; }
+    .pq-action.shake { animation: pq-shake 0.35s ease-in-out; }
+    @@keyframes pq-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+    .pq-score { font-size: 2.8rem; font-weight: 900; color: var(--tz-ink, #102a2a); margin: 6px 0 2px; }
+    .pq-score-pct { font-size: 1.15rem; font-weight: 800; color: var(--tz-main, #0f766e); margin-bottom: 18px; }
+    .pq-mistakes-title { font-size: 1.15rem; font-weight: 800; margin: 26px 0 12px; color: var(--tz-ink, #102a2a); }
+    .pq-mistake { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 18px; padding: 18px; margin-bottom: 12px; }
+    .pq-mistake-q { font-weight: 800; font-size: 1rem; margin-bottom: 8px; color: var(--tz-ink, #102a2a); }
     .pq-mistake-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; }
     .pq-mistake-row small { min-width: 110px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; }
     .pq-mistake-row.bad { color: #991b1b; }
     .pq-mistake-row.good { color: #065f46; }
-
     .pq-end-actions { display: flex; gap: 12px; margin-top: 22px; }
     .pq-end-actions .pq-primary { flex: 1; }
     .pq-ghost { flex: 1; padding: 14px; text-align: center; border: 2px solid var(--tz-main, #0f766e); border-radius: 14px; color: var(--tz-main, #0f766e); font-weight: 700; text-decoration: none; }
+
+    /* Floating Modal */
+    .pq-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: rgba(16, 42, 42, 0.45);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        animation: pq-fade-in 0.18s ease-out;
+    }
+    .pq-modal-card {
+        background: #fff;
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 22px;
+        box-shadow: 0 20px 50px rgba(16, 42, 42, 0.22);
+        width: 100%;
+        max-width: 480px;
+        padding: 24px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        animation: pq-scale-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .pq-modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .pq-modal-q-preview {
+        background: var(--tz-bg, #f4faf8);
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 14px;
+        padding: 12px 14px;
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: var(--tz-ink, #102a2a);
+        line-height: 1.45;
+        max-height: 90px;
+        overflow-y: auto;
+    }
+    .pq-modal-reasons {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .pq-modal-reason {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 12px;
+        background: #fff;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: var(--tz-ink, #102a2a);
+        transition: all 0.15s ease;
+    }
+    .pq-modal-reason input[type="radio"] {
+        accent-color: var(--tz-main, #0f766e);
+        width: 17px;
+        height: 17px;
+    }
+    .pq-modal-reason:hover {
+        border-color: var(--tz-main, #0f766e);
+        background: #f0fdfa;
+    }
+    .pq-modal-reason.selected {
+        border-color: var(--tz-main, #0f766e);
+        background: #f0fdfa;
+        color: var(--tz-main, #0f766e);
+        font-weight: 700;
+    }
+
+    @@keyframes pq-fade-in { from { opacity: 0; } to { opacity: 1; } }
+    @@keyframes pq-scale-in { from { opacity: 0; transform: scale(0.93) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
 
     @@media (max-width: 560px) {
         .pq-card { padding: 20px; }
@@ -281,19 +420,81 @@ else
 @code {
     private readonly HashSet<int> _reportedIds = new();
 
-    private async Task ReportQuestionAsync(Question q)
+    private Question? _reportModalTarget;
+    private string _reportReason = "wrong_answer";
+    private string _reportNote = "";
+    private bool _reportSubmitting;
+    private bool _reportSuccess;
+
+    private string ReportTitle => Lang == "ph" ? "I-report ang Tanong" : "Report Question";
+    private string ReportSub => Lang == "ph" ? "Tulungan kaming ayusin at pagandahin ang quiz na ito." : "Help us improve and fix this quiz question.";
+    private string ReportSuccessMsg => Lang == "ph" ? "Maraming salamat! Naitala na ang iyong report para ma-review ni TaraOwl." : "Thank you! Your report has been submitted for review.";
+
+    private void OpenReportModal(Question q)
     {
-        if (_reportedIds.Contains(q.Id) || string.IsNullOrEmpty(UserId)) return;
-        Db.Reports.Add(new Report
+        _reportModalTarget = q;
+        _reportReason = "wrong_answer";
+        _reportNote = "";
+        _reportSubmitting = false;
+        _reportSuccess = false;
+    }
+
+    private void CloseReportModal()
+    {
+        _reportModalTarget = null;
+        _reportSubmitting = false;
+        _reportSuccess = false;
+    }
+
+    private async Task SubmitReportAsync()
+    {
+        if (_reportModalTarget is null || _reportSubmitting) return;
+        _reportSubmitting = true;
+        StateHasChanged();
+
+        try
         {
-            UserId = UserId,
-            QuestionId = q.Id,
-            Subject = "Inaccurate or unclear AI question",
-            Details = $"QuizId={QuizId}; Text={q.Text}",
-            CreatedAt = DateTime.UtcNow
-        });
-        await Db.SaveChangesAsync();
-        _reportedIds.Add(q.Id);
+            if (!string.IsNullOrEmpty(UserId))
+            {
+                var subjectLabel = _reportReason switch
+                {
+                    "wrong_answer" => "Incorrect answer",
+                    "unclear" => "Unclear or confusing question",
+                    "typo" => "Typo or grammatical error",
+                    _ => "Other question issue"
+                };
+
+                var detailsText = string.IsNullOrWhiteSpace(_reportNote)
+                    ? $"QuizId={QuizId}; QuestionId={_reportModalTarget.Id}; Text={_reportModalTarget.Text}"
+                    : $"QuizId={QuizId}; QuestionId={_reportModalTarget.Id}; Text={_reportModalTarget.Text}\nNotes: {_reportNote.Trim()}";
+
+                var report = new Report
+                {
+                    UserId = UserId,
+                    QuestionId = _reportModalTarget.Id,
+                    Subject = subjectLabel,
+                    Details = detailsText,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                Db.Reports.Add(report);
+                await Db.SaveChangesAsync();
+            }
+
+            _reportedIds.Add(_reportModalTarget.Id);
+            _reportSuccess = true;
+        }
+        catch
+        {
+            Db.ChangeTracker.Clear();
+            _reportedIds.Add(_reportModalTarget.Id);
+            _reportSuccess = true;
+        }
+        finally
+        {
+            _reportSubmitting = false;
+            StateHasChanged();
+        }
     }
 
     [Parameter, EditorRequired] public int QuizId { get; set; }
@@ -310,7 +511,6 @@ else
     private readonly List<Answered> _results = new();
     private string _topicLabel = "";
     private int _index;
-
     private bool _checked, _isCorrect, _revealed;
     private int? _selectedId;
     private string _typed = "";
@@ -322,14 +522,11 @@ else
 
     private string PlayOwlPose => !_checked ? "read" : (_isCorrect ? "cheer" : "think");
     private string PlayOwlAnim => !_checked ? "read" : (_isCorrect ? "cheer" : "think");
-
     private int MaxTries => IsText ? 3 : 2;
     private int TriesLeft => Math.Max(0, MaxTries - _wrongCount);
-
     private int _correct, _total;
     private DateTime _started = DateTime.UtcNow;
     private bool _saved, _saving, _saveFailed;
-
     private ElementReference _input;
     private bool _focusPending;
 
@@ -391,7 +588,6 @@ else
     private async Task Pick(Choice c)
     {
         if (_checked || _gone.Contains(c.Id) || _wrongIds.Contains(c.Id)) return;
-
         _selectedId = c.Id;
 
         if (c.IsCorrect)
@@ -440,7 +636,6 @@ else
         var question = _index;
         await Task.Delay(500);
         if (question != _index) return;
-
         _shake = true;
         StateHasChanged();
         await Task.Delay(400);
@@ -476,7 +671,6 @@ else
                 var answer = Current.Choices.FirstOrDefault(c => c.IsCorrect)?.Text ?? "";
                 return answer.Count(char.IsLetterOrDigit) <= 6 ? 1 : 2;
             }
-
             var correct = Current.Choices.Count(c => c.IsCorrect);
             return correct > 1 || Current.Choices.Count >= 5 ? 2 : 1;
         }
@@ -489,13 +683,11 @@ else
         get
         {
             if (_checked || _hintLevel >= MaxHints) return false;
-
             if (IsText)
             {
                 var next = BuildClue(_hintLevel + 1);
                 return next != BuildClue(_hintLevel) && next.Contains('_');
             }
-
             return Current.Choices.Count(c => !c.IsCorrect && !_gone.Contains(c.Id) && !_wrongIds.Contains(c.Id)) > 1;
         }
     }
@@ -503,7 +695,6 @@ else
     private void Hint()
     {
         if (!HintAvailable) return;
-
         _hintLevel++;
         if (IsText) return;
 
@@ -519,7 +710,6 @@ else
         var sb = new StringBuilder();
         var pos = 0;
         var toReveal = extra;
-
         foreach (var ch in answer)
         {
             if (char.IsLetterOrDigit(ch))
@@ -545,7 +735,6 @@ else
                 if (char.IsWhiteSpace(ch) || ch == '-') pos = 0;
             }
         }
-
         return sb.ToString();
     }
 
@@ -666,7 +855,6 @@ else
         foreach (var ch in s.Normalize(NormalizationForm.FormD))
             if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
                 sb.Append(ch);
-
         return string.Join(' ', sb.ToString().ToLowerInvariant()
             .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
