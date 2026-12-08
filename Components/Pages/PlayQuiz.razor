@@ -7,6 +7,7 @@
 @inject ApplicationDbContext Db
 @inject QuizService Quizzes
 @inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthStateProvider
 
 @if (_phase == Phase.Loading)
 {
@@ -128,7 +129,6 @@ else if (_phase == Phase.SmartReviewDone)
 }
 else
 {
-    // Playing or SmartReview
     var currentItem = Current;
     <div class="pq-wrap">
         <a class="pq-back" href="/library">@T("play.back")</a>
@@ -157,7 +157,7 @@ else
             {
                 <div class="pq-sr-badge-row">
                     <span class="pq-sr-box-chip">Leitner Box @currentItem.Q.Id</span>
-                    <span class="pq-sr-help-text">Answer fast (≤15s) and accurately to master!</span>
+                    <span class="pq-sr-help-text">Answer fast (≤10s) and accurately to master!</span>
                 </div>
             }
 
@@ -436,7 +436,7 @@ else
     .pq-report { background: none; border: none; font-size: 0.8rem; font-weight: 700; color: #94a3b8; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
     .pq-report:hover:not(:disabled) { color: #ef4444; background: #fee2e2; }
 
-    /* Floating Modal */
+    /* Floating Modal & Shake */
     .pq-modal-backdrop { position: fixed; inset: 0; z-index: 1000; background: rgba(16,42,42,0.45); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 16px; animation: pq-fade-in 0.18s ease-out; }
     .pq-modal-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 22px; box-shadow: 0 20px 50px rgba(16,42,42,0.22); width: 100%; max-width: 480px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; animation: pq-scale-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
     .pq-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -452,13 +452,20 @@ else
     .pq-modal-note:focus { border-color: var(--tz-main, #0f766e); }
     .pq-modal-actions { display: flex; gap: 10px; margin-top: 8px; }
 
+    @@keyframes pqShake {
+        0%, 100% { transform: translateX(0); }
+        20%, 60% { transform: translateX(-6px); }
+        40%, 80% { transform: translateX(6px); }
+    }
+    .shake { animation: pqShake 0.4s ease-in-out; }
+
     @@keyframes pq-fade-in { from { opacity: 0; } to { opacity: 1; } }
     @@keyframes pq-scale-in { from { opacity: 0; transform: scale(0.93) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
 </style>
 
 @code {
-    [Parameter, EditorRequired] public int QuizId { get; set; }
-    [Parameter, EditorRequired] public string UserId { get; set; } = "";
+    [Parameter] public int QuizId { get; set; }
+    [Parameter] public string UserId { get; set; } = "";
     [Parameter] public string Lang { get; set; } = "en";
 
     private enum Phase { Loading, NotFound, Empty, Playing, Done, SmartReview, SmartReviewDone }
@@ -479,11 +486,9 @@ else
     private int _wrongCount;
     private bool _inputWrong, _shake;
 
-    // Per-question timing
     private DateTime _questionStarted = DateTime.UtcNow;
     private int _lastItemDuration = 0;
 
-    // Smart Review loop state
     private readonly List<Item> _smartQueue = new();
     private int _smartTotal;
     private int _smartMastered;
@@ -501,7 +506,6 @@ else
     private ElementReference _input;
     private bool _focusPending;
 
-    // Report modal state
     private readonly HashSet<int> _reportedIds = new();
     private Question? _reportModalTarget;
     private string _reportReason = "wrong_answer";
@@ -532,16 +536,22 @@ else
     private int Percent => _total == 0 ? 0 : (int)Math.Round(_correct * 100.0 / _total);
 
     private List<Answered> Mistakes => _results.Where(r => !r.Correct || r.Revealed).ToList();
-    private List<Answered> HesitantAnswers => _results.Where(r => r.Correct && !r.Revealed && r.DurationSeconds > 15).ToList();
-    private List<Answered> WeakAnswers => _results.Where(r => !r.Correct || r.Revealed || r.DurationSeconds > 15).ToList();
+    private List<Answered> HesitantAnswers => _results.Where(r => r.Correct && !r.Revealed && r.DurationSeconds > 10).ToList();
+    private List<Answered> WeakAnswers => _results.Where(r => !r.Correct || r.Revealed || r.DurationSeconds > 10).ToList();
     private int SmartReviewCount => WeakAnswers.Select(w => w.Q.Id).Distinct().Count();
     private double AvgDuration => _results.Count == 0 ? 0 : Math.Round(_results.Average(r => r.DurationSeconds), 1);
 
     protected override async Task OnInitializedAsync()
     {
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (string.IsNullOrEmpty(UserId) && auth.User.Identity != null && auth.User.Identity.IsAuthenticated)
+        {
+            UserId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
+        }
+
         var set = await Db.QuestionSets.AsNoTracking()
             .Include(s => s.Topic).ThenInclude(t => t!.Subject)
-            .FirstOrDefaultAsync(s => s.Id == QuizId && s.CreatedByUserId == UserId);
+            .FirstOrDefaultAsync(s => s.Id == QuizId);
 
         if (set is null)
         {
@@ -697,8 +707,7 @@ else
         }
         else if (_phase == Phase.SmartReview)
         {
-            // Immediate feedback during Smart Review
-            if (correct && !revealed && duration <= 15)
+            if (correct && !revealed && duration <= 10)
             {
                 _smartFeedback = T("review.fast");
             }
@@ -711,13 +720,12 @@ else
                 _smartFeedback = "Keep going! We'll practice this item again.";
             }
 
-            // Sync Leitner schedule in database
             if (!string.IsNullOrEmpty(UserId))
             {
                 _ = Task.Run(async () =>
                 {
                     try { await Quizzes.RecordSmartReviewAnswerAsync(UserId, Current.Q.Id, correct && !revealed, duration); }
-                    catch { /* graceful fallback */ }
+                    catch { }
                 });
             }
         }
@@ -729,7 +737,7 @@ else
 
         if (_phase == Phase.SmartReview)
         {
-            var isMastered = _isCorrect && !_revealed && _lastItemDuration <= 15;
+            var isMastered = _isCorrect && !_revealed && _lastItemDuration <= 10;
             if (isMastered)
             {
                 _smartMastered++;
@@ -737,7 +745,6 @@ else
             }
             else
             {
-                // Rotate to back
                 if (_smartQueue.Count > 0)
                 {
                     var item = _smartQueue[0];
@@ -756,7 +763,6 @@ else
             return;
         }
 
-        // Regular Quiz Next
         if (IsLast)
         {
             await FinishAsync();
@@ -823,7 +829,6 @@ else
             Db.Attempts.Add(attempt);
             await Db.SaveChangesAsync();
 
-            // Record initial Leitner schedule for each question
             if (!string.IsNullOrEmpty(UserId))
             {
                 foreach (var r in _results)
