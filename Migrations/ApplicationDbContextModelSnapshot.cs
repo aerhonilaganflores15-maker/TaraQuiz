@@ -430,6 +430,11 @@ namespace TaraQuiz.Migrations
                     b.Property<int>("AttemptId")
                         .HasColumnType("int");
 
+                    b.Property<int>("DurationSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<bool>("IsCorrect")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("tinyint(1)")
@@ -439,7 +444,9 @@ namespace TaraQuiz.Migrations
                         .HasColumnType("int");
 
                     b.Property<bool>("Revealed")
-                        .HasColumnType("tinyint(1)");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
 
                     b.Property<int?>("SelectedChoiceId")
                         .HasColumnType("int")
@@ -730,6 +737,10 @@ namespace TaraQuiz.Migrations
                         .HasColumnType("tinyint(1)")
                         .HasDefaultValue(true);
 
+                    b.Property<int?>("SubjectId")
+                        .HasColumnType("int")
+                        .HasColumnName("SubjectId");
+
                     b.Property<string>("UserId")
                         .IsRequired()
                         .HasColumnType("varchar(255)")
@@ -740,6 +751,8 @@ namespace TaraQuiz.Migrations
                         .HasColumnType("varchar(255)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SubjectId");
 
                     b.HasIndex("UserId");
 
@@ -892,10 +905,31 @@ namespace TaraQuiz.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("BoxNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<int>("ConsecutiveFastCorrect")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("IntervalDays")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(1);
+
+                    b.Property<bool>("IsMastered")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("LastReviewedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("NextReviewDate")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<int>("QuestionId")
                         .HasColumnType("int")
@@ -1229,6 +1263,11 @@ namespace TaraQuiz.Migrations
 
             modelBuilder.Entity("TaraQuiz.Models.ExamPlan", b =>
                 {
+                    b.HasOne("TaraQuiz.Models.Subject", "Subject")
+                        .WithMany("ExamPlans")
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.HasOne("TaraQuiz.Data.ApplicationUser", null)
                         .WithMany("ExamPlans")
                         .HasForeignKey("UserId")
@@ -1240,6 +1279,8 @@ namespace TaraQuiz.Migrations
                         .HasForeignKey("UserId1")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Subject");
 
                     b.Navigation("User");
                 });
@@ -1435,6 +1476,8 @@ namespace TaraQuiz.Migrations
 
             modelBuilder.Entity("TaraQuiz.Models.Subject", b =>
                 {
+                    b.Navigation("ExamPlans");
+
                     b.Navigation("Topics");
                 });
 

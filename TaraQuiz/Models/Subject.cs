@@ -19,5 +19,8 @@ namespace TaraQuiz.Models
 
         // Navigation properties
         public virtual ICollection<Topic> Topics { get; set; } = new List<Topic>();
+
+        // NEW (Batch 5): Exam plans associated with this subject
+        public virtual ICollection<ExamPlan> ExamPlans { get; set; } = new List<ExamPlan>();
     }
 }

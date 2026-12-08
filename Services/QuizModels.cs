@@ -16,7 +16,6 @@ public sealed class ChoiceInput
 public sealed class QuestionInput
 {
     public Guid Key { get; } = Guid.NewGuid();
-
     public string? SourcePassage { get; set; }
 
     /// <summary>MultipleChoice or Identification.</summary>
@@ -27,6 +26,7 @@ public sealed class QuestionInput
 
     // Multiple choice
     public List<ChoiceInput> Choices { get; set; } = new();
+
     /// <summary>Position of the correct choice in <see cref="Choices"/>, or -1 if none is picked yet.</summary>
     public int Correct { get; set; } = -1;
 
@@ -81,3 +81,49 @@ public sealed record LibraryItem(
     string? SubjectName,
     string? SubjectColor,
     int QuestionCount);
+
+// ---------------------------------------------------------------------------
+// NEW (Batch 5): Smart Review, Weak Topics, & Exam Schedule Records
+// ---------------------------------------------------------------------------
+
+public sealed record WeakTopicInfo(
+    int TopicId,
+    string TopicName,
+    string SubjectName,
+    string SubjectColor,
+    int AccuracyPct,
+    int TotalAttempts,
+    int? SampleQuizId);
+
+public sealed record ExamPlanInfo(
+    int Id,
+    int? SubjectId,
+    string? SubjectName,
+    string? SubjectColor,
+    DateTime ExamDate,
+    int DaysRemaining,
+    int DailyQuestionCount);
+
+public sealed record SmartReviewSummary(
+    int DueCount,
+    int TotalMastered,
+    int? UrgentExamDays,
+    string? UrgentSubjectName);
+
+public sealed record SmartReviewChoice(
+    int Id,
+    string Text,
+    bool IsCorrect);
+
+public sealed record SmartReviewItem(
+    int QuestionId,
+    string QuestionText,
+    string? Explanation,
+    QuestionType Type,
+    string? CorrectAnswerText,
+    List<SmartReviewChoice> Choices,
+    int BoxNumber,
+    int DurationSeconds,
+    string? TopicName,
+    string? SubjectName,
+    string? SubjectColor);

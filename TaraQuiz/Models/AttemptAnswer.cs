@@ -9,11 +9,15 @@ namespace TaraQuiz.Models
         public int Id { get; set; }
 
         public int AttemptId { get; set; }
+
         [ForeignKey("AttemptId")]
         public virtual Attempt Attempt { get; set; } = null!;
 
-        // NEW (Batch 3): which question this answer belongs to
+        // Which question this answer belongs to
         public int? QuestionId { get; set; }
+
+        [ForeignKey("QuestionId")]
+        public virtual Question? Question { get; set; }
 
         public int? SelectedChoiceId { get; set; }
 
@@ -22,7 +26,10 @@ namespace TaraQuiz.Models
 
         public bool IsCorrect { get; set; } = false;
 
-        // NEW (Batch 3): true if the player used Reveal (always counted wrong)
+        // True if the player used Reveal (always counted wrong)
         public bool Revealed { get; set; } = false;
+
+        // NEW (Batch 5): Time spent answering this specific question (in seconds)
+        public int DurationSeconds { get; set; } = 0;
     }
 }

@@ -36,8 +36,8 @@ namespace TaraQuiz.Data
             base.OnModelCreating(builder);
 
             builder.Entity<ApplicationUser>()
-            .Property(u => u.IsProfilePrivate)
-            .HasDefaultValue(true);
+                .Property(u => u.IsProfilePrivate)
+                .HasDefaultValue(true);
 
             // Subject configuration
             builder.Entity<Subject>(entity =>
@@ -57,10 +57,12 @@ namespace TaraQuiz.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Name).IsRequired().HasMaxLength(100);
                 entity.Property(e => e.Description).HasMaxLength(500);
+
                 entity.HasOne(t => t.Subject)
                     .WithMany(s => s.Topics)
                     .HasForeignKey(t => t.SubjectId)
                     .OnDelete(DeleteBehavior.Cascade);
+
                 entity.HasIndex(e => new { e.SubjectId, e.Name });
             });
 
@@ -75,6 +77,7 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.FilePath).IsRequired().HasMaxLength(500);
                 entity.Property(e => e.ExtractedText).HasColumnType("longtext");
                 entity.Property(e => e.UploadedByUserId).HasMaxLength(450);
+
                 entity.HasOne<ApplicationUser>()
                     .WithMany(u => u.UploadedDocuments)
                     .HasForeignKey(d => d.UploadedByUserId)
@@ -90,14 +93,17 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.Description).HasMaxLength(500);
                 entity.Property(e => e.ShareCode).HasMaxLength(8);
                 entity.Property(e => e.IsPrivate).HasDefaultValue(true);
+
                 entity.HasOne(qs => qs.CreatedByUser)
                     .WithMany(u => u.CreatedQuestionSets)
                     .HasForeignKey(qs => qs.CreatedByUserId)
                     .OnDelete(DeleteBehavior.SetNull);
+
                 entity.HasOne(qs => qs.Topic)
                     .WithMany(t => t.QuestionSets)
                     .HasForeignKey(qs => qs.TopicId)
                     .OnDelete(DeleteBehavior.Cascade);
+
                 entity.HasIndex(e => new { e.TopicId, e.IsPrivate });
             });
 
@@ -112,10 +118,12 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.Type).HasMaxLength(30);
                 entity.Property(e => e.Language).HasMaxLength(20);
                 entity.Property(e => e.SourcePassage).HasColumnType("longtext");
+
                 entity.HasOne(q => q.QuestionSet)
                     .WithMany(qs => qs.Questions)
                     .HasForeignKey(q => q.QuestionSetId)
                     .OnDelete(DeleteBehavior.Cascade);
+
                 entity.HasOne(q => q.Topic)
                     .WithMany(t => t.Questions)
                     .HasForeignKey(q => q.TopicId)
@@ -129,6 +137,7 @@ namespace TaraQuiz.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Text).IsRequired().HasMaxLength(500);
                 entity.Property(e => e.IsCorrect).HasDefaultValue(false);
+
                 entity.HasOne(c => c.Question)
                     .WithMany(q => q.Choices)
                     .HasForeignKey(c => c.QuestionId)
@@ -143,15 +152,16 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.Score).HasColumnType("decimal(5,2)");
                 entity.Property(e => e.TimeSpentSeconds).HasColumnType("int");
                 entity.Property(e => e.IsCompleted).HasDefaultValue(false);
+
                 entity.HasOne(a => a.User)
                     .WithMany(u => u.Attempts)
                     .HasForeignKey(a => a.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
+
                 entity.HasOne(a => a.QuestionSet)
                     .WithMany()
                     .HasForeignKey(a => a.QuestionSetId)
                     .OnDelete(DeleteBehavior.SetNull);
-                entity.Property(a => a.QuestionSetId).HasColumnName("QuestionSetId");
             });
 
             // AttemptAnswer configuration
@@ -159,18 +169,20 @@ namespace TaraQuiz.Data
             {
                 entity.ToTable("AttemptAnswers");
                 entity.HasKey(e => e.Id);
-                entity.Property(e => e.SelectedChoiceId).HasColumnName("SelectedChoiceId");
                 entity.Property(e => e.AnswerText).HasMaxLength(500);
                 entity.Property(e => e.IsCorrect).HasDefaultValue(false);
+                entity.Property(e => e.Revealed).HasDefaultValue(false);
+                entity.Property(e => e.DurationSeconds).HasDefaultValue(0);
+
                 entity.HasOne(aa => aa.Attempt)
                     .WithMany(a => a.Answers)
                     .HasForeignKey(aa => aa.AttemptId)
                     .OnDelete(DeleteBehavior.Cascade);
+
                 entity.HasOne<Choice>()
                     .WithMany()
                     .HasForeignKey(aa => aa.SelectedChoiceId)
                     .OnDelete(DeleteBehavior.SetNull);
-                entity.Property(aa => aa.SelectedChoiceId).HasColumnName("SelectedChoiceId");
             });
 
             // ReviewSchedule configuration
@@ -178,19 +190,23 @@ namespace TaraQuiz.Data
             {
                 entity.ToTable("ReviewSchedules");
                 entity.HasKey(e => e.Id);
+                entity.Property(e => e.BoxNumber).HasDefaultValue(1);
                 entity.Property(e => e.IntervalDays).HasDefaultValue(1);
+                entity.Property(e => e.ConsecutiveFastCorrect).HasDefaultValue(0);
+                entity.Property(e => e.IsMastered).HasDefaultValue(false);
+
                 entity.HasOne<ApplicationUser>()
                     .WithMany(u => u.ReviewSchedules)
                     .HasForeignKey(rs => rs.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
+
                 entity.HasOne<Question>()
                     .WithMany()
                     .HasForeignKey(rs => rs.QuestionId)
                     .OnDelete(DeleteBehavior.Cascade);
-                entity.Property(rs => rs.QuestionId).HasColumnName("QuestionId");
             });
 
-            // ExamPlan configuration
+            // ExamPlan configuration (Explicitly mapped to prevent shadow properties)
             builder.Entity<ExamPlan>(entity =>
             {
                 entity.ToTable("ExamPlans");
@@ -198,11 +214,16 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.ExamDate).IsRequired();
                 entity.Property(e => e.DailyQuestionCount).HasDefaultValue(5);
                 entity.Property(e => e.IsActive).HasDefaultValue(true);
-                entity.HasOne<ApplicationUser>()
+
+                entity.HasOne(ep => ep.User)
                     .WithMany(u => u.ExamPlans)
                     .HasForeignKey(ep => ep.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
-                entity.Property(ep => ep.UserId).HasColumnName("UserId");
+
+                entity.HasOne(ep => ep.Subject)
+                    .WithMany(s => s.ExamPlans)
+                    .HasForeignKey(ep => ep.SubjectId)
+                    .OnDelete(DeleteBehavior.Cascade);
             });
 
             // Badge configuration
@@ -221,10 +242,12 @@ namespace TaraQuiz.Data
             {
                 entity.ToTable("UserBadges");
                 entity.HasKey(e => new { e.UserId, e.BadgeId });
+
                 entity.HasOne<ApplicationUser>()
                     .WithMany(u => u.EarnedBadges)
                     .HasForeignKey(ub => ub.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
+
                 entity.HasOne<Badge>()
                     .WithMany(b => b.UserBadges)
                     .HasForeignKey(ub => ub.BadgeId)
@@ -238,10 +261,12 @@ namespace TaraQuiz.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Subject).HasMaxLength(200);
                 entity.Property(e => e.Details).HasColumnType("longtext");
+
                 entity.HasOne<ApplicationUser>()
                     .WithMany(u => u.Reports)
                     .HasForeignKey(r => r.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
+
                 entity.HasOne<Question>()
                     .WithMany()
                     .HasForeignKey(r => r.QuestionId)
@@ -258,11 +283,11 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.Status).HasMaxLength(30);
                 entity.Property(e => e.RequestJson).HasColumnType("longtext");
                 entity.Property(e => e.ResponseJson).HasColumnType("longtext");
+
                 entity.HasOne<ApplicationUser>()
                     .WithMany(u => u.AiJobs)
                     .HasForeignKey(a => a.CreatedByUserId)
                     .OnDelete(DeleteBehavior.SetNull);
-                entity.Property(e => e.CreatedByUserId).HasColumnName("CreatedByUserId");
             });
 
             // AiUsageLog configuration
@@ -274,11 +299,11 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.Model).HasMaxLength(100);
                 entity.Property(e => e.TokensUsed).HasColumnType("int");
                 entity.Property(e => e.Cost).HasColumnType("decimal(10,6)");
+
                 entity.HasOne<ApplicationUser>()
                     .WithMany(u => u.AiUsageLogs)
                     .HasForeignKey(a => a.UserId)
                     .OnDelete(DeleteBehavior.SetNull);
-                entity.Property(e => e.UserId).HasColumnName("UserId");
             });
 
             // DuelRoom configuration
@@ -291,10 +316,12 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.MaxPlayers).HasDefaultValue(2);
                 entity.Property(e => e.Mode).HasMaxLength(30);
                 entity.Property(e => e.Status).HasMaxLength(30).HasDefaultValue("lobby");
+
                 entity.HasOne<ApplicationUser>()
                     .WithMany(u => u.HostedDuelRooms)
                     .HasForeignKey(d => d.HostUserId)
                     .OnDelete(DeleteBehavior.SetNull);
+
                 entity.HasMany<DuelPlayer>()
                     .WithOne(dp => dp.DuelRoom)
                     .HasForeignKey(dp => dp.DuelRoomId)
@@ -309,10 +336,12 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.Team).HasMaxLength(10);
                 entity.Property(e => e.Ready).HasDefaultValue(false);
                 entity.Property(e => e.Score).HasDefaultValue(0);
+
                 entity.HasOne<ApplicationUser>()
                     .WithMany(u => u.DuelPlayers)
                     .HasForeignKey(dp => dp.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
+
                 entity.HasOne<DuelRoom>()
                     .WithMany(dr => dr.Players)
                     .HasForeignKey(dp => dp.DuelRoomId)
@@ -324,21 +353,19 @@ namespace TaraQuiz.Data
             {
                 entity.ToTable("DuelAnswers");
                 entity.HasKey(e => new { e.UserId, e.DuelRoomId, e.QuestionId });
-                entity.Property(e => e.SelectedChoiceId).HasColumnName("SelectedChoiceId");
-                entity.HasOne<Question>()
-                .WithMany()
-                .HasForeignKey(aa => aa.QuestionId)
-                .OnDelete(DeleteBehavior.SetNull);
                 entity.Property(e => e.AnswerText).HasMaxLength(500);
                 entity.Property(e => e.IsCorrect).HasDefaultValue(false);
+
                 entity.HasOne<ApplicationUser>()
                     .WithMany(u => u.DuelAnswers)
                     .HasForeignKey(da => da.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
+
                 entity.HasOne<DuelRoom>()
                     .WithMany(dr => dr.Answers)
                     .HasForeignKey(da => da.DuelRoomId)
                     .OnDelete(DeleteBehavior.Cascade);
+
                 entity.HasOne<Question>()
                     .WithMany()
                     .HasForeignKey(da => da.QuestionId)
