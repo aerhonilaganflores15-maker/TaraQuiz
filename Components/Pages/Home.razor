@@ -6,6 +6,8 @@
 @inject NavigationManager Nav
 @inject Localizer L
 @inject ProgressService Progress
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
 
 <PageTitle>TaraQuiz</PageTitle>
 
@@ -214,8 +216,7 @@
                 </div>
             </div>
 
-            <HomeAiChat @rendermode="InteractiveServer"
-                        UserId="@_p.UserId"
+            <HomeAiChat UserId="@_p.UserId"
                         IsAuthenticated="@_p.IsAuthenticated"
                         Nickname="@_p.Nickname"
                         Lang="@L.Lang"
@@ -234,7 +235,6 @@
                     <b>@L["home.card1.t"]</b>
                     <small>@L["home.card1.d"]</small>
                 </a>
-
                 <a class="tz-card" href="review">
                     <i>🔁</i>
                     <b>@L["home.card2.t"]</b>
@@ -244,7 +244,6 @@
                         <span class="tz-due-badge">@_smartReview.DueCount due</span>
                     }
                 </a>
-
                 <a class="tz-card" href="duel">
                     <i>⚔️</i>
                     <b>@L["home.card3.t"]</b>
@@ -466,7 +465,6 @@
                 </div>
                 <button type="button" class="tz-modal-close" @onclick="CloseExamModal">✕</button>
             </div>
-
             <p style="font-size:0.86rem;color:#64748b;margin:0;">
                 Set exam dates per subject so TaraQuiz can prioritize your Smart Review.
             </p>
@@ -497,6 +495,7 @@
                                    class="tz-modal-date-input"
                                    value="@dateVal"
                                    @onchange="(e) => UpdateDraftDate(s.Id, e.Value?.ToString())" />
+
                             <button type="button" class="tz-preset-chip" @onclick='() => SetPresetDate(s.Id, 1)'>Tomorrow</button>
                             <button type="button" class="tz-preset-chip" @onclick='() => SetPresetDate(s.Id, 3)'>+3 days</button>
                             <button type="button" class="tz-preset-chip" @onclick='() => SetPresetDate(s.Id, 7)'>Next week</button>
@@ -522,6 +521,8 @@
     [SupplyParameterFromQuery(Name = "chat")] public string? ChatParam { get; set; }
     [SupplyParameterFromQuery(Name = "openStreak")] public string? OpenStreakParam { get; set; }
 
+    private const string PersistKey = "home_dashboard_state";
+
     private static readonly string[] SpinePalette =
     {
         "#84cc16", "#818cf8", "#14b8a6", "#0ea5e9",
@@ -532,6 +533,14 @@
 
     private sealed record HomeSubject(int? Id, string Name, string Color, int TopicCount, int QuizCount, int QuestionCount, int Pct, bool AllDone, int? ExamDays, bool IsReviewFinished);
     private sealed record ModalSubjectItem(int Id, string Name, string Color);
+    private sealed record PersistedHomeState(
+        ProfileInfo Profile,
+        List<HomeSubject> Subjects,
+        List<WeakTopicInfo> WeakTopics,
+        List<ExamPlanInfo> ExamPlans,
+        List<SmartReviewSubjectInfo> SubjectStatuses,
+        SmartReviewSummary? SmartReview,
+        ProgressSummary? Progress);
 
     private ProfileInfo _p = new();
     private bool _ready;
@@ -547,9 +556,33 @@
     private List<ModalSubjectItem> _modalSubjects = new();
     private readonly Dictionary<int, string?> _modalDateDrafts = new();
     private readonly Dictionary<int, int> _dateInputVersions = new();
+    private PersistingComponentStateSubscription _persistSub;
 
     protected override async Task OnInitializedAsync()
     {
+        _persistSub = ApplicationState.RegisterOnPersisting(() =>
+        {
+            if (_ready)
+            {
+                ApplicationState.PersistAsJson(PersistKey, new PersistedHomeState(
+                    _p, _subjects, _weakTopics, _examPlans, _subjectStatuses, _smartReview, _progress));
+            }
+            return Task.CompletedTask;
+        });
+
+        if (ApplicationState.TryTakeFromJson<PersistedHomeState>(PersistKey, out var restored) && restored is not null)
+        {
+            _p = restored.Profile;
+            _subjects = restored.Subjects;
+            _weakTopics = restored.WeakTopics;
+            _examPlans = restored.ExamPlans;
+            _subjectStatuses = restored.SubjectStatuses;
+            _smartReview = restored.SmartReview;
+            _progress = restored.Progress;
+            _ready = true;
+            return;
+        }
+
         _p = await Profiles.GetAsync();
         if (!_p.IsAuthenticated && !_p.IsGuest)
         {
@@ -701,7 +734,6 @@
                     }
                 }
             }
-
             await LoadDashboardDataAsync();
             _showExamModal = false;
         }
@@ -711,4 +743,6 @@
             StateHasChanged();
         }
     }
+
+    public void Dispose() => _persistSub.Dispose();
 }

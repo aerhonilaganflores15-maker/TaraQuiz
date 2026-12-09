@@ -1,6 +1,91 @@
 @inherits LayoutComponentBase
 @inject CurrentProfile Profiles
 
+<style>
+    .tz-shell a.tz-pill:hover {
+        color: var(--tz-main, #0f766e) !important;
+        border-color: var(--tz-main, #0f766e);
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(15, 118, 110, 0.12);
+    }
+    .tz-shell a.tz-pill:active {
+        transform: translateY(0) scale(0.98);
+    }
+
+    .tz-streak-btn {
+        cursor: pointer;
+        font-family: inherit;
+        transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+    .tz-pill.tz-streak-active {
+        background: #fff7ed;
+        border-color: #fdba74;
+        color: #c2410c !important;
+        font-weight: 800;
+    }
+    .tz-pill.tz-streak-active .tz-streak-flame {
+        display: inline-block;
+        filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.7));
+        animation: tzFlameGlow 1.5s ease-in-out infinite alternate;
+        transition: transform 0.15s ease;
+    }
+    .tz-pill.tz-streak-idle {
+        background: #f1f5f9;
+        border-color: #cbd5e1;
+        color: #64748b !important;
+    }
+    .tz-pill.tz-streak-idle .tz-streak-flame {
+        display: inline-block;
+        filter: grayscale(100%) opacity(0.5);
+        transition: transform 0.15s ease, filter 0.15s ease;
+    }
+
+    /* Interactive hover na katulad ng Duel Room pill */
+    .tz-shell .tz-streak-btn:hover {
+        transform: translateY(-1px);
+    }
+    .tz-shell .tz-streak-btn.tz-streak-idle:hover {
+        background: #fff;
+        border-color: var(--tz-main, #0f766e);
+        color: var(--tz-main, #0f766e) !important;
+        box-shadow: 0 4px 12px rgba(15, 118, 110, 0.12);
+    }
+    .tz-shell .tz-streak-btn.tz-streak-idle:hover .tz-streak-flame {
+        filter: grayscale(0%) opacity(1);
+        transform: scale(1.12);
+    }
+    .tz-shell .tz-streak-btn.tz-streak-active:hover {
+        background: #ffedd5;
+        border-color: #f97316;
+        color: #c2410c !important;
+        box-shadow: 0 4px 14px rgba(249, 115, 22, 0.22);
+    }
+    .tz-shell .tz-streak-btn.tz-streak-active:hover .tz-streak-flame {
+        transform: scale(1.16);
+    }
+    .tz-shell .tz-streak-btn:active {
+        transform: translateY(0) scale(0.98);
+    }
+    .tz-shell .tz-streak-btn:focus-visible,
+    .tz-shell a.tz-pill:focus-visible {
+        outline: 2px solid var(--tz-main, #0f766e);
+        outline-offset: 2px;
+    }
+
+    .tz-pill.tz-streak-landed {
+        animation: tzStreakLand 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @@keyframes tzFlameGlow {
+        from { transform: scale(1) rotate(-3deg); }
+        to   { transform: scale(1.12) rotate(3deg); }
+    }
+    @@keyframes tzStreakLand {
+        0%   { transform: scale(1); }
+        40%  { transform: scale(1.18); background: #ffedd5; border-color: #f97316; color: #c2410c; box-shadow: 0 0 22px rgba(249, 115, 22, 0.55); }
+        100% { transform: scale(1); }
+    }
+</style>
+
 <div class="tz-shell">
     <aside class="tz-side">
         <a class="tz-logo" href="home">Tara<span>Quiz</span></a>
@@ -33,7 +118,6 @@
                     <span class="tz-streak-text">@StreakTextOnly</span>
                 </span>
             }
-
             <a class="tz-pill" href="duel">@L["layout.duelroom"]</a>
             @if (!_p.IsAuthenticated)
             {
@@ -86,58 +170,6 @@
     <a href="." class="reload">Reload</a>
     <span class="dismiss">🗙</span>
 </div>
-
-<style>
-    .tz-streak-btn {
-        cursor: pointer;
-        font-family: inherit;
-        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
-    }
-    .tz-streak-btn:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 18px rgba(15, 118, 110, 0.14);
-    }
-    .tz-streak-btn:active {
-        transform: translateY(0);
-    }
-
-    .tz-pill.tz-streak-active {
-        background: #fff7ed;
-        border-color: #fdba74;
-        color: #c2410c;
-        font-weight: 800;
-    }
-    .tz-pill.tz-streak-active .tz-streak-flame {
-        display: inline-block;
-        filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.7));
-        animation: tzFlameGlow 1.5s ease-in-out infinite alternate;
-    }
-
-    .tz-pill.tz-streak-idle {
-        background: #f1f5f9;
-        border-color: #cbd5e1;
-        color: #64748b;
-    }
-    .tz-pill.tz-streak-idle .tz-streak-flame {
-        display: inline-block;
-        filter: grayscale(100%) opacity(0.5);
-    }
-
-    .tz-pill.tz-streak-landed {
-        animation: tzStreakLand 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    @@keyframes tzFlameGlow {
-        from { transform: scale(1) rotate(-3deg); }
-        to   { transform: scale(1.12) rotate(3deg); }
-    }
-
-    @@keyframes tzStreakLand {
-        0%   { transform: scale(1); }
-        40%  { transform: scale(1.18); background: #ffedd5; border-color: #f97316; color: #c2410c; box-shadow: 0 0 22px rgba(249, 115, 22, 0.55); }
-        100% { transform: scale(1); }
-    }
-</style>
 
 @code {
     private ProfileInfo _p = new();

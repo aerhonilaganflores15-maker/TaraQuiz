@@ -1,124 +1,6 @@
 @inject ProgressService ProgressSvc
-
-<div class="pst-wrap">
-    @if (_loading)
-    {
-        <div class="pst-card pst-loading">
-            <span>@(IsFilipino ? "Kinakalkula ang iyong stats at badges…" : "Loading your stats and badges…")</span>
-        </div>
-    }
-    else if (_summary is not null)
-    {
-        <!-- Hero Mastery Card -->
-        <section class="pst-card pst-hero">
-            <div class="pst-hero-top">
-                <div>
-                    <div class="pst-kicker">@(IsFilipino ? "KASALUKUYANG ANTAS" : "CURRENT MASTERY")</div>
-                    <h2>⚡ Level @_summary.Level · @_summary.RankTitle</h2>
-                    <p class="pst-sub">@_summary.TotalXp @(IsFilipino ? "kabuuang XP" : "total XP earned")</p>
-                </div>
-                <div class="pst-streak-box">
-                    <span>🔥 @_summary.StreakDays</span>
-                    <small>@(IsFilipino ? "araw na streak" : (_summary.StreakDays == 1 ? "day streak" : "days streak"))</small>
-                </div>
-            </div>
-
-            <div class="pst-bar-wrap">
-                <div class="pst-bar">
-                    <div class="pst-fill" style="width:@_summary.LevelProgressPct%"></div>
-                </div>
-                <div class="pst-bar-meta">
-                    <span>@_summary.CurrentLevelXp / @_summary.XpForNextLevel XP</span>
-                    <span>@_summary.LevelProgressPct% @(IsFilipino ? $"papuntang Lv {_summary.Level + 1}" : $"to Lv {_summary.Level + 1}")</span>
-                </div>
-            </div>
-        </section>
-
-        <!-- 6 Core KPI Tiles -->
-        <section class="pst-kpis">
-            <div class="pst-kpi">
-                <b>@_summary.QuizzesCompleted</b>
-                <span>@(IsFilipino ? "Natapos na Quiz" : "Quizzes Done")</span>
-            </div>
-            <div class="pst-kpi">
-                <b>@_summary.AverageScorePct%</b>
-                <span>@(IsFilipino ? "Average Score" : "Average Score")</span>
-            </div>
-            <div class="pst-kpi">
-                <b>@_summary.PerfectQuizCount</b>
-                <span>@(IsFilipino ? "100% Perfect" : "Perfect Quizzes")</span>
-            </div>
-            <div class="pst-kpi">
-                <b>@_summary.MasteredCardsCount</b>
-                <span>@(IsFilipino ? "Na-master na Cards" : "Mastered Cards")</span>
-            </div>
-            <div class="pst-kpi">
-                <b>@_summary.DuelWins / @_summary.DuelsPlayed</b>
-                <span>@(IsFilipino ? "Panalo sa Duel" : "Duel Wins")</span>
-            </div>
-            <div class="pst-kpi">
-                <b>@_summary.CreatedQuizzesCount</b>
-                <span>@(IsFilipino ? "Ginawang Quiz" : "Created Quizzes")</span>
-            </div>
-        </section>
-
-        <!-- XP Breakdown -->
-        <section class="pst-card">
-            <h3 class="pst-section-title">✨ @(IsFilipino ? "Saan Galing ang XP Mo" : "XP Breakdown")</h3>
-            <div class="pst-xp-grid">
-                <div class="pst-xp-chip"><span>📘 @(IsFilipino ? "Quizzes" : "Quizzes")</span><b>+@_summary.Breakdown.QuizzesXp XP</b></div>
-                <div class="pst-xp-chip"><span>🧠 Smart Review</span><b>+@_summary.Breakdown.SmartReviewXp XP</b></div>
-                <div class="pst-xp-chip"><span>⚔️ Duels</span><b>+@_summary.Breakdown.DuelsXp XP</b></div>
-                <div class="pst-xp-chip"><span>✏️ @(IsFilipino ? "Paggawa" : "Creator")</span><b>+@_summary.Breakdown.CreatorXp XP</b></div>
-                <div class="pst-xp-chip"><span>🏅 Badges</span><b>+@_summary.Breakdown.BadgesXp XP</b></div>
-            </div>
-        </section>
-
-        <!-- Badges Showcase -->
-        <section class="pst-card">
-            <div class="pst-badges-head">
-                <div>
-                    <h3 class="pst-section-title" style="margin-bottom:2px;">🏅 @(IsFilipino ? "Mga Badge at Achievement" : "Badges & Achievements")</h3>
-                    <p class="pst-sub" style="margin:0;">
-                        @_summary.Badges.Count(b => b.Unlocked) / @_summary.Badges.Count @(IsFilipino ? "na-unlock" : "unlocked")
-                    </p>
-                </div>
-
-                <div class="pst-filters">
-                    <button type="button" class="pst-filter @(_statusFilter == "all" ? "on" : "")" @onclick='() => _statusFilter = "all"'>
-                        @(IsFilipino ? "Lahat" : "All")
-                    </button>
-                    <button type="button" class="pst-filter @(_statusFilter == "unlocked" ? "on" : "")" @onclick='() => _statusFilter = "unlocked"'>
-                        ✅ @(IsFilipino ? "Unlocked" : "Unlocked")
-                    </button>
-                    <button type="button" class="pst-filter @(_statusFilter == "locked" ? "on" : "")" @onclick='() => _statusFilter = "locked"'>
-                        🔒 @(IsFilipino ? "Locked" : "Locked")
-                    </button>
-                </div>
-            </div>
-
-            <div class="pst-badge-grid">
-                @foreach (var b in FilteredBadges)
-                {
-                    <div class="pst-badge @(b.Unlocked ? "unlocked" : "locked")">
-                        <div class="pst-badge-icon">@b.Icon</div>
-                        <div class="pst-badge-body">
-                            <div class="pst-badge-top">
-                                <b>@b.Name</b>
-                                <span class="pst-badge-state">@(b.Unlocked ? "✅" : $"{b.CurrentProgress}/{b.TargetProgress}")</span>
-                            </div>
-                            <p>@b.Description</p>
-                            <small>@b.Criteria</small>
-                            <div class="pst-mini-bar">
-                                <div class="pst-mini-fill" style="width:@b.ProgressPct%"></div>
-                            </div>
-                        </div>
-                    </div>
-                }
-            </div>
-        </section>
-    }
-</div>
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
 
 <style>
     .pst-wrap { display: flex; flex-direction: column; gap: 16px; }
@@ -297,13 +179,139 @@
     .pst-mini-fill { height: 100%; background: #0f766e; border-radius: 999px; }
 </style>
 
+<div class="pst-wrap">
+    @if (_loading)
+    {
+        <div class="pst-card pst-loading">
+            <span>@(IsFilipino ? "Kinakalkula ang iyong stats at badges…" : "Loading your stats and badges…")</span>
+        </div>
+    }
+    else if (_summary is not null)
+    {
+        <!-- Hero Mastery Card -->
+        <section class="pst-card pst-hero">
+            <div class="pst-hero-top">
+                <div>
+                    <div class="pst-kicker">@(IsFilipino ? "KASALUKUYANG ANTAS" : "CURRENT MASTERY")</div>
+                    <h2>⚡ Level @_summary.Level · @_summary.RankTitle</h2>
+                    <p class="pst-sub">@_summary.TotalXp @(IsFilipino ? "kabuuang XP" : "total XP earned")</p>
+                </div>
+                <div class="pst-streak-box">
+                    <span>🔥 @_summary.StreakDays</span>
+                    <small>@(IsFilipino ? "araw na streak" : (_summary.StreakDays == 1 ? "day streak" : "days streak"))</small>
+                </div>
+            </div>
+            <div class="pst-bar-wrap">
+                <div class="pst-bar">
+                    <div class="pst-fill" style="width:@_summary.LevelProgressPct%"></div>
+                </div>
+                <div class="pst-bar-meta">
+                    <span>@_summary.CurrentLevelXp / @_summary.XpForNextLevel XP</span>
+                    <span>@_summary.LevelProgressPct% @(IsFilipino ? $"papuntang Lv {_summary.Level + 1}" : $"to Lv {_summary.Level + 1}")</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6 Core KPI Tiles -->
+        <section class="pst-kpis">
+            <div class="pst-kpi">
+                <b>@_summary.QuizzesCompleted</b>
+                <span>@(IsFilipino ? "Natapos na Quiz" : "Quizzes Done")</span>
+            </div>
+            <div class="pst-kpi">
+                <b>@_summary.AverageScorePct%</b>
+                <span>@(IsFilipino ? "Average Score" : "Average Score")</span>
+            </div>
+            <div class="pst-kpi">
+                <b>@_summary.PerfectQuizCount</b>
+                <span>@(IsFilipino ? "100% Perfect" : "Perfect Quizzes")</span>
+            </div>
+            <div class="pst-kpi">
+                <b>@_summary.MasteredCardsCount</b>
+                <span>@(IsFilipino ? "Na-master na Cards" : "Mastered Cards")</span>
+            </div>
+            <div class="pst-kpi">
+                <b>@_summary.DuelWins / @_summary.DuelsPlayed</b>
+                <span>@(IsFilipino ? "Panalo sa Duel" : "Duel Wins")</span>
+            </div>
+            <div class="pst-kpi">
+                <b>@_summary.CreatedQuizzesCount</b>
+                <span>@(IsFilipino ? "Ginawang Quiz" : "Created Quizzes")</span>
+            </div>
+        </section>
+
+        <!-- XP Breakdown -->
+        <section class="pst-card">
+            <h3 class="pst-section-title">✨ @(IsFilipino ? "Saan Galing ang XP Mo" : "XP Breakdown")</h3>
+            <div class="pst-xp-grid">
+                <div class="pst-xp-chip"><span>📘 @(IsFilipino ? "Quizzes" : "Quizzes")</span><b>+@_summary.Breakdown.QuizzesXp XP</b></div>
+                <div class="pst-xp-chip"><span>🧠 Smart Review</span><b>+@_summary.Breakdown.SmartReviewXp XP</b></div>
+                <div class="pst-xp-chip"><span>⚔️ Duels</span><b>+@_summary.Breakdown.DuelsXp XP</b></div>
+                <div class="pst-xp-chip"><span>✏️ @(IsFilipino ? "Paggawa" : "Creator")</span><b>+@_summary.Breakdown.CreatorXp XP</b></div>
+                <div class="pst-xp-chip"><span>🏅 Badges</span><b>+@_summary.Breakdown.BadgesXp XP</b></div>
+            </div>
+        </section>
+
+        <!-- Badges Showcase -->
+        <section class="pst-card">
+            <div class="pst-badges-head">
+                <div>
+                    <h3 class="pst-section-title" style="margin-bottom:2px;">🏅 @(IsFilipino ? "Mga Badge at Achievement" : "Badges & Achievements")</h3>
+                    <p class="pst-sub" style="margin:0;">
+                        @_summary.Badges.Count(b => b.Unlocked) / @_summary.Badges.Count @(IsFilipino ? "na-unlock" : "unlocked")
+                    </p>
+                </div>
+                <div class="pst-filters">
+                    <button type="button" class="pst-filter @(_statusFilter == "all" ? "on" : "")" @onclick='() => _statusFilter = "all"'>
+                        @(IsFilipino ? "Lahat" : "All")
+                    </button>
+                    <button type="button" class="pst-filter @(_statusFilter == "unlocked" ? "on" : "")" @onclick='() => _statusFilter = "unlocked"'>
+                        ✅ @(IsFilipino ? "Unlocked" : "Unlocked")
+                    </button>
+                    <button type="button" class="pst-filter @(_statusFilter == "locked" ? "on" : "")" @onclick='() => _statusFilter = "locked"'>
+                        🔒 @(IsFilipino ? "Locked" : "Locked")
+                    </button>
+                </div>
+            </div>
+
+            <div class="pst-badge-grid">
+                @foreach (var b in FilteredBadges)
+                {
+                    <div class="pst-badge @(b.Unlocked ? "unlocked" : "locked")">
+                        <div class="pst-badge-icon">@b.Icon</div>
+                        <div class="pst-badge-body">
+                            <div class="pst-badge-top">
+                                <b>@b.Name</b>
+                                <span class="pst-badge-state">@(b.Unlocked ? "✅" : $"{b.CurrentProgress}/{b.TargetProgress}")</span>
+                            </div>
+                            <p>@b.Description</p>
+                            <small>@b.Criteria</small>
+                            <div class="pst-mini-bar">
+                                <div class="pst-mini-fill" style="width:@b.ProgressPct%"></div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</div>
+
 @code {
     [Parameter, EditorRequired] public string UserId { get; set; } = "";
     [Parameter] public bool IsFilipino { get; set; }
 
+    private sealed record PersistedProfileStatsState(
+        string Key,
+        ProgressSummary Summary);
+
     private bool _loading = true;
     private ProgressSummary? _summary;
     private string _statusFilter = "all";
+    private string _loadedKey = "";
+    private PersistingComponentStateSubscription _persistSub;
+
+    private string PersistKey => $"pst_{UserId}_{(IsFilipino ? "ph" : "en")}";
 
     private IEnumerable<BadgeItem> FilteredBadges
     {
@@ -319,6 +327,11 @@
         }
     }
 
+    protected override void OnInitialized()
+    {
+        _persistSub = ApplicationState.RegisterOnPersisting(PersistStateAsync);
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         if (string.IsNullOrEmpty(UserId))
@@ -327,8 +340,42 @@
             return;
         }
 
-        _loading = true;
+        var key = $"{UserId}|{IsFilipino}";
+        if (_loadedKey == key && _summary is not null)
+        {
+            _loading = false;
+            return;
+        }
+
+        if (ApplicationState.TryTakeFromJson<PersistedProfileStatsState>(PersistKey, out var restored) &&
+            restored is not null &&
+            restored.Key == key)
+        {
+            _summary = restored.Summary;
+            _loadedKey = key;
+            _loading = false;
+            return;
+        }
+
+        if (_summary is null)
+            _loading = true;
+
         _summary = await ProgressSvc.GetSummaryAsync(UserId, IsFilipino);
+        _loadedKey = key;
         _loading = false;
+    }
+
+    private Task PersistStateAsync()
+    {
+        if (_summary is not null && !string.IsNullOrEmpty(_loadedKey))
+        {
+            ApplicationState.PersistAsJson(PersistKey, new PersistedProfileStatsState(_loadedKey, _summary));
+        }
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        _persistSub.Dispose();
     }
 }

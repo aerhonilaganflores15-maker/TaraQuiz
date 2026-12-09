@@ -1,143 +1,7 @@
 @using System.Globalization
 @inject ProgressService ProgressSvc
-
-<div class="pft-wrap">
-    @if (_loading)
-    {
-        <div class="pft-card pft-loading">
-            <span>@(IsFilipino ? "Kinukuha ang iyong activity feed…" : "Loading your activity feed…")</span>
-        </div>
-    }
-    else if (_feed is not null)
-    {
-        <div class="pft-grid">
-            <!-- Left: Activity Feed -->
-            <section class="pft-card pft-feed-card">
-                <div class="pft-head">
-                    <div>
-                        <h3>📣 @(IsFilipino ? "Activity Feed" : "Activity Feed")</h3>
-                        <p class="pft-sub">
-                            @(IsFilipino
-                                ? "Mga level-up, na-unlock na badge, streak, at milestones mo."
-                                : "Your level-ups, unlocked badges, streaks, and study milestones.")
-                        </p>
-                    </div>
-                </div>
-
-                <div class="pft-filters" role="tablist" aria-label="Feed filters">
-                    <button type="button"
-                            class="pft-filter @(_filter == "all" ? "on" : "")"
-                            @onclick='() => _filter = "all"'>
-                        @(IsFilipino ? "Lahat" : "All") (@_feed.Events.Count)
-                    </button>
-                    <button type="button"
-                            class="pft-filter @(_filter == "levelup" ? "on" : "")"
-                            @onclick='() => _filter = "levelup"'>
-                        ⚡ @(IsFilipino ? "Level Ups" : "Level Ups")
-                    </button>
-                    <button type="button"
-                            class="pft-filter @(_filter == "badge" ? "on" : "")"
-                            @onclick='() => _filter = "badge"'>
-                        🏅 @(IsFilipino ? "Badges" : "Badges")
-                    </button>
-                    <button type="button"
-                            class="pft-filter @(_filter == "streak" ? "on" : "")"
-                            @onclick='() => _filter = "streak"'>
-                        🔥 @(IsFilipino ? "Streaks" : "Streaks")
-                    </button>
-                    <button type="button"
-                            class="pft-filter @(_filter == "study" ? "on" : "")"
-                            @onclick='() => _filter = "study"'>
-                        📘 @(IsFilipino ? "Quizzes & Duels" : "Quizzes & Duels")
-                    </button>
-                </div>
-
-                @if (FilteredEvents.Count == 0)
-                {
-                    <div class="pft-empty">
-                        <TaraOwlMascot Pose="think" Anim="idle" Size="56" />
-                        <p>
-                            @(IsFilipino
-                                ? "Wala pang activity sa category na ito. Mag-quiz o mag-duel para magsimula!"
-                                : "No activity in this category yet. Play a quiz or duel to get started!")
-                        </p>
-                    </div>
-                }
-                else
-                {
-                    <div class="pft-list">
-                        @foreach (var ev in FilteredEvents)
-                        {
-                            <article class="pft-item">
-                                <div class="pft-icon tone-@ev.AccentTone" aria-hidden="true">@ev.Icon</div>
-                                <div class="pft-item-body">
-                                    <div class="pft-item-meta">
-                                        <span class="pft-mini-avatar" style="background:@AvatarBg">@AvatarEmoji</span>
-                                        <b class="pft-author">@AuthorLabel</b>
-                                        <span class="pft-time">@FormatTime(ev.TimestampUtc)</span>
-                                    </div>
-                                    <div class="pft-item-title">@ev.Title</div>
-                                    @if (!string.IsNullOrWhiteSpace(ev.Detail))
-                                    {
-                                        <div class="pft-item-detail">@ev.Detail</div>
-                                    }
-                                </div>
-                                @if (!string.IsNullOrWhiteSpace(ev.PillText))
-                                {
-                                    <span class="pft-pill tone-@ev.AccentTone">@ev.PillText</span>
-                                }
-                            </article>
-                        }
-                    </div>
-                }
-            </section>
-
-            <!-- Right: Friend List + People You May Know -->
-            <aside class="pft-side">
-                <section class="pft-card">
-                    <div class="pft-card-head">
-                        <h3>👥 @(IsFilipino ? "Friend List" : "Friend List")</h3>
-                        <span class="pft-soon">@(IsFilipino ? "Malapit na" : "Coming soon")</span>
-                    </div>
-                    <div class="pft-friend-empty">
-                        <TaraOwlMascot Pose="wave" Anim="idle" Size="54" />
-                        <p>
-                            @(IsFilipino
-                                ? "Dito lalabas ang mga kaibigan mo sa TaraQuiz para madaling mag-hamon ng Duel at mag-share ng quiz!"
-                                : "Your TaraQuiz friends list will appear here soon so you can challenge friends to Duels and share quiz libraries!")
-                        </p>
-                    </div>
-                </section>
-
-                <section class="pft-card">
-                    <div class="pft-card-head">
-                        <h3>✨ @(IsFilipino ? "Mga Baka Kilala Mo" : "People You May Know")</h3>
-                        <span class="pft-soon">@(IsFilipino ? "Malapit na" : "Coming soon")</span>
-                    </div>
-
-                    <div class="pft-suggest-list">
-                        @foreach (var s in _feed.Suggestions)
-                        {
-                            <div class="pft-suggest">
-                                <div class="pft-suggest-avatar" style="background:@s.AvatarBg">@s.AvatarEmoji</div>
-                                <div class="pft-suggest-info">
-                                    <div class="pft-suggest-name">@s.DisplayName</div>
-                                    <div class="pft-suggest-sub">@s.Subtitle</div>
-                                </div>
-                                <button type="button"
-                                        class="pft-add"
-                                        disabled
-                                        title="@(IsFilipino ? "Malapit na" : "Coming soon")">
-                                    + @(IsFilipino ? "Add" : "Add")
-                                </button>
-                            </div>
-                        }
-                    </div>
-                </section>
-            </aside>
-        </div>
-    }
-</div>
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
 
 <style>
     .pft-wrap { width: 100%; }
@@ -160,7 +24,6 @@
         box-shadow: 0 8px 24px rgba(16, 42, 42, 0.05);
     }
     .pft-loading { text-align: center; color: #64748b; font-weight: 700; padding: 34px; }
-
     .pft-head h3 {
         margin: 0 0 4px;
         font-size: 1.14rem;
@@ -421,6 +284,143 @@
     }
 </style>
 
+<div class="pft-wrap">
+    @if (_loading)
+    {
+        <div class="pft-card pft-loading">
+            <span>@(IsFilipino ? "Kinukuha ang iyong activity feed…" : "Loading your activity feed…")</span>
+        </div>
+    }
+    else if (_feed is not null)
+    {
+        <div class="pft-grid">
+            <!-- Left: Activity Feed -->
+            <section class="pft-card pft-feed-card">
+                <div class="pft-head">
+                    <div>
+                        <h3>📣 @(IsFilipino ? "Activity Feed" : "Activity Feed")</h3>
+                        <p class="pft-sub">
+                            @(IsFilipino
+                                ? "Mga level-up, na-unlock na badge, streak, at milestones mo."
+                                : "Your level-ups, unlocked badges, streaks, and study milestones.")
+                        </p>
+                    </div>
+                </div>
+
+                <div class="pft-filters" role="tablist" aria-label="Feed filters">
+                    <button type="button"
+                            class="pft-filter @(_filter == "all" ? "on" : "")"
+                            @onclick='() => _filter = "all"'>
+                        @(IsFilipino ? "Lahat" : "All") (@_feed.Events.Count)
+                    </button>
+                    <button type="button"
+                            class="pft-filter @(_filter == "levelup" ? "on" : "")"
+                            @onclick='() => _filter = "levelup"'>
+                        ⚡ @(IsFilipino ? "Level Ups" : "Level Ups")
+                    </button>
+                    <button type="button"
+                            class="pft-filter @(_filter == "badge" ? "on" : "")"
+                            @onclick='() => _filter = "badge"'>
+                        🏅 @(IsFilipino ? "Badges" : "Badges")
+                    </button>
+                    <button type="button"
+                            class="pft-filter @(_filter == "streak" ? "on" : "")"
+                            @onclick='() => _filter = "streak"'>
+                        🔥 @(IsFilipino ? "Streaks" : "Streaks")
+                    </button>
+                    <button type="button"
+                            class="pft-filter @(_filter == "study" ? "on" : "")"
+                            @onclick='() => _filter = "study"'>
+                        📘 @(IsFilipino ? "Quizzes & Duels" : "Quizzes & Duels")
+                    </button>
+                </div>
+
+                @if (FilteredEvents.Count == 0)
+                {
+                    <div class="pft-empty">
+                        <TaraOwlMascot Pose="think" Anim="idle" Size="56" />
+                        <p>
+                            @(IsFilipino
+                                ? "Wala pang activity sa category na ito. Mag-quiz o mag-duel para magsimula!"
+                                : "No activity in this category yet. Play a quiz or duel to get started!")
+                        </p>
+                    </div>
+                }
+                else
+                {
+                    <div class="pft-list">
+                        @foreach (var ev in FilteredEvents)
+                        {
+                            <article class="pft-item">
+                                <div class="pft-icon tone-@ev.AccentTone" aria-hidden="true">@ev.Icon</div>
+                                <div class="pft-item-body">
+                                    <div class="pft-item-meta">
+                                        <span class="pft-mini-avatar" style="background:@AvatarBg">@AvatarEmoji</span>
+                                        <b class="pft-author">@AuthorLabel</b>
+                                        <span class="pft-time">@FormatTime(ev.TimestampUtc)</span>
+                                    </div>
+                                    <div class="pft-item-title">@ev.Title</div>
+                                    @if (!string.IsNullOrWhiteSpace(ev.Detail))
+                                    {
+                                        <div class="pft-item-detail">@ev.Detail</div>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(ev.PillText))
+                                {
+                                    <span class="pft-pill tone-@ev.AccentTone">@ev.PillText</span>
+                                }
+                            </article>
+                        }
+                    </div>
+                }
+            </section>
+
+            <!-- Right: Friend List + People You May Know -->
+            <aside class="pft-side">
+                <section class="pft-card">
+                    <div class="pft-card-head">
+                        <h3>👥 @(IsFilipino ? "Friend List" : "Friend List")</h3>
+                        <span class="pft-soon">@(IsFilipino ? "Malapit na" : "Coming soon")</span>
+                    </div>
+                    <div class="pft-friend-empty">
+                        <TaraOwlMascot Pose="wave" Anim="idle" Size="54" />
+                        <p>
+                            @(IsFilipino
+                                ? "Dito lalabas ang mga kaibigan mo sa TaraQuiz para madaling mag-hamon ng Duel at mag-share ng quiz!"
+                                : "Your TaraQuiz friends list will appear here soon so you can challenge friends to Duels and share quiz libraries!")
+                        </p>
+                    </div>
+                </section>
+
+                <section class="pft-card">
+                    <div class="pft-card-head">
+                        <h3>✨ @(IsFilipino ? "Mga Baka Kilala Mo" : "People You May Know")</h3>
+                        <span class="pft-soon">@(IsFilipino ? "Malapit na" : "Coming soon")</span>
+                    </div>
+                    <div class="pft-suggest-list">
+                        @foreach (var s in _feed.Suggestions)
+                        {
+                            <div class="pft-suggest">
+                                <div class="pft-suggest-avatar" style="background:@s.AvatarBg">@s.AvatarEmoji</div>
+                                <div class="pft-suggest-info">
+                                    <div class="pft-suggest-name">@s.DisplayName</div>
+                                    <div class="pft-suggest-sub">@s.Subtitle</div>
+                                </div>
+                                <button type="button"
+                                        class="pft-add"
+                                        disabled
+                                        title="@(IsFilipino ? "Malapit na" : "Coming soon")">
+                                    + @(IsFilipino ? "Add" : "Add")
+                                </button>
+                            </div>
+                        }
+                    </div>
+                </section>
+            </aside>
+        </div>
+    }
+</div>
+
 @code {
     [Parameter, EditorRequired] public string UserId { get; set; } = "";
     [Parameter] public string DisplayName { get; set; } = "";
@@ -428,10 +428,17 @@
     [Parameter] public string AvatarBg { get; set; } = "#e6f4f1";
     [Parameter] public bool IsFilipino { get; set; }
 
+    private sealed record PersistedProfileFeedState(
+        string Key,
+        ProfileFeedSnapshot Feed);
+
     private bool _loading = true;
     private ProfileFeedSnapshot? _feed;
     private string _filter = "all";
+    private string _loadedKey = "";
+    private PersistingComponentStateSubscription _persistSub;
 
+    private string PersistKey => $"pft_{UserId}_{(IsFilipino ? "ph" : "en")}";
     private string AuthorLabel => string.IsNullOrWhiteSpace(DisplayName) ? "TaraQuizzer" : DisplayName;
 
     private List<FeedEventItem> FilteredEvents
@@ -450,6 +457,11 @@
         }
     }
 
+    protected override void OnInitialized()
+    {
+        _persistSub = ApplicationState.RegisterOnPersisting(PersistStateAsync);
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         if (string.IsNullOrEmpty(UserId))
@@ -458,9 +470,38 @@
             return;
         }
 
-        _loading = true;
+        var key = $"{UserId}|{IsFilipino}";
+        if (_loadedKey == key && _feed is not null)
+        {
+            _loading = false;
+            return;
+        }
+
+        if (ApplicationState.TryTakeFromJson<PersistedProfileFeedState>(PersistKey, out var restored) &&
+            restored is not null &&
+            restored.Key == key)
+        {
+            _feed = restored.Feed;
+            _loadedKey = key;
+            _loading = false;
+            return;
+        }
+
+        if (_feed is null)
+            _loading = true;
+
         _feed = await ProgressSvc.GetFeedAsync(UserId, IsFilipino);
+        _loadedKey = key;
         _loading = false;
+    }
+
+    private Task PersistStateAsync()
+    {
+        if (_feed is not null && !string.IsNullOrEmpty(_loadedKey))
+        {
+            ApplicationState.PersistAsJson(PersistKey, new PersistedProfileFeedState(_loadedKey, _feed));
+        }
+        return Task.CompletedTask;
     }
 
     private string FormatTime(DateTime utc)
@@ -478,5 +519,10 @@
 
         var phTime = utc.AddHours(8);
         return $"{rel} · {phTime.ToString("MMM d, yyyy · h:mm tt", CultureInfo.InvariantCulture)}";
+    }
+
+    public void Dispose()
+    {
+        _persistSub.Dispose();
     }
 }

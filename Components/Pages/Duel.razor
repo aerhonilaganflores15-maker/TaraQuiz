@@ -4,9 +4,84 @@
 @inject DuelService Duels
 @inject NavigationManager Nav
 @inject AuthenticationStateProvider Auth
+@inject PersistentComponentState ApplicationState
 @implements IAsyncDisposable
 
 <PageTitle>@T("Duel Arena - TaraQuiz", "Duel Arena - TaraQuiz")</PageTitle>
+
+<style>
+    .dl-wrap { max-width: 960px; margin: 0 auto; padding: 6px 0 40px; }
+    .dl-center { text-align: center; }
+    .dl-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .dl-x { border: 0; background: none; font-weight: 800; color: inherit; cursor: pointer; font-size: 1rem; }
+
+    .dl-hero {
+        display: flex; align-items: center; justify-content: space-between; gap: 18px;
+        background: linear-gradient(135deg, #f0fdfa 0%, #fff7ed 100%);
+        border: 1.5px solid var(--tz-line); border-radius: 22px; padding: 22px 26px; margin-bottom: 20px;
+    }
+    .dl-hero h1 { margin: 4px 0 6px; font-size: 1.8rem; font-weight: 900; color: var(--tz-ink); }
+    .dl-kicker { display: inline-block; font-size: .75rem; font-weight: 800; letter-spacing: .08em; color: var(--tz-main); text-transform: uppercase; }
+
+    .dl-hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+    .dl-card { background: #fff; border: 1.5px solid var(--tz-line); border-radius: 20px; padding: 22px; box-shadow: 0 6px 18px rgba(16,42,42,.04); }
+    .dl-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .dl-card-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; }
+    .dl-ico { width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0; }
+    .dl-ico.teal { background: #ccfbf1; }
+    .dl-ico.orange { background: #ffedd5; }
+
+    .dl-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .dl-seg-btn {
+        display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+        padding: 12px 14px; border: 2px solid var(--tz-line); border-radius: 14px;
+        background: #fff; color: var(--tz-ink); text-align: left; cursor: pointer;
+        transition: transform .15s ease, border-color .15s ease, background .15s ease, box-shadow .15s ease;
+    }
+    .dl-seg-btn:hover { transform: translateY(-2px); border-color: var(--tz-main); box-shadow: 0 8px 18px rgba(15,118,110,.1); }
+    .dl-seg-btn.on { border-color: var(--tz-main); background: #f0fdfa; }
+    .dl-seg-btn small { color: #64748b; font-weight: 500; font-size: .8rem; }
+    .dl-full-btn { width: 100%; margin-top: 6px; padding: 13px; font-size: 1rem; }
+    .dl-empty { text-align: center; padding: 20px 10px; color: #64748b; }
+
+    .dl-join-row { display: flex; gap: 10px; }
+    .dl-code-input { font-size: 1.15rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; text-align: center; }
+
+    .dl-subblock { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--tz-line); }
+    .dl-subblock h3 { margin: 0 0 10px; font-size: .95rem; font-weight: 800; color: #334155; }
+    .dl-subhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .dl-subhead h3 { margin: 0; }
+    .dl-small { font-size: .88rem; margin: 0; }
+
+    .dl-lobby-list, .dl-hist-list { display: flex; flex-direction: column; gap: 10px; }
+    .dl-lobby-item {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 12px 14px; border: 1.5px solid var(--tz-line); border-radius: 14px; background: #f8fafc;
+        transition: transform .15s ease, border-color .15s ease;
+    }
+    .dl-lobby-item:hover { transform: translateY(-2px); border-color: var(--tz-main); }
+    .dl-lobby-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .dl-lobby-info strong { font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dl-lobby-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .dl-code-tag { background: #102a2a; color: #fff; font-weight: 800; font-size: .78rem; padding: 2px 8px; border-radius: 8px; letter-spacing: .08em; }
+    .dl-tag { display: inline-flex; align-items: center; background: #e6f4f1; color: #0f766e; font-weight: 700; font-size: .78rem; padding: 3px 10px; border-radius: 99px; }
+    .dl-tag.orange { background: #ffedd5; color: #c2410c; }
+
+    .dl-hist-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 9px 12px; border: 1px solid var(--tz-line); border-radius: 12px; font-size: .88rem;
+    }
+    .dl-outcome { font-weight: 800; font-size: .75rem; padding: 3px 9px; border-radius: 99px; }
+    .dl-outcome.win { background: #dcfce7; color: #15803d; }
+    .dl-outcome.tie { background: #fef3c7; color: #b45309; }
+    .dl-outcome.loss { background: #f1f5f9; color: #475569; }
+    .dl-hist-meta { flex: 1; color: #475569; }
+    .dl-hist-score { font-weight: 800; color: var(--tz-ink); }
+
+    @@media (max-width: 780px) {
+        .dl-hub-grid { grid-template-columns: 1fr; }
+    }
+</style>
 
 <div class="dl-wrap">
     @if (!string.IsNullOrWhiteSpace(_error))
@@ -204,82 +279,16 @@
     }
 </div>
 
-<style>
-    .dl-wrap { max-width: 960px; margin: 0 auto; padding: 6px 0 40px; }
-    .dl-center { text-align: center; }
-    .dl-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .dl-x { border: 0; background: none; font-weight: 800; color: inherit; cursor: pointer; font-size: 1rem; }
-
-    .dl-hero {
-        display: flex; align-items: center; justify-content: space-between; gap: 18px;
-        background: linear-gradient(135deg, #f0fdfa 0%, #fff7ed 100%);
-        border: 1.5px solid var(--tz-line); border-radius: 22px; padding: 22px 26px; margin-bottom: 20px;
-    }
-    .dl-hero h1 { margin: 4px 0 6px; font-size: 1.8rem; font-weight: 900; color: var(--tz-ink); }
-    .dl-kicker { display: inline-block; font-size: .75rem; font-weight: 800; letter-spacing: .08em; color: var(--tz-main); text-transform: uppercase; }
-
-    .dl-hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
-    .dl-card { background: #fff; border: 1.5px solid var(--tz-line); border-radius: 20px; padding: 22px; box-shadow: 0 6px 18px rgba(16,42,42,.04); }
-    .dl-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
-    .dl-card-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; }
-    .dl-ico { width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0; }
-    .dl-ico.teal { background: #ccfbf1; }
-    .dl-ico.orange { background: #ffedd5; }
-
-    .dl-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .dl-seg-btn {
-        display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-        padding: 12px 14px; border: 2px solid var(--tz-line); border-radius: 14px;
-        background: #fff; color: var(--tz-ink); text-align: left; cursor: pointer;
-        transition: transform .15s ease, border-color .15s ease, background .15s ease, box-shadow .15s ease;
-    }
-    .dl-seg-btn:hover { transform: translateY(-2px); border-color: var(--tz-main); box-shadow: 0 8px 18px rgba(15,118,110,.1); }
-    .dl-seg-btn.on { border-color: var(--tz-main); background: #f0fdfa; }
-    .dl-seg-btn small { color: #64748b; font-weight: 500; font-size: .8rem; }
-    .dl-full-btn { width: 100%; margin-top: 6px; padding: 13px; font-size: 1rem; }
-    .dl-empty { text-align: center; padding: 20px 10px; color: #64748b; }
-
-    .dl-join-row { display: flex; gap: 10px; }
-    .dl-code-input { font-size: 1.15rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; text-align: center; }
-
-    .dl-subblock { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--tz-line); }
-    .dl-subblock h3 { margin: 0 0 10px; font-size: .95rem; font-weight: 800; color: #334155; }
-    .dl-subhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-    .dl-subhead h3 { margin: 0; }
-    .dl-small { font-size: .88rem; margin: 0; }
-
-    .dl-lobby-list, .dl-hist-list { display: flex; flex-direction: column; gap: 10px; }
-    .dl-lobby-item {
-        display: flex; align-items: center; justify-content: space-between; gap: 12px;
-        padding: 12px 14px; border: 1.5px solid var(--tz-line); border-radius: 14px; background: #f8fafc;
-        transition: transform .15s ease, border-color .15s ease;
-    }
-    .dl-lobby-item:hover { transform: translateY(-2px); border-color: var(--tz-main); }
-    .dl-lobby-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-    .dl-lobby-info strong { font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .dl-lobby-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-    .dl-code-tag { background: #102a2a; color: #fff; font-weight: 800; font-size: .78rem; padding: 2px 8px; border-radius: 8px; letter-spacing: .08em; }
-    .dl-tag { display: inline-flex; align-items: center; background: #e6f4f1; color: #0f766e; font-weight: 700; font-size: .78rem; padding: 3px 10px; border-radius: 99px; }
-    .dl-tag.orange { background: #ffedd5; color: #c2410c; }
-
-    .dl-hist-row {
-        display: flex; align-items: center; justify-content: space-between; gap: 10px;
-        padding: 9px 12px; border: 1px solid var(--tz-line); border-radius: 12px; font-size: .88rem;
-    }
-    .dl-outcome { font-weight: 800; font-size: .75rem; padding: 3px 9px; border-radius: 99px; }
-    .dl-outcome.win { background: #dcfce7; color: #15803d; }
-    .dl-outcome.tie { background: #fef3c7; color: #b45309; }
-    .dl-outcome.loss { background: #f1f5f9; color: #475569; }
-    .dl-hist-meta { flex: 1; color: #475569; }
-    .dl-hist-score { font-weight: 800; color: var(--tz-ink); }
-
-    @@media (max-width: 780px) {
-        .dl-hub-grid { grid-template-columns: 1fr; }
-    }
-</style>
-
 @code {
     [SupplyParameterFromQuery(Name = "err")] public string? ErrQuery { get; set; }
+
+    private sealed record PersistedDuelHubState(
+        string UserId,
+        List<DuelQuizOption> MyQuizzes,
+        int CreateQuizId,
+        List<DuelOpenLobbySummary> OpenLobbies,
+        List<DuelHistoryItem> History,
+        string? Error);
 
     private bool _loading = true;
     private bool _busy;
@@ -295,11 +304,33 @@
     private int _createMaxPlayers = 2;
     private string _createMode = "race";
     private string _joinCode = "";
+    private PersistingComponentStateSubscription _persistSub;
 
     private string T(string en, string ph) => L.IsFilipino ? ph : en;
 
+    protected override void OnInitialized()
+    {
+        _persistSub = ApplicationState.RegisterOnPersisting(PersistStateAsync);
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        if (ApplicationState.TryTakeFromJson<PersistedDuelHubState>("duel_hub", out var restored) &&
+            restored is not null &&
+            !string.IsNullOrEmpty(restored.UserId))
+        {
+            _userId = restored.UserId;
+            _myQuizzes = restored.MyQuizzes;
+            _createQuizId = restored.CreateQuizId;
+            _openLobbies = restored.OpenLobbies;
+            _history = restored.History;
+            _error = !string.IsNullOrWhiteSpace(ErrQuery) ? ErrQuery : restored.Error;
+
+            Duels.RoomUpdated += OnRoomUpdated;
+            _loading = false;
+            return;
+        }
+
         var state = await Auth.GetAuthenticationStateAsync();
         var user = state.User;
         _userId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
@@ -323,12 +354,28 @@
         _loading = false;
     }
 
+    private Task PersistStateAsync()
+    {
+        if (!_loading && !string.IsNullOrEmpty(_userId))
+        {
+            ApplicationState.PersistAsJson("duel_hub", new PersistedDuelHubState(
+                _userId,
+                _myQuizzes,
+                _createQuizId,
+                _openLobbies,
+                _history,
+                _error));
+        }
+        return Task.CompletedTask;
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && !string.IsNullOrEmpty(_userId))
+        if (firstRender && !_disposed && !string.IsNullOrEmpty(_userId))
         {
             await RefreshHubListsAsync();
-            StateHasChanged();
+            if (!_disposed)
+                StateHasChanged();
         }
     }
 
@@ -398,6 +445,7 @@
     public ValueTask DisposeAsync()
     {
         _disposed = true;
+        _persistSub.Dispose();
         Duels.RoomUpdated -= OnRoomUpdated;
         return ValueTask.CompletedTask;
     }

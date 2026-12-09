@@ -7,184 +7,6 @@
 
 <PageTitle>@L["profile.title"]</PageTitle>
 
-@if (_guest)
-{
-    <div class="qz-page">
-        <div class="qz-guest-card">
-            <div class="qz-guest-emoji" aria-hidden="true" style="display:flex;justify-content:center;">
-                <TaraOwlMascot Pose="wave" Anim="wave" Size="76" />
-            </div>
-            <h1>@L["profile.guest.title"]</h1>
-            <p>@L["profile.guest.body"]</p>
-            <div class="qz-guest-actions">
-                <a class="qz-btn accent" href="/auth?mode=signup">@L["layout.signup"]</a>
-                <a class="qz-btn ghost" href="/auth?mode=signin">@L["layout.login"]</a>
-            </div>
-        </div>
-    </div>
-}
-else if (_view is not null)
-{
-    <div class="pf-page">
-        @if (Saved == "1")
-        {
-            <div class="qz-alert ok" role="status">@L["profile.saved"]</div>
-        }
-
-        <section class="pf-card pf-head">
-            <a class="pf-pencil" href="/profile/edit" title="@(L["profile.edit"])" aria-label="@(L["profile.edit"])">✏️</a>
-            <div class="pf-avatar" style="background:@AvatarColor" aria-hidden="true">@AvatarGlyph</div>
-            <div class="pf-info">
-                <h1>@NickName</h1>
-                @if (LevelText.Length > 0)
-                {
-                    <p class="pf-sub">🎓 @LevelText</p>
-                }
-                @if (CountryText.Length > 0)
-                {
-                    <p class="pf-sub">🌍 @CountryText</p>
-                }
-                <div class="pf-stats">
-                    <span><b>0</b> @L["profile.followers"].Replace("{0}", "").Trim()</span>
-                    <span><b>0</b> @L["profile.following"].Replace("{0}", "").Trim()</span>
-                    <span class="pf-priv">@(_view.IsPrivate ? L["profile.private"] : L["profile.public"])</span>
-                </div>
-
-                @if (_summary is not null)
-                {
-                    <div class="pf-progress-pills">
-                        <a class="pf-prog-pill lv" href="/profile?tab=stats">
-                            ⚡ Lv @_summary.Level · @_summary.RankTitle
-                        </a>
-                        <a class="pf-prog-pill xp" href="/profile?tab=stats">
-                            ✨ @_summary.TotalXp XP
-                        </a>
-                        <span class="pf-prog-pill streak">
-                            🔥 @StreakLabel(_summary.StreakDays)
-                        </span>
-                    </div>
-                }
-            </div>
-
-            <div class="pf-actions">
-                <button type="button" class="qz-btn ghost" disabled title="@(L["profile.soon"])">🔍 @L["profile.find"]</button>
-                <button type="button" class="qz-btn ghost" disabled title="@(L["profile.soon"])">🔗 @L["profile.share"]</button>
-                <div style="margin-left:auto;">
-                    <TaraOwlMascot Pose="cheer" Anim="cheer" Size="56" />
-                </div>
-            </div>
-        </section>
-
-        <nav class="pf-tabs" aria-label="@(L["profile.title"])">
-            <a class="@(IsFeed ? "on" : "")" href="/profile?tab=feed">📣 Feed</a>
-            <a class="@(IsStats ? "on" : "")" href="/profile?tab=stats">📊 Stats</a>
-            <a class="@(IsLibrary ? "on" : "")" href="/profile?tab=library">@L["profile.tab.library"]</a>
-            <a class="@(IsFinished ? "on" : "")" href="/profile?tab=finished">@L["profile.tab.done"]</a>
-            <a class="@(IsHistory ? "on" : "")" href="/profile?tab=history">@L["profile.tab.history"]</a>
-        </nav>
-
-        @if (IsFeed)
-        {
-            <ProfileFeedTab @rendermode="InteractiveServer"
-                            UserId="@_userId"
-                            DisplayName="@NickName"
-                            AvatarEmoji="@AvatarGlyph"
-                            AvatarBg="@AvatarColor"
-                            IsFilipino="@(L.Lang == "ph")" />
-        }
-        else if (IsStats)
-        {
-            <ProfileStatsTab @rendermode="InteractiveServer"
-                             UserId="@_userId"
-                             IsFilipino="@(L.Lang == "ph")" />
-        }
-        else if (IsLibrary)
-        {
-            <LibraryBrowser @rendermode="InteractiveServer" UserId="@_userId" Lang="@L.Lang" Compact="true" />
-        }
-        else if (IsFinished)
-        {
-            @if (_done.Count == 0)
-            {
-                <div class="tz-empty"><p>@L["profile.done.empty"]</p><a href="/library">@L["layout.library"]</a></div>
-            }
-            else
-            {
-                <div class="pf-grid">
-                    @foreach (var q in _done)
-                    {
-                        <a class="pf-quiz pf-quiz-link" href="/play/@q.QuizId">
-                            <div class="pf-quiz-top">
-                                <h3>@q.Title</h3>
-                                @if (!string.IsNullOrWhiteSpace(q.Subject))
-                                {
-                                    <p class="pf-muted">@q.Subject@(string.IsNullOrWhiteSpace(q.Topic) ? "" : " · " + q.Topic)</p>
-                                }
-                            </div>
-                            <div class="pf-tags">
-                                <span class="pf-tag good">✅ @L.Format("library.best", Math.Round(q.Best))</span>
-                                <span class="pf-tag">@(q.Count == 1 ? L["library.try.one"] : L.Format("library.try.many", q.Count))</span>
-                            </div>
-                            <div class="pf-quiz-foot">
-                                <span class="pf-last">@L.Format("profile.last", Fmt(q.Last))</span>
-                                <span class="pf-go" aria-hidden="true">→</span>
-                            </div>
-                        </a>
-                    }
-                </div>
-            }
-        }
-        else
-        {
-            @if (_history.Count == 0)
-            {
-                <div class="tz-empty"><p>@L["profile.history.empty"]</p><a href="/library">@L["layout.library"]</a></div>
-            }
-            else
-            {
-                <div class="pf-hist-wrap">
-                    <div class="pf-hist-head" aria-hidden="true">
-                        <span>@L["profile.col.date"]</span>
-                        <span>@L["profile.col.quiz"]</span>
-                        <span>@L["profile.col.score"]</span>
-                        <span>@L["profile.col.correct"]</span>
-                        <span>@L["profile.col.time"]</span>
-                    </div>
-                    <div class="pf-hist-list">
-                        @foreach (var h in _history)
-                        {
-                            if (h.QuizId.HasValue)
-                            {
-                                <a class="pf-hist-row clickable" href="/play/@h.QuizId.Value">
-                                    <span class="pf-hist-date">@Fmt(h.CompletedAt)</span>
-                                    <span class="pf-hist-title">@(h.QuizTitle ?? L["profile.deleted"])</span>
-                                    <span class="pf-hist-score">@Math.Round(h.Score)%</span>
-                                    <span class="pf-hist-correct">@h.Correct / @h.Total</span>
-                                    <span class="pf-hist-time">@Clock(h.Seconds)</span>
-                                </a>
-                            }
-                            else
-                            {
-                                <div class="pf-hist-row muted">
-                                    <span class="pf-hist-date">@Fmt(h.CompletedAt)</span>
-                                    <span class="pf-hist-title">@(h.QuizTitle ?? L["profile.deleted"])</span>
-                                    <span class="pf-hist-score">@Math.Round(h.Score)%</span>
-                                    <span class="pf-hist-correct">@h.Correct / @h.Total</span>
-                                    <span class="pf-hist-time">@Clock(h.Seconds)</span>
-                                </div>
-                            }
-                        }
-                    </div>
-                </div>
-                @if (_historyTotal > _history.Count)
-                {
-                    <p class="pf-more"><a class="qz-btn ghost" href="/profile?tab=history&take=@(TakeCount + 10)">@L["profile.more"]</a></p>
-                }
-            }
-        }
-    </div>
-}
-
 <style>
     .pf-page { max-width: 900px; margin: 0 auto; padding-bottom: 60px; }
     .pf-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 24px; padding: 28px; box-shadow: 0 12px 30px rgba(16, 42, 42, 0.06); }
@@ -197,7 +19,6 @@ else if (_view is not null)
     .pf-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; color: #4a5568; font-size: 0.92rem; }
     .pf-stats b { color: var(--tz-ink, #102a2a); }
     .pf-priv { padding: 2px 10px; border-radius: 99px; background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7); font-size: 0.82rem; font-weight: 700; color: #475569; }
-
     .pf-progress-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .pf-prog-pill {
         display: inline-flex;
@@ -216,7 +37,6 @@ else if (_view is not null)
     .pf-prog-pill.xp { background: #fff7ed; border-color: #fed7aa; color: #c2410c !important; }
     .pf-prog-pill.streak { background: #fef3c7; border-color: #fde68a; color: #b45309; }
     a.pf-prog-pill:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(16, 42, 42, 0.08); }
-
     .pf-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .pf-actions .qz-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -363,6 +183,182 @@ else if (_view is not null)
         .pf-stats, .pf-progress-pills, .pf-actions { justify-content: center; }
     }
 </style>
+
+@if (_guest)
+{
+    <div class="qz-page">
+        <div class="qz-guest-card">
+            <div class="qz-guest-emoji" aria-hidden="true" style="display:flex;justify-content:center;">
+                <TaraOwlMascot Pose="wave" Anim="wave" Size="76" />
+            </div>
+            <h1>@L["profile.guest.title"]</h1>
+            <p>@L["profile.guest.body"]</p>
+            <div class="qz-guest-actions">
+                <a class="qz-btn accent" href="/auth?mode=signup">@L["layout.signup"]</a>
+                <a class="qz-btn ghost" href="/auth?mode=signin">@L["layout.login"]</a>
+            </div>
+        </div>
+    </div>
+}
+else if (_view is not null)
+{
+    <div class="pf-page">
+        @if (Saved == "1")
+        {
+            <div class="qz-alert ok" role="status">@L["profile.saved"]</div>
+        }
+
+        <section class="pf-card pf-head">
+            <a class="pf-pencil" href="/profile/edit" title="@(L["profile.edit"])" aria-label="@(L["profile.edit"])">✏️</a>
+            <div class="pf-avatar" style="background:@AvatarColor" aria-hidden="true">@AvatarGlyph</div>
+            <div class="pf-info">
+                <h1>@NickName</h1>
+                @if (LevelText.Length > 0)
+                {
+                    <p class="pf-sub">🎓 @LevelText</p>
+                }
+                @if (CountryText.Length > 0)
+                {
+                    <p class="pf-sub">🌍 @CountryText</p>
+                }
+                <div class="pf-stats">
+                    <span><b>0</b> @L["profile.followers"].Replace("{0}", "").Trim()</span>
+                    <span><b>0</b> @L["profile.following"].Replace("{0}", "").Trim()</span>
+                    <span class="pf-priv">@(_view.IsPrivate ? L["profile.private"] : L["profile.public"])</span>
+                </div>
+                @if (_summary is not null)
+                {
+                    <div class="pf-progress-pills">
+                        <a class="pf-prog-pill lv" href="/profile?tab=stats">
+                            ⚡ Lv @_summary.Level · @_summary.RankTitle
+                        </a>
+                        <a class="pf-prog-pill xp" href="/profile?tab=stats">
+                            ✨ @_summary.TotalXp XP
+                        </a>
+                        <span class="pf-prog-pill streak">
+                            🔥 @StreakLabel(_summary.StreakDays)
+                        </span>
+                    </div>
+                }
+            </div>
+            <div class="pf-actions">
+                <button type="button" class="qz-btn ghost" disabled title="@(L["profile.soon"])">🔍 @L["profile.find"]</button>
+                <button type="button" class="qz-btn ghost" disabled title="@(L["profile.soon"])">🔗 @L["profile.share"]</button>
+                <div style="margin-left:auto;">
+                    <TaraOwlMascot Pose="cheer" Anim="cheer" Size="56" />
+                </div>
+            </div>
+        </section>
+
+        <nav class="pf-tabs" aria-label="@(L["profile.title"])">
+            <a class="@(IsFeed ? "on" : "")" href="/profile?tab=feed">📣 Feed</a>
+            <a class="@(IsStats ? "on" : "")" href="/profile?tab=stats">📊 Stats</a>
+            <a class="@(IsLibrary ? "on" : "")" href="/profile?tab=library">@L["profile.tab.library"]</a>
+            <a class="@(IsFinished ? "on" : "")" href="/profile?tab=finished">@L["profile.tab.done"]</a>
+            <a class="@(IsHistory ? "on" : "")" href="/profile?tab=history">@L["profile.tab.history"]</a>
+        </nav>
+
+        @if (IsFeed)
+        {
+            <ProfileFeedTab @rendermode="InteractiveServer"
+                            UserId="@_userId"
+                            DisplayName="@NickName"
+                            AvatarEmoji="@AvatarGlyph"
+                            AvatarBg="@AvatarColor"
+                            IsFilipino="@(L.Lang == "ph")" />
+        }
+        else if (IsStats)
+        {
+            <ProfileStatsTab @rendermode="InteractiveServer"
+                             UserId="@_userId"
+                             IsFilipino="@(L.Lang == "ph")" />
+        }
+        else if (IsLibrary)
+        {
+            <LibraryBrowser @rendermode="InteractiveServer" UserId="@_userId" Lang="@L.Lang" Compact="true" />
+        }
+        else if (IsFinished)
+        {
+            @if (_done.Count == 0)
+            {
+                <div class="tz-empty"><p>@L["profile.done.empty"]</p><a href="/library">@L["layout.library"]</a></div>
+            }
+            else
+            {
+                <div class="pf-grid">
+                    @foreach (var q in _done)
+                    {
+                        <a class="pf-quiz pf-quiz-link" href="/play/@q.QuizId">
+                            <div class="pf-quiz-top">
+                                <h3>@q.Title</h3>
+                                @if (!string.IsNullOrWhiteSpace(q.Subject))
+                                {
+                                    <p class="pf-muted">@q.Subject@(string.IsNullOrWhiteSpace(q.Topic) ? "" : " · " + q.Topic)</p>
+                                }
+                            </div>
+                            <div class="pf-tags">
+                                <span class="pf-tag good">✅ @L.Format("library.best", Math.Round(q.Best))</span>
+                                <span class="pf-tag">@(q.Count == 1 ? L["library.try.one"] : L.Format("library.try.many", q.Count))</span>
+                            </div>
+                            <div class="pf-quiz-foot">
+                                <span class="pf-last">@L.Format("profile.last", Fmt(q.Last))</span>
+                                <span class="pf-go" aria-hidden="true">→</span>
+                            </div>
+                        </a>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            @if (_history.Count == 0)
+            {
+                <div class="tz-empty"><p>@L["profile.history.empty"]</p><a href="/library">@L["layout.library"]</a></div>
+            }
+            else
+            {
+                <div class="pf-hist-wrap">
+                    <div class="pf-hist-head" aria-hidden="true">
+                        <span>@L["profile.col.date"]</span>
+                        <span>@L["profile.col.quiz"]</span>
+                        <span>@L["profile.col.score"]</span>
+                        <span>@L["profile.col.correct"]</span>
+                        <span>@L["profile.col.time"]</span>
+                    </div>
+                    <div class="pf-hist-list">
+                        @foreach (var h in _history)
+                        {
+                            if (h.QuizId.HasValue)
+                            {
+                                <a class="pf-hist-row clickable" href="/play/@h.QuizId.Value">
+                                    <span class="pf-hist-date">@Fmt(h.CompletedAt)</span>
+                                    <span class="pf-hist-title">@(h.QuizTitle ?? L["profile.deleted"])</span>
+                                    <span class="pf-hist-score">@Math.Round(h.Score)%</span>
+                                    <span class="pf-hist-correct">@h.Correct / @h.Total</span>
+                                    <span class="pf-hist-time">@Clock(h.Seconds)</span>
+                                </a>
+                            }
+                            else
+                            {
+                                <div class="pf-hist-row muted">
+                                    <span class="pf-hist-date">@Fmt(h.CompletedAt)</span>
+                                    <span class="pf-hist-title">@(h.QuizTitle ?? L["profile.deleted"])</span>
+                                    <span class="pf-hist-score">@Math.Round(h.Score)%</span>
+                                    <span class="pf-hist-correct">@h.Correct / @h.Total</span>
+                                    <span class="pf-hist-time">@Clock(h.Seconds)</span>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+                @if (_historyTotal > _history.Count)
+                {
+                    <p class="pf-more"><a class="qz-btn ghost" href="/profile?tab=history&take=@(TakeCount + 10)">@L["profile.more"]</a></p>
+                }
+            }
+        }
+    </div>
+}
 
 @code {
     [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }

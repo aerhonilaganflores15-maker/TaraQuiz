@@ -8,6 +8,152 @@
 @inject ApplicationDbContext Db
 @inject QuizService Quizzes
 @inject ProgressService ProgressSvc
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
+
+<style>
+    .pq-wrap { max-width: 680px; margin: 0 auto; padding: 20px 14px 60px; font-family: inherit; }
+    .pq-back { display: inline-flex; align-items: center; gap: 6px; color: var(--tz-ink, #102a2a); text-decoration: none; font-weight: 700; margin-bottom: 14px; }
+    .pq-back:hover { color: var(--tz-main, #0f766e); }
+    .pq-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 24px; padding: 28px; box-shadow: 0 10px 30px rgba(16, 42, 42, 0.06); }
+    .pq-center { text-align: center; }
+    .pq-muted { color: #64748b; }
+    .pq-save-warn { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 12px; font-weight: 700; font-size: 0.9rem; margin-top: 12px; }
+    .pq-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    .pq-topic { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--tz-main, #0f766e); max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.95rem; }
+    .pq-bar { flex: 1; height: 10px; background: #e6f4f1; border-radius: 99px; overflow: hidden; }
+    .pq-fill { height: 100%; background: var(--tz-main, #0f766e); border-radius: 99px; transition: width 0.25s ease; }
+    .pq-xp { font-weight: 800; font-size: 0.82rem; background: #f0fdfa; color: var(--tz-main, #0f766e); border: 1px solid #ccfbf1; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+    .pq-sr-banner { background: #fef3c7; border: 1px solid #fde68a; color: #92400e; font-size: 0.82rem; font-weight: 700; padding: 6px 12px; border-radius: 10px; margin-bottom: 14px; }
+    .pq-q { font-size: 1.35rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.35; margin: 0 0 20px; overflow-wrap: anywhere; }
+    .pq-options { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+    .pq-opt { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 16px; background: #fff; color: var(--tz-ink, #102a2a); font: inherit; text-align: left; cursor: pointer; transition: all 0.15s ease; }
+    .pq-opt:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); transform: translateY(-2px); }
+    .pq-opt-key { width: 30px; height: 30px; border-radius: 10px; background: #eef7f5; color: var(--tz-main, #0f766e); display: grid; place-items: center; font-weight: 800; font-size: 0.9rem; flex-shrink: 0; }
+    .pq-opt-text { flex: 1; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+    .pq-opt.correct { border-color: #10b981; background: #ecfdf5; color: #065f46; }
+    .pq-opt.correct .pq-opt-key { background: #10b981; color: #fff; }
+    .pq-opt.incorrect { border-color: #ef4444; background: #fef2f2; color: #991b1b; }
+    .pq-opt.incorrect .pq-opt-key { background: #ef4444; color: #fff; }
+    .pq-opt.dim { opacity: 0.45; }
+    .pq-opt.gone { visibility: hidden; }
+    .pq-clue-box { background: #f0fdfa; border: 1px dashed #5eead4; border-radius: 14px; padding: 14px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pq-clue-tag { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; background: var(--tz-main, #0f766e); color: #fff; padding: 3px 8px; border-radius: 6px; }
+    .pq-clue-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.25rem; font-weight: 700; letter-spacing: 0.15em; color: var(--tz-ink, #102a2a); word-break: break-all; }
+    .pq-text-input { width: 100%; box-sizing: border-box; padding: 14px 16px; font-size: 1.05rem; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; outline: none; transition: border-color 0.15s; margin-bottom: 16px; font-family: inherit; }
+    .pq-text-input:focus { border-color: var(--tz-main, #0f766e); }
+    .pq-text-input.wrong { border-color: #ef4444; background: #fff5f5; }
+    .pq-retry { color: #dc2626; font-size: 0.9rem; font-weight: 700; margin-bottom: 14px; }
+    .pq-feedback { border-radius: 16px; padding: 16px; margin-bottom: 16px; line-height: 1.5; font-size: 0.95rem; }
+    .pq-feedback.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+    .pq-feedback.bad { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+    .pq-feedback-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .pq-duration-tag { font-size: 0.8rem; font-weight: 700; opacity: 0.85; }
+    .pq-sr-note { margin-top: 6px; font-weight: 800; font-size: 0.88rem; }
+    .pq-explain { margin-top: 8px; font-size: 0.9rem; }
+    .pq-explain small { font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+    .pq-report-row { margin-top: 10px; display: flex; justify-content: flex-end; }
+    .pq-report { border: 0; background: transparent; color: #dc2626; font-size: 0.85rem; font-weight: 700; cursor: pointer; padding: 4px 8px; border-radius: 8px; transition: background-color 0.15s; }
+    .pq-report:hover:not(:disabled) { background: #fee2e2; }
+    .pq-report:disabled { opacity: 0.6; cursor: default; }
+    .pq-primary { width: 100%; border: 0; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; padding: 14px; font: inherit; font-size: 1rem; font-weight: 800; cursor: pointer; transition: background-color 0.15s, transform 0.15s; text-decoration: none; display: inline-block; text-align: center; box-sizing: border-box; }
+    .pq-primary:hover:not(:disabled) { background: #115e59; transform: translateY(-2px); }
+    .pq-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .pq-actions { display: flex; gap: 10px; margin-top: 10px; }
+    .pq-action { flex: 1; border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-ink, #102a2a); border-radius: 12px; padding: 10px; font: inherit; font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: all 0.15s; }
+    .pq-action:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); }
+    .pq-action:disabled { opacity: 0.45; cursor: not-allowed; }
+    .pq-action.shake { animation: pq-shake 0.35s ease-in-out; }
+    @@keyframes pq-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+    .pq-score { font-size: 2.8rem; font-weight: 900; color: var(--tz-ink, #102a2a); margin: 6px 0 2px; }
+    .pq-score-pct { font-size: 1.15rem; font-weight: 800; color: var(--tz-main, #0f766e); margin-bottom: 12px; }
+    .pq-metrics-row { display: flex; justify-content: center; margin-bottom: 14px; }
+    .pq-speed-pill { background: #f0fdfa; border: 1px solid #ccfbf1; color: var(--tz-main, #0f766e); font-weight: 800; font-size: 0.86rem; padding: 5px 14px; border-radius: 99px; }
+    .pq-review-alert-box { background: #fff7ed; border: 1.5px solid #fed7aa; border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
+    .pq-review-alert { margin: 0 0 10px; font-weight: 700; color: #9a3412; font-size: 0.92rem; }
+    .pq-smart-btn { border: 0; border-radius: 12px; background: var(--tz-accent, #f97316); color: #fff; font: inherit; font-weight: 800; font-size: 0.92rem; padding: 10px 18px; cursor: pointer; transition: background 0.15s; }
+    .pq-smart-btn:hover { background: #ea580c; }
+    .pq-review-solid { font-weight: 800; color: #059669; margin: 4px 0 8px; }
+    .pq-mistakes-title { font-size: 1.15rem; font-weight: 800; margin: 26px 0 12px; color: var(--tz-ink, #102a2a); }
+    .pq-mistake { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 18px; padding: 18px; margin-bottom: 12px; }
+    .pq-mistake-q { font-weight: 800; font-size: 1rem; margin-bottom: 8px; color: var(--tz-ink, #102a2a); }
+    .pq-mistake-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; }
+    .pq-mistake-row small { min-width: 110px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; }
+    .pq-mistake-row.bad { color: #991b1b; }
+    .pq-mistake-row.good { color: #065f46; }
+    .pq-end-actions { display: flex; gap: 12px; margin-top: 22px; }
+    .pq-end-actions .pq-primary { flex: 1; }
+    .pq-ghost { flex: 1; padding: 14px; text-align: center; border: 2px solid var(--tz-main, #0f766e); border-radius: 14px; color: var(--tz-main, #0f766e); font-weight: 700; text-decoration: none; }
+
+    /* Floating Modal */
+    .pq-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: rgba(16, 42, 42, 0.45);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        animation: pq-fade-in 0.18s ease-out;
+    }
+    .pq-modal-card {
+        background: #fff;
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 22px;
+        box-shadow: 0 20px 50px rgba(16, 42, 42, 0.22);
+        width: 100%;
+        max-width: 480px;
+        padding: 24px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        animation: pq-scale-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .pq-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .pq-modal-q-preview {
+        background: var(--tz-bg, #f4faf8);
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 14px;
+        padding: 12px 14px;
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: var(--tz-ink, #102a2a);
+        line-height: 1.45;
+        max-height: 90px;
+        overflow-y: auto;
+    }
+    .pq-modal-reasons { display: flex; flex-direction: column; gap: 8px; }
+    .pq-modal-reason {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 12px;
+        background: #fff;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: var(--tz-ink, #102a2a);
+        transition: all 0.15s ease;
+    }
+    .pq-modal-reason input[type="radio"] { accent-color: var(--tz-main, #0f766e); width: 17px; height: 17px; }
+    .pq-modal-reason:hover { border-color: var(--tz-main, #0f766e); background: #f0fdfa; }
+    .pq-modal-reason.selected { border-color: var(--tz-main, #0f766e); background: #f0fdfa; color: var(--tz-main, #0f766e); font-weight: 700; }
+
+    @@keyframes pq-fade-in { from { opacity: 0; } to { opacity: 1; } }
+    @@keyframes pq-scale-in { from { opacity: 0; transform: scale(0.93) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+
+    @@media (max-width: 560px) {
+        .pq-card { padding: 20px; }
+        .pq-topic { max-width: 30%; }
+        .pq-end-actions { flex-direction: column; }
+        .pq-mistake-row { flex-direction: column; gap: 2px; }
+    }
+</style>
 
 @if (_phase == Phase.Loading)
 {
@@ -354,150 +500,6 @@ else
     </div>
 }
 
-<style>
-    .pq-wrap { max-width: 680px; margin: 0 auto; padding: 20px 14px 60px; font-family: inherit; }
-    .pq-back { display: inline-flex; align-items: center; gap: 6px; color: var(--tz-ink, #102a2a); text-decoration: none; font-weight: 700; margin-bottom: 14px; }
-    .pq-back:hover { color: var(--tz-main, #0f766e); }
-    .pq-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 24px; padding: 28px; box-shadow: 0 10px 30px rgba(16, 42, 42, 0.06); }
-    .pq-center { text-align: center; }
-    .pq-muted { color: #64748b; }
-    .pq-save-warn { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 12px; font-weight: 700; font-size: 0.9rem; margin-top: 12px; }
-    .pq-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-    .pq-topic { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--tz-main, #0f766e); max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.95rem; }
-    .pq-bar { flex: 1; height: 10px; background: #e6f4f1; border-radius: 99px; overflow: hidden; }
-    .pq-fill { height: 100%; background: var(--tz-main, #0f766e); border-radius: 99px; transition: width 0.25s ease; }
-    .pq-xp { font-weight: 800; font-size: 0.82rem; background: #f0fdfa; color: var(--tz-main, #0f766e); border: 1px solid #ccfbf1; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
-    .pq-sr-banner { background: #fef3c7; border: 1px solid #fde68a; color: #92400e; font-size: 0.82rem; font-weight: 700; padding: 6px 12px; border-radius: 10px; margin-bottom: 14px; }
-    .pq-q { font-size: 1.35rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.35; margin: 0 0 20px; overflow-wrap: anywhere; }
-    .pq-options { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
-    .pq-opt { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 16px; background: #fff; color: var(--tz-ink, #102a2a); font: inherit; text-align: left; cursor: pointer; transition: all 0.15s ease; }
-    .pq-opt:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); transform: translateY(-2px); }
-    .pq-opt-key { width: 30px; height: 30px; border-radius: 10px; background: #eef7f5; color: var(--tz-main, #0f766e); display: grid; place-items: center; font-weight: 800; font-size: 0.9rem; flex-shrink: 0; }
-    .pq-opt-text { flex: 1; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-    .pq-opt.correct { border-color: #10b981; background: #ecfdf5; color: #065f46; }
-    .pq-opt.correct .pq-opt-key { background: #10b981; color: #fff; }
-    .pq-opt.incorrect { border-color: #ef4444; background: #fef2f2; color: #991b1b; }
-    .pq-opt.incorrect .pq-opt-key { background: #ef4444; color: #fff; }
-    .pq-opt.dim { opacity: 0.45; }
-    .pq-opt.gone { visibility: hidden; }
-    .pq-clue-box { background: #f0fdfa; border: 1px dashed #5eead4; border-radius: 14px; padding: 14px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .pq-clue-tag { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; background: var(--tz-main, #0f766e); color: #fff; padding: 3px 8px; border-radius: 6px; }
-    .pq-clue-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.25rem; font-weight: 700; letter-spacing: 0.15em; color: var(--tz-ink, #102a2a); word-break: break-all; }
-    .pq-text-input { width: 100%; box-sizing: border-box; padding: 14px 16px; font-size: 1.05rem; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; outline: none; transition: border-color 0.15s; margin-bottom: 16px; font-family: inherit; }
-    .pq-text-input:focus { border-color: var(--tz-main, #0f766e); }
-    .pq-text-input.wrong { border-color: #ef4444; background: #fff5f5; }
-    .pq-retry { color: #dc2626; font-size: 0.9rem; font-weight: 700; margin-bottom: 14px; }
-    .pq-feedback { border-radius: 16px; padding: 16px; margin-bottom: 16px; line-height: 1.5; font-size: 0.95rem; }
-    .pq-feedback.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
-    .pq-feedback.bad { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
-    .pq-feedback-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .pq-duration-tag { font-size: 0.8rem; font-weight: 700; opacity: 0.85; }
-    .pq-sr-note { margin-top: 6px; font-weight: 800; font-size: 0.88rem; }
-    .pq-explain { margin-top: 8px; font-size: 0.9rem; }
-    .pq-explain small { font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
-    .pq-report-row { margin-top: 10px; display: flex; justify-content: flex-end; }
-    .pq-report { border: 0; background: transparent; color: #dc2626; font-size: 0.85rem; font-weight: 700; cursor: pointer; padding: 4px 8px; border-radius: 8px; transition: background-color 0.15s; }
-    .pq-report:hover:not(:disabled) { background: #fee2e2; }
-    .pq-report:disabled { opacity: 0.6; cursor: default; }
-    .pq-primary { width: 100%; border: 0; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; padding: 14px; font: inherit; font-size: 1rem; font-weight: 800; cursor: pointer; transition: background-color 0.15s, transform 0.15s; text-decoration: none; display: inline-block; text-align: center; box-sizing: border-box; }
-    .pq-primary:hover:not(:disabled) { background: #115e59; transform: translateY(-2px); }
-    .pq-primary:disabled { opacity: 0.55; cursor: not-allowed; }
-    .pq-actions { display: flex; gap: 10px; margin-top: 10px; }
-    .pq-action { flex: 1; border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-ink, #102a2a); border-radius: 12px; padding: 10px; font: inherit; font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: all 0.15s; }
-    .pq-action:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); }
-    .pq-action:disabled { opacity: 0.45; cursor: not-allowed; }
-    .pq-action.shake { animation: pq-shake 0.35s ease-in-out; }
-    @@keyframes pq-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
-    .pq-score { font-size: 2.8rem; font-weight: 900; color: var(--tz-ink, #102a2a); margin: 6px 0 2px; }
-    .pq-score-pct { font-size: 1.15rem; font-weight: 800; color: var(--tz-main, #0f766e); margin-bottom: 12px; }
-    .pq-metrics-row { display: flex; justify-content: center; margin-bottom: 14px; }
-    .pq-speed-pill { background: #f0fdfa; border: 1px solid #ccfbf1; color: var(--tz-main, #0f766e); font-weight: 800; font-size: 0.86rem; padding: 5px 14px; border-radius: 99px; }
-    .pq-review-alert-box { background: #fff7ed; border: 1.5px solid #fed7aa; border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
-    .pq-review-alert { margin: 0 0 10px; font-weight: 700; color: #9a3412; font-size: 0.92rem; }
-    .pq-smart-btn { border: 0; border-radius: 12px; background: var(--tz-accent, #f97316); color: #fff; font: inherit; font-weight: 800; font-size: 0.92rem; padding: 10px 18px; cursor: pointer; transition: background 0.15s; }
-    .pq-smart-btn:hover { background: #ea580c; }
-    .pq-review-solid { font-weight: 800; color: #059669; margin: 4px 0 8px; }
-    .pq-mistakes-title { font-size: 1.15rem; font-weight: 800; margin: 26px 0 12px; color: var(--tz-ink, #102a2a); }
-    .pq-mistake { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 18px; padding: 18px; margin-bottom: 12px; }
-    .pq-mistake-q { font-weight: 800; font-size: 1rem; margin-bottom: 8px; color: var(--tz-ink, #102a2a); }
-    .pq-mistake-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; }
-    .pq-mistake-row small { min-width: 110px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; }
-    .pq-mistake-row.bad { color: #991b1b; }
-    .pq-mistake-row.good { color: #065f46; }
-    .pq-end-actions { display: flex; gap: 12px; margin-top: 22px; }
-    .pq-end-actions .pq-primary { flex: 1; }
-    .pq-ghost { flex: 1; padding: 14px; text-align: center; border: 2px solid var(--tz-main, #0f766e); border-radius: 14px; color: var(--tz-main, #0f766e); font-weight: 700; text-decoration: none; }
-
-    /* Floating Modal */
-    .pq-modal-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: 1000;
-        background: rgba(16, 42, 42, 0.45);
-        backdrop-filter: blur(4px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 16px;
-        animation: pq-fade-in 0.18s ease-out;
-    }
-    .pq-modal-card {
-        background: #fff;
-        border: 1px solid var(--tz-line, #dcebe7);
-        border-radius: 22px;
-        box-shadow: 0 20px 50px rgba(16, 42, 42, 0.22);
-        width: 100%;
-        max-width: 480px;
-        padding: 24px;
-        box-sizing: border-box;
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-        animation: pq-scale-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .pq-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .pq-modal-q-preview {
-        background: var(--tz-bg, #f4faf8);
-        border: 1px solid var(--tz-line, #dcebe7);
-        border-radius: 14px;
-        padding: 12px 14px;
-        font-size: 0.92rem;
-        font-weight: 600;
-        color: var(--tz-ink, #102a2a);
-        line-height: 1.45;
-        max-height: 90px;
-        overflow-y: auto;
-    }
-    .pq-modal-reasons { display: flex; flex-direction: column; gap: 8px; }
-    .pq-modal-reason {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 10px 14px;
-        border: 1.5px solid var(--tz-line, #dcebe7);
-        border-radius: 12px;
-        background: #fff;
-        cursor: pointer;
-        font-weight: 600;
-        font-size: 0.9rem;
-        color: var(--tz-ink, #102a2a);
-        transition: all 0.15s ease;
-    }
-    .pq-modal-reason input[type="radio"] { accent-color: var(--tz-main, #0f766e); width: 17px; height: 17px; }
-    .pq-modal-reason:hover { border-color: var(--tz-main, #0f766e); background: #f0fdfa; }
-    .pq-modal-reason.selected { border-color: var(--tz-main, #0f766e); background: #f0fdfa; color: var(--tz-main, #0f766e); font-weight: 700; }
-
-    @@keyframes pq-fade-in { from { opacity: 0; } to { opacity: 1; } }
-    @@keyframes pq-scale-in { from { opacity: 0; transform: scale(0.93) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
-
-    @@media (max-width: 560px) {
-        .pq-card { padding: 20px; }
-        .pq-topic { max-width: 30%; }
-        .pq-end-actions { flex-direction: column; }
-        .pq-mistake-row { flex-direction: column; gap: 2px; }
-    }
-</style>
-
 @code {
     private const int FastThresholdSeconds = 10;
 
@@ -521,11 +523,21 @@ else
     private sealed record Item(Question Q, List<Choice> Choices);
     private sealed record Answered(Question Q, int? ChoiceId, string? Text, bool Correct, bool Revealed, int DurationSeconds);
 
+    private sealed record PersistedPlayChoice(int Id, string Text, bool IsCorrect, int QuestionId);
+    private sealed record PersistedPlayQuestion(int Id, string Text, string? Explanation, QuestionType Type, List<PersistedPlayChoice> Choices);
+    private sealed record PersistedPlayState(
+        int QuizId,
+        string UserId,
+        Phase InitialPhase,
+        string TopicLabel,
+        List<PersistedPlayQuestion> Items);
+
     private Phase _phase = Phase.Loading;
     private List<Item> _items = new();
     private readonly List<Answered> _results = new();
+    private PersistingComponentStateSubscription _persistSub;
 
-    // Batch 5: Smart Review 2nd-Take Loop
+    // Smart Review 2nd-Take Loop
     private readonly List<Item> _smartQueue = new();
     private int _smartTotal;
     private int _smartMastered;
@@ -553,6 +565,7 @@ else
     private int _earnedXp;
     private List<BadgeItem> _newBadges = new();
 
+    private string PersistKey => $"pq_{QuizId}_{UserId}";
     private string PlayOwlPose => !_checked ? "read" : (_isCorrect ? "cheer" : "think");
     private string PlayOwlAnim => !_checked ? "read" : (_isCorrect ? "cheer" : "think");
     private int MaxTries => IsText ? 3 : 2;
@@ -583,8 +596,49 @@ else
     private int SmartReviewCount => WeakAnswers.Select(w => w.Q.Id).Distinct().Count();
     private double AvgDuration => _results.Count == 0 ? 0 : Math.Round(_results.Average(r => r.DurationSeconds), 1);
 
+    protected override void OnInitialized()
+    {
+        _persistSub = ApplicationState.RegisterOnPersisting(PersistStateAsync);
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        if (ApplicationState.TryTakeFromJson<PersistedPlayState>(PersistKey, out var restored) &&
+            restored is not null &&
+            restored.QuizId == QuizId &&
+            restored.UserId == UserId)
+        {
+            _topicLabel = restored.TopicLabel;
+            _items = restored.Items
+                .Select(pq => new Item(
+                    new Question
+                    {
+                        Id = pq.Id,
+                        Text = pq.Text,
+                        Explanation = pq.Explanation,
+                        Type = pq.Type
+                    },
+                    pq.Choices
+                        .Select(pc => new Choice
+                        {
+                            Id = pc.Id,
+                            Text = pc.Text,
+                            IsCorrect = pc.IsCorrect,
+                            QuestionId = pc.QuestionId
+                        })
+                        .ToList()))
+                .ToList();
+
+            _phase = restored.InitialPhase;
+            if (_phase == Phase.Playing && _items.Count > 0)
+            {
+                _started = DateTime.UtcNow;
+                _questionStarted = DateTime.UtcNow;
+                _focusPending = IsText;
+            }
+            return;
+        }
+
         var set = await Db.QuestionSets.AsNoTracking()
             .Include(s => s.Topic).ThenInclude(t => t!.Subject)
             .FirstOrDefaultAsync(s => s.Id == QuizId && s.CreatedByUserId == UserId);
@@ -622,6 +676,31 @@ else
         _questionStarted = DateTime.UtcNow;
         _phase = Phase.Playing;
         _focusPending = IsText;
+    }
+
+    private Task PersistStateAsync()
+    {
+        if (_phase is Phase.NotFound or Phase.Empty or Phase.Playing)
+        {
+            var dtoItems = _items
+                .Select(it => new PersistedPlayQuestion(
+                    it.Q.Id,
+                    it.Q.Text,
+                    it.Q.Explanation,
+                    it.Q.Type,
+                    it.Choices
+                        .Select(c => new PersistedPlayChoice(c.Id, c.Text, c.IsCorrect, c.QuestionId))
+                        .ToList()))
+                .ToList();
+
+            ApplicationState.PersistAsJson(PersistKey, new PersistedPlayState(
+                QuizId,
+                UserId,
+                _phase,
+                _topicLabel,
+                dtoItems));
+        }
+        return Task.CompletedTask;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -1100,5 +1179,10 @@ else
             _reportSubmitting = false;
             StateHasChanged();
         }
+    }
+
+    public void Dispose()
+    {
+        _persistSub.Dispose();
     }
 }
