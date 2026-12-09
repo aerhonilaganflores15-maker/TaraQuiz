@@ -24,9 +24,9 @@ public static class LibraryEndpoints
             return Results.Redirect(deleted ? "/library?deleted=1" : "/library");
         });
 
-        // Download generated AI Subject Reviewer as PDF or Word (.docx)
-        app.MapGet("/library/export-reviewer", (
-            [FromQuery] string? token,
+        // Permanent download for saved DB Reviewers as PDF or Word (.docx) — ZERO AI calls
+        app.MapGet("/reviewers/export/{id:int}", async (
+            int id,
             [FromQuery] string? format,
             HttpContext http,
             UserManager<ApplicationUser> users,
@@ -34,16 +34,14 @@ public static class LibraryEndpoints
         {
             var userId = users.GetUserId(http.User);
             if (userId is null)
-                return Results.Redirect("/auth?mode=signin&returnUrl=%2Flibrary");
+                return Results.Redirect("/auth?mode=signin&returnUrl=%2Freviewers");
 
-            if (string.IsNullOrWhiteSpace(token))
-                return Results.BadRequest("Missing reviewer token.");
-
-            var file = exporter.BuildDownloadFile(userId, token, format ?? "pdf");
+            var file = await exporter.BuildSavedDownloadFileAsync(userId, id, format ?? "pdf");
             if (file is null)
-                return Results.NotFound("Reviewer expired or unavailable. Please generate again.");
+                return Results.NotFound("Reviewer not found.");
 
             return Results.File(file.Value.Bytes, file.Value.ContentType, file.Value.FileName);
         });
+
     }
 }

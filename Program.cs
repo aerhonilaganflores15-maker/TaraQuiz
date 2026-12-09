@@ -91,7 +91,7 @@ app.UseAuthorization();
 // Pages that need an account. A guest who opens them is sent to the sign in page.
 // Add or remove names here (start of the address, lower case).
 var pagesThatNeedAnAccount = new[] { "/duel", "/profile", "/review", "/exam" };
-var pagesThatNeedSession = new[] { "/library" };
+var pagesThatNeedSession = new[] { "/library", "/reviewers", "/create-reviewer" };
 
 app.Use(async (context, next) =>
 {

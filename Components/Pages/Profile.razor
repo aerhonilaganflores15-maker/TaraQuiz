@@ -254,6 +254,7 @@ else if (_view is not null)
             <a class="@(IsFeed ? "on" : "")" href="/profile?tab=feed">📣 Feed</a>
             <a class="@(IsStats ? "on" : "")" href="/profile?tab=stats">📊 Stats</a>
             <a class="@(IsLibrary ? "on" : "")" href="/profile?tab=library">@L["profile.tab.library"]</a>
+            <a class="@(IsReviewers ? "on" : "")" href="/profile?tab=reviewers">@L["profile.tab.reviewers"]</a>
             <a class="@(IsFinished ? "on" : "")" href="/profile?tab=finished">@L["profile.tab.done"]</a>
             <a class="@(IsHistory ? "on" : "")" href="/profile?tab=history">@L["profile.tab.history"]</a>
         </nav>
@@ -276,6 +277,10 @@ else if (_view is not null)
         else if (IsLibrary)
         {
             <LibraryBrowser @rendermode="InteractiveServer" UserId="@_userId" Lang="@L.Lang" Compact="true" />
+        }
+        else if (IsReviewers)
+        {
+            <ReviewerBrowser @rendermode="InteractiveServer" UserId="@_userId" Lang="@L.Lang" Compact="true" />
         }
         else if (IsFinished)
         {
@@ -377,6 +382,7 @@ else if (_view is not null)
     private bool IsFeed => string.IsNullOrWhiteSpace(Tab) || string.Equals(Tab, "feed", StringComparison.OrdinalIgnoreCase);
     private bool IsStats => string.Equals(Tab, "stats", StringComparison.OrdinalIgnoreCase);
     private bool IsLibrary => string.Equals(Tab, "library", StringComparison.OrdinalIgnoreCase);
+    private bool IsReviewers => string.Equals(Tab, "reviewers", StringComparison.OrdinalIgnoreCase);
     private bool IsFinished => string.Equals(Tab, "finished", StringComparison.OrdinalIgnoreCase);
     private bool IsHistory => string.Equals(Tab, "history", StringComparison.OrdinalIgnoreCase);
     private int TakeCount => Math.Clamp(Take ?? 10, 10, 200);

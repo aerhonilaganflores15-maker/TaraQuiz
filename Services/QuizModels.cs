@@ -168,3 +168,40 @@ public sealed record SmartReviewItem(
     string? TopicName,
     string? SubjectName,
     string? SubjectColor);
+
+// ---------------------------------------------------------------------------
+// Saved Reviewers Hub DTOs (Batch 8C)
+// ---------------------------------------------------------------------------
+
+public sealed record SavedReviewerSummary(
+    int Id,
+    string Title,
+    string SubjectName,
+    string SubjectColor,
+    string SourceType,
+    string Language,
+    string DetailLevel,
+    int SectionCount,
+    DateTime CreatedAt,
+    DateTime UpdatedAt);
+
+public sealed record SavedReviewerDetail(
+    int Id,
+    string Title,
+    string SubjectName,
+    string SubjectColor,
+    string SourceType,
+    string Language,
+    string DetailLevel,
+    string Overview,
+    List<ReviewerSection> Sections,
+    DateTime CreatedAt,
+    DateTime UpdatedAt);
+
+public sealed record ReviewerGenerateResult(
+    bool Ok,
+    int? ReviewerId,
+    SavedReviewerDetail? Reviewer,
+    int UsedToday,
+    int DailyLimit,
+    string? Error);

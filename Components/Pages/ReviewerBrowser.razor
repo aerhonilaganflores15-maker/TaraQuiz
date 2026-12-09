@@ -1,0 +1,922 @@
+@using global::TaraQuiz.Services
+@inject ReviewerExportService ReviewerExporter
+@inject QuizService Quizzes
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
+
+<style>
+    .rv-prof-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 14px; }
+    .rv-prof-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; color: var(--tz-ink, #102a2a); }
+    .tz-shell a.rv-plus-btn,
+    .rv-plus-btn {
+        width: 34px; height: 34px; border-radius: 10px;
+        background: #fff; border: 1.5px solid var(--tz-line, #dcebe7);
+        color: var(--tz-main, #0f766e) !important; font-weight: 800; font-size: 1.25rem; line-height: 1;
+        display: grid; place-items: center; text-decoration: none !important;
+        transition: all .15s ease;
+    }
+    .tz-shell a.rv-plus-btn:hover,
+    .rv-plus-btn:hover { background: var(--tz-main, #0f766e); color: #fff !important; border-color: var(--tz-main, #0f766e); transform: translateY(-2px); text-decoration: none !important; }
+
+    .rv-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .rv-search-wrap { position: relative; flex: 1; min-width: 220px; }
+    .rv-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 0.95rem; opacity: 0.65; }
+    .rv-search { width: 100%; box-sizing: border-box; padding: 11px 14px 11px 40px; border: 1px solid var(--tz-line, #dcebe7); border-radius: 14px; background: #fff; color: var(--tz-ink, #102a2a); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+    .rv-search:focus { border-color: var(--tz-main, #0f766e); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1); }
+    .rv-summary { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .rv-pill { padding: 6px 13px; border-radius: 99px; background: var(--tz-main, #0f766e); color: #fff; font-size: 0.83rem; font-weight: 700; }
+    .rv-pill.soft { background: #fff; color: var(--tz-ink, #102a2a); border: 1px solid var(--tz-line, #dcebe7); }
+
+    .rv-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; }
+    .rv-filter-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .rv-filter-chip {
+        border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: #475569;
+        font: inherit; font-size: 0.83rem; font-weight: 700; padding: 6px 14px; border-radius: 99px;
+        cursor: pointer; transition: all .15s ease;
+    }
+    .rv-filter-chip:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); transform: translateY(-1px); }
+    .rv-filter-chip.on { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }
+
+    .rv-stack { display: flex; flex-direction: column; gap: 12px; }
+    .rv-card {
+        position: relative; display: flex; align-items: stretch;
+        background: #fff; border: 1.5px solid var(--tz-line, #dcebe7); border-radius: 20px;
+        overflow: visible; box-shadow: 0 4px 14px rgba(16, 42, 42, 0.04);
+        transition: transform .16s cubic-bezier(0.22, 1, 0.36, 1),
+                    box-shadow .16s ease, border-color .16s ease, background-color .16s ease;
+    }
+    .rv-card.menu-open { z-index: 30; }
+    .rv-clickable { cursor: pointer; }
+    .rv-clickable:hover {
+        transform: translateY(-3px);
+        background: #f0fdfa;
+        border-color: var(--tz-main, #0f766e);
+        box-shadow: 0 12px 24px rgba(15, 118, 110, 0.12);
+    }
+    .rv-spine { width: 12px; flex-shrink: 0; border-radius: 18px 0 0 18px; background: var(--spine-color, #0f766e); }
+    .rv-body { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; }
+    .rv-main { flex: 1; min-width: 0; }
+    .rv-ctx { font-size: 0.76rem; font-weight: 700; color: var(--tz-main, #0f766e); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 4px; }
+    .rv-title { margin: 0 0 4px; font-size: 1.08rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.3; overflow-wrap: anywhere; }
+    .rv-clickable:hover .rv-title { color: var(--tz-main, #0f766e); }
+    .rv-sub { margin: 0; color: #64748b; font-size: 0.87rem; font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    .rv-tag {
+        display: inline-flex; align-items: center; gap: 3px;
+        margin-left: 6px; padding: 2px 8px; border-radius: 99px;
+        font-size: 0.72rem; font-weight: 800; vertical-align: middle;
+    }
+    .rv-tag.subj { background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; }
+    .rv-tag.pdf { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+    .rv-tag.paste { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+    .rv-tag.lvl { background: #f8fafc; color: #475569; border: 1px solid #e2e8f0; }
+
+    .rv-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .rv-open-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        min-width: 96px; height: 36px; padding: 0 14px; border-radius: 12px;
+        border: 0; background: var(--tz-main, #0f766e); color: #fff;
+        font: inherit; font-weight: 700; font-size: 0.86rem; cursor: pointer; white-space: nowrap;
+        transition: transform .15s ease, background-color .15s ease, box-shadow .15s ease;
+    }
+    .rv-open-btn:hover { background: #115e59; transform: translateY(-2px); box-shadow: 0 6px 14px rgba(15, 118, 110, 0.25); }
+
+    .rv-dots-wrap { position: relative; display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; }
+    .rv-dots {
+        width: 32px; height: 32px; border: 0; background: none; color: #64748b;
+        font-size: 1.25rem; line-height: 1; display: grid; place-items: center;
+        border-radius: 10px; cursor: pointer; transition: background-color .15s, color .15s;
+    }
+    .rv-dots:hover { background: #e6f4f1; color: var(--tz-ink, #102a2a); }
+    .rv-popover {
+        position: absolute; top: 36px; right: 0; z-index: 40;
+        background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 14px;
+        padding: 6px; box-shadow: 0 12px 28px rgba(16, 42, 42, 0.16); min-width: 196px;
+        display: flex; flex-direction: column; gap: 2px;
+    }
+    .rv-pop-item,
+    .tz-shell a.rv-pop-item {
+        display: block; width: 100%; box-sizing: border-box; text-align: left;
+        border: 0; background: none; color: var(--tz-ink, #102a2a) !important;
+        font: inherit; font-size: 0.85rem; font-weight: 700; padding: 8px 10px;
+        border-radius: 8px; cursor: pointer; text-decoration: none !important;
+    }
+    .rv-pop-item:hover,
+    .tz-shell a.rv-pop-item:hover { background: #f0fdfa; color: var(--tz-main, #0f766e) !important; }
+    .rv-pop-del { width: 100%; text-align: left; border: 0; background: none; color: #b91c1c; font: inherit; font-size: 0.85rem; font-weight: 700; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+    .rv-pop-del:hover { background: #fef2f2; }
+
+    .rv-breadcrumb { margin-bottom: 12px; }
+    .rv-back-btn { border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-main, #0f766e); font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 12px; cursor: pointer; transition: all .15s; }
+    .rv-back-btn:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); transform: translateY(-1px); }
+    .rv-subj-banner { margin-bottom: 18px; }
+    .rv-banner-title { margin: 0 0 4px; font-size: 1.32rem; font-weight: 800; color: var(--tz-ink, #102a2a); }
+    .rv-del-confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 0.86rem; color: #991b1b; font-weight: 600; }
+
+    .rv-viewall-wrap { display: flex; justify-content: center; margin-top: 14px; }
+    .rv-viewall-btn {
+        border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-ink, #102a2a);
+        font: inherit; font-weight: 700; font-size: 0.9rem; padding: 9px 22px; border-radius: 99px; cursor: pointer;
+        transition: all .15s;
+    }
+    .rv-viewall-btn:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); transform: translateY(-2px); }
+
+    /* Reader Floating Modal with Smooth Morph to Full Screen */
+    .rv-modal-bg {
+        position: fixed; inset: 0; z-index: 9400;
+        background: rgba(16, 42, 42, 0.48); backdrop-filter: blur(4px);
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+        transition: padding 0.34s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.28s ease;
+        animation: rvFadeIn .18s ease-out;
+    }
+    .rv-modal-bg.fs {
+        padding: 0;
+        background: #f8fafc;
+    }
+    .rv-modal-card {
+        width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto;
+        background: #fff; border: 1px solid #dcebe7; border-radius: 26px;
+        padding: 24px; box-shadow: 0 24px 60px rgba(16, 42, 42, 0.25);
+        display: flex; flex-direction: column; gap: 14px;
+        animation: rvPopIn .2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .rv-modal-card.reader {
+        width: min(820px, calc(100vw - 32px));
+        height: min(86vh, 840px);
+        max-width: 100vw;
+        max-height: 100vh;
+        border-radius: 26px;
+        padding: 0;
+        overflow: hidden;
+        gap: 0;
+        transition:
+            width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+            height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+            border-radius 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+            box-shadow 0.34s ease,
+            border-color 0.26s ease;
+    }
+    .rv-modal-card.reader.fs {
+        width: 100vw;
+        height: 100vh;
+        border-radius: 0;
+        border-color: transparent;
+        box-shadow: none;
+    }
+
+    .rv-reader-top {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 18px 24px; border-bottom: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
+    }
+    .rv-reader-title-wrap { flex: 1; min-width: 0; }
+    .rv-reader-title-wrap h2 { margin: 0; font-size: 1.22rem; font-weight: 900; color: #102a2a; overflow-wrap: anywhere; }
+    .rv-reader-title-wrap small { display: block; margin-top: 2px; color: #0f766e; font-weight: 700; font-size: 0.82rem; }
+    .rv-head-btns { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .rv-modal-icon {
+        width: 34px; height: 34px; border-radius: 50%; border: 1px solid #e2e8f0;
+        background: #f8fafc; font-weight: 800; cursor: pointer; color: #475569; flex-shrink: 0;
+        display: grid; place-items: center; transition: all .14s ease;
+    }
+    .rv-modal-icon:hover { background: #f0fdfa; border-color: #0f766e; color: #0f766e; transform: translateY(-1px); }
+
+    .rv-reader-body {
+        flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; background: #f8fafc;
+    }
+    .rv-reader-inner {
+        width: 100%; max-width: 900px; margin: 0 auto;
+        display: flex; flex-direction: column; gap: 16px;
+    }
+    .rv-reader-overview {
+        background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 16px;
+        padding: 14px 16px; color: #134e4a; font-size: 0.95rem; line-height: 1.6; font-weight: 500;
+    }
+    .rv-sec {
+        background: #fff; border: 1px solid #dcebe7; border-radius: 18px;
+        padding: 18px 20px; box-shadow: 0 3px 10px rgba(16, 42, 42, 0.03);
+    }
+    .rv-sec h4 { margin: 0 0 8px; color: #0f766e; font-size: 1.06rem; font-weight: 800; }
+    .rv-sec p { margin: 0 0 10px; color: #334155; font-size: 0.93rem; line-height: 1.6; }
+    .rv-sec ul { margin: 0; padding-left: 18px; color: #1e293b; font-size: 0.92rem; line-height: 1.55; }
+    .rv-sec li { margin-bottom: 6px; }
+    .rv-takeaways {
+        margin-top: 10px; padding: 10px 14px; border-radius: 12px;
+        background: #fff7ed; border: 1px solid #fed7aa;
+    }
+    .rv-takeaways b { display: block; font-size: 0.82rem; color: #c2410c; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+    .rv-takeaways ul { margin: 0; padding-left: 18px; font-size: 0.87rem; color: #7c2d12; }
+    .rv-reader-foot {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 14px 24px; border-top: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
+    }
+    .rv-dl-row { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+    .tz-shell a.rv-dl-btn,
+    .rv-dl-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        padding: 11px 18px; border-radius: 12px; font-weight: 800; font-size: 0.9rem;
+        text-decoration: none !important; color: #fff !important; transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .rv-dl-btn.pdf { background: #0f766e; }
+    .rv-dl-btn.pdf:hover { background: #115e59; transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15, 118, 110, 0.25); }
+    .rv-dl-btn.docx { background: #2563eb; }
+    .rv-dl-btn.docx:hover { background: #1d4ed8; transform: translateY(-2px); box-shadow: 0 8px 18px rgba(37, 99, 235, 0.25); }
+
+    /* ComboBox inside Rename Modal */
+    .rv-combo { position: relative; }
+    .rv-combo-row { position: relative; display: flex; align-items: center; }
+    .rv-combo-input { padding-right: 42px; }
+    .rv-combo-arrow {
+        position: absolute; right: 6px; width: 32px; height: 32px; border: 0;
+        border-radius: 10px; background: transparent; color: #475569; cursor: pointer;
+        display: grid; place-items: center; font-size: 0.85rem; transition: background-color .15s ease;
+    }
+    .rv-combo-arrow:hover { background: #f0fdfa; color: #0f766e; }
+    .rv-combo-menu {
+        position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 45;
+        background: #fff; border: 1.5px solid #dcebe7; border-radius: 14px; padding: 6px;
+        box-shadow: 0 14px 28px rgba(16, 42, 42, 0.14); max-height: 200px; overflow-y: auto;
+        display: flex; flex-direction: column; gap: 2px;
+    }
+    .rv-combo-opt {
+        width: 100%; border: 0; background: none; text-align: left; padding: 8px 12px;
+        border-radius: 10px; font: inherit; font-weight: 600; color: #102a2a; cursor: pointer;
+    }
+    .rv-combo-opt:hover { background: #f0fdfa; color: #0f766e; }
+
+    @@keyframes rvFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @@keyframes rvPopIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+    @@media (max-width: 560px) {
+        .rv-body { padding: 14px 16px; gap: 10px; }
+        .rv-open-btn { min-width: 78px; padding: 0 10px; font-size: 0.82rem; }
+        .rv-reader-top, .rv-reader-body, .rv-reader-foot { padding: 14px 16px; }
+    }
+</style>
+
+@if (!string.IsNullOrEmpty(_toastMsg))
+{
+    <div class="qz-alert @(_toastError ? "error" : "ok")" role="status">@_toastMsg</div>
+}
+
+@if (_loading)
+{
+    <div class="lb-empty"><p class="qz-muted">…</p></div>
+}
+else if (_items.Count == 0)
+{
+    <div class="tz-empty">
+        <p>@Tr("rev.empty")</p>
+        <a href="/create-reviewer">@Tr("rev.empty.link")</a>
+    </div>
+}
+else
+{
+    @if (Compact)
+    {
+        <div class="rv-prof-head">
+            <h2>@Tr("rev.my")</h2>
+            <a class="rv-plus-btn" href="/create-reviewer" title="@Tr("rev.new")" aria-label="@Tr("rev.new")">＋</a>
+        </div>
+    }
+    else
+    {
+        <div class="rv-toolbar">
+            <div class="rv-search-wrap">
+                <span class="rv-search-icon" aria-hidden="true">🔍</span>
+                <input class="rv-search"
+                       type="search"
+                       placeholder="@Tr("rev.search")"
+                       @bind="_query"
+                       @bind:event="oninput" />
+            </div>
+            <div class="rv-summary">
+                <span class="rv-pill">@F("library.subjects.count", SubjectGroups.Count)</span>
+                <span class="rv-pill soft">@(_items.Count == 1 ? Tr("rev.count.one") : F("rev.count.many", _items.Count))</span>
+            </div>
+        </div>
+
+        <div class="rv-filter-bar">
+            <div class="rv-filter-chips" role="tablist">
+                <button type="button" class="rv-filter-chip @(_sourceFilter == "all" ? "on" : "")"
+                        @onclick='() => SetFilter("all")'>
+                    @Tr("rev.filter.all") (@_items.Count)
+                </button>
+                <button type="button" class="rv-filter-chip @(_sourceFilter == "subject" ? "on" : "")"
+                        @onclick='() => SetFilter("subject")'>
+                    @Tr("rev.filter.subject") (@_items.Count(i => i.SourceType == "Subject"))
+                </button>
+                <button type="button" class="rv-filter-chip @(_sourceFilter == "notes" ? "on" : "")"
+                        @onclick='() => SetFilter("notes")'>
+                    @Tr("rev.filter.notes") (@_items.Count(i => i.SourceType != "Subject"))
+                </button>
+            </div>
+        </div>
+    }
+
+    @if (!Compact && !string.IsNullOrWhiteSpace(_query))
+    {
+        var matches = SearchMatches.ToList();
+        if (matches.Count == 0)
+        {
+            <div class="tz-empty"><p>@Tr("library.noresults")</p></div>
+        }
+        else
+        {
+            <div class="rv-stack">
+                @foreach (var item in matches)
+                {
+                    @RenderReviewerRow(item, showContext: true)
+                }
+            </div>
+        }
+    }
+    else if (SelectedSubject is not null)
+    {
+        var subj = SelectedSubject;
+        <div class="rv-breadcrumb">
+            <button type="button" class="rv-back-btn" @onclick="CloseSubject">
+                @Tr("library.back")
+            </button>
+        </div>
+
+        <section class="rv-card rv-subj-banner">
+            <span class="rv-spine" style="--spine-color:@subj.Color" aria-hidden="true"></span>
+            <div class="rv-body">
+                <div class="rv-main">
+                    <h2 class="rv-banner-title">@subj.Name</h2>
+                    <div class="rv-sub">
+                        @(subj.Items.Count == 1 ? Tr("rev.count.one") : F("rev.count.many", subj.Items.Count))
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <div class="rv-stack">
+            @foreach (var item in subj.Items)
+            {
+                @RenderReviewerRow(item, showContext: false)
+            }
+        </div>
+    }
+    else
+    {
+        var allSubjects = SubjectGroups;
+        if (allSubjects.Count == 0)
+        {
+            <div class="tz-empty"><p>@Tr("library.noresults")</p></div>
+        }
+        else
+        {
+            var visibleSubjects = (Compact && !_showAllInProfile)
+                ? allSubjects.Take(3).ToList()
+                : allSubjects;
+
+            <div class="rv-stack">
+                @foreach (var subj in visibleSubjects)
+                {
+                    var key = subj.Key;
+                    var totalSections = subj.Items.Sum(x => x.SectionCount);
+                    <div class="rv-card rv-clickable"
+                         role="button"
+                         tabindex="0"
+                         @onclick="() => OpenSubject(key)"
+                         @onkeydown="@(e => OnCardKey(e, key))">
+                        <span class="rv-spine" style="--spine-color:@subj.Color" aria-hidden="true"></span>
+                        <div class="rv-body">
+                            <div class="rv-main">
+                                <h3 class="rv-title">@subj.Name</h3>
+                                <p class="rv-sub">
+                                    @(subj.Items.Count == 1 ? Tr("rev.count.one") : F("rev.count.many", subj.Items.Count))
+                                    · @(totalSections == 1 ? Tr("rev.sec.one") : F("rev.sec.many", totalSections))
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (Compact && allSubjects.Count > 3)
+            {
+                <div class="rv-viewall-wrap">
+                    <button type="button" class="rv-viewall-btn" @onclick="() => _showAllInProfile = !_showAllInProfile">
+                        @(_showAllInProfile ? $"{Tr("library.showless")} ⌃" : $"{Tr("home.viewall")} ⌄")
+                    </button>
+                </div>
+            }
+        }
+    }
+}
+
+@if (_openReviewer is not null)
+{
+    <div class="rv-modal-bg @(_isFullscreen ? "fs" : "")" @onclick="CloseReader" role="dialog" aria-modal="true" aria-label="@_openReviewer.Title">
+        <div class="rv-modal-card reader @(_isFullscreen ? "fs" : "")" @onclick:stopPropagation="true">
+            <div class="rv-reader-top">
+                <div class="rv-reader-title-wrap">
+                    <h2>@_openReviewer.Title</h2>
+                    <small>
+                        @_openReviewer.SubjectName · @_openReviewer.Sections.Count @(IsPh ? "paksa" : "topics")
+                        · @(_openReviewer.DetailLevel == "detailed" ? "Detailed Study Guide" : "Concise Key Points")
+                    </small>
+                </div>
+                <div class="rv-head-btns">
+                    <button type="button"
+                            class="rv-modal-icon"
+                            title="@(_isFullscreen ? (IsPh ? "Ibalik sa floating" : "Restore size") : (IsPh ? "I-fullscreen" : "Expand full screen"))"
+                            aria-label="Toggle full screen"
+                            @onclick="ToggleFullscreen">
+                        @if (_isFullscreen)
+                        {
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="4 14 10 14 10 20" />
+                                <polyline points="20 10 14 10 14 4" />
+                                <line x1="14" y1="10" x2="21" y2="3" />
+                                <line x1="3" y1="21" x2="10" y2="14" />
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="15 3 21 3 21 9" />
+                                <polyline points="9 21 3 21 3 15" />
+                                <line x1="21" y1="3" x2="14" y2="10" />
+                                <line x1="3" y1="21" x2="10" y2="14" />
+                            </svg>
+                        }
+                    </button>
+                    <button type="button" class="rv-modal-icon" @onclick="CloseReader" aria-label="Close">✕</button>
+                </div>
+            </div>
+
+            <div class="rv-reader-body">
+                <div class="rv-reader-inner">
+                    @if (!string.IsNullOrWhiteSpace(_openReviewer.Overview))
+                    {
+                        <div class="rv-reader-overview">@_openReviewer.Overview</div>
+                    }
+
+                    @for (var i = 0; i < _openReviewer.Sections.Count; i++)
+                    {
+                        var sec = _openReviewer.Sections[i];
+                        <div class="rv-sec">
+                            <h4>@(i + 1). @sec.Topic</h4>
+                            @if (!string.IsNullOrWhiteSpace(sec.Summary))
+                            {
+                                <p>@sec.Summary</p>
+                            }
+                            @if (sec.KeyPoints.Count > 0)
+                            {
+                                <ul>
+                                    @foreach (var kp in sec.KeyPoints)
+                                    {
+                                        <li>
+                                            @if (!string.IsNullOrWhiteSpace(kp.Term))
+                                            {
+                                                <b>@kp.Term@(string.IsNullOrWhiteSpace(kp.Detail) ? "" : ": ")</b>
+                                            }
+                                            @kp.Detail
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            @if (sec.Takeaways.Count > 0)
+                            {
+                                <div class="rv-takeaways">
+                                    <b>Quick Takeaways</b>
+                                    <ul>
+                                        @foreach (var t in sec.Takeaways)
+                                        {
+                                            <li>@t</li>
+                                        }
+                                    </ul>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="rv-reader-foot">
+                <span class="qz-tag">
+                    @(IsPh ? "✅ Naka-save (Libre ang pag-export)" : "✅ Saved (Free unlimited exports)")
+                </span>
+                <div class="rv-dl-row">
+                    <a class="rv-dl-btn pdf"
+                       href="@($"/reviewers/export/{_openReviewer.Id}?format=pdf")"
+                       download
+                       data-enhance-nav="false">
+                        @Tr("rev.dl.pdf")
+                    </a>
+                    <a class="rv-dl-btn docx"
+                       href="@($"/reviewers/export/{_openReviewer.Id}?format=docx")"
+                       download
+                       data-enhance-nav="false">
+                        @Tr("rev.dl.docx")
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_editTarget is not null)
+{
+    <div class="rv-modal-bg" @onclick="CloseEditModal" role="dialog" aria-modal="true" aria-label="@Tr("rev.edit.meta")">
+        <div class="rv-modal-card" @onclick:stopPropagation="true">
+            <div class="rv-reader-top" style="padding:0;border-bottom:0;">
+                <div class="rv-reader-title-wrap">
+                    <h2>@Tr("rev.edit.meta")</h2>
+                </div>
+                <button type="button" class="rv-modal-icon" @onclick="CloseEditModal" aria-label="Close">✕</button>
+            </div>
+
+            <label class="qz-field" style="margin-bottom:0;">
+                <span>@(IsPh ? "Pamagat ng Reviewer" : "Reviewer Title")</span>
+                <input class="qz-input" maxlength="180" @bind="_editTitle" @bind:event="oninput" />
+            </label>
+
+            <div class="qz-field" style="margin-bottom:0;">
+                <span>@Tr("create.subject")</span>
+                <div class="rv-combo">
+                    <div class="rv-combo-row">
+                        <input class="qz-input rv-combo-input"
+                               maxlength="120"
+                               placeholder="@Tr("create.subject.pick")"
+                               @bind="_editSubject"
+                               @bind:event="oninput"
+                               @onfocus="() => _editSubjectDropOpen = false" />
+                        <button type="button"
+                                class="rv-combo-arrow"
+                                aria-label="Show subjects"
+                                @onclick="() => _editSubjectDropOpen = !_editSubjectDropOpen">
+                            ▾
+                        </button>
+                    </div>
+                    @if (_editSubjectDropOpen && _subjectChoices.Count > 0)
+                    {
+                        <div class="rv-combo-menu">
+                            @foreach (var s in _subjectChoices)
+                            {
+                                <button type="button" class="rv-combo-opt" @onclick="() => PickEditSubject(s)">
+                                    @s
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(_editError))
+            {
+                <div class="qz-alert error" style="margin:0;">@_editError</div>
+            }
+
+            <div style="display:flex;justify-content:flex-end;gap:10px;">
+                <button type="button" class="qz-btn ghost small" @onclick="CloseEditModal">@Tr("library.cancel")</button>
+                <button type="button" class="qz-btn small" disabled="@_savingEdit" @onclick="SaveEditMetaAsync">
+                    @(IsPh ? "I-save" : "Save changes")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string UserId { get; set; } = "";
+    [Parameter] public string Lang { get; set; } = "en";
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public int? OpenReviewerId { get; set; }
+
+    private sealed record SubjectGroup(string Key, string Name, string Color, List<SavedReviewerSummary> Items);
+
+    private bool IsPh => Lang == "ph";
+    private bool _loading = true;
+    private List<SavedReviewerSummary> _items = new();
+    private List<string> _subjectChoices = new();
+    private string _query = "";
+    private string _sourceFilter = "all";
+    private string? _selectedSubjectKey;
+    private int? _menuOpenId;
+    private int? _confirmDeleteId;
+    private bool _deleting;
+    private bool _showAllInProfile;
+    private string? _toastMsg;
+    private bool _toastError;
+    private string? _loadedKey;
+    private bool _didAutoOpen;
+    private PersistingComponentStateSubscription? _persistSub;
+
+    private SavedReviewerDetail? _openReviewer;
+    private bool _isFullscreen;
+
+    private SavedReviewerSummary? _editTarget;
+    private string _editTitle = "";
+    private string _editSubject = "";
+    private bool _editSubjectDropOpen;
+    private string? _editError;
+    private bool _savingEdit;
+
+    private string Tr(string key) => Strings.Get(key, Lang);
+    private string F(string key, params object[] args) => string.Format(Tr(key), args);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.IsNullOrEmpty(UserId)) return;
+        var loadKey = $"{UserId}|{Compact}";
+        if (_loadedKey != loadKey || _loading)
+        {
+            var persistKey = $"rv_{UserId}_{Compact}";
+            _persistSub ??= ApplicationState.RegisterOnPersisting(() =>
+            {
+                if (!_loading)
+                    ApplicationState.PersistAsJson(persistKey, _items);
+                return Task.CompletedTask;
+            });
+
+            if (ApplicationState.TryTakeFromJson<List<SavedReviewerSummary>>(persistKey, out var restored) && restored is not null)
+                _items = restored;
+            else
+                _items = await ReviewerExporter.GetAllAsync(UserId);
+
+            if (!Compact)
+                await RefreshSubjectChoicesAsync();
+
+            _loadedKey = loadKey;
+            _loading = false;
+        }
+
+        if (!_didAutoOpen && OpenReviewerId is int openId && openId > 0)
+        {
+            _didAutoOpen = true;
+            await OpenReaderAsync(openId);
+        }
+    }
+
+    private async Task RefreshSubjectChoicesAsync()
+    {
+        var quizSubjects = await Quizzes.GetSubjectsAsync(UserId);
+        _subjectChoices = quizSubjects.Select(s => s.Name)
+            .Concat(_items.Select(i => i.SubjectName))
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private IEnumerable<SavedReviewerSummary> FilteredBySource =>
+        Compact || _sourceFilter == "all"
+            ? _items
+            : _sourceFilter == "subject"
+                ? _items.Where(i => i.SourceType == "Subject")
+                : _items.Where(i => i.SourceType != "Subject");
+
+    private List<SubjectGroup> SubjectGroups =>
+        FilteredBySource
+            .GroupBy(i => string.IsNullOrWhiteSpace(i.SubjectName) ? "General Study" : i.SubjectName.Trim(), StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var list = g.OrderByDescending(x => x.UpdatedAt).ThenByDescending(x => x.Id).ToList();
+                var color = list.Select(x => x.SubjectColor).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)) ?? "#0f766e";
+                return new SubjectGroup(g.Key, g.Key, color, list);
+            })
+            .ToList();
+
+    private SubjectGroup? SelectedSubject =>
+        _selectedSubjectKey is null
+            ? null
+            : SubjectGroups.FirstOrDefault(s => s.Key.Equals(_selectedSubjectKey, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<SavedReviewerSummary> SearchMatches
+    {
+        get
+        {
+            var q = _query.Trim();
+            if (q.Length == 0 || !q.Any(char.IsLetterOrDigit))
+                return Enumerable.Empty<SavedReviewerSummary>();
+
+            return FilteredBySource.Where(i => i.Title.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    private void SetFilter(string filter)
+    {
+        _sourceFilter = filter;
+        _menuOpenId = null;
+        _confirmDeleteId = null;
+        if (_selectedSubjectKey is not null && SelectedSubject is null)
+            _selectedSubjectKey = null;
+    }
+
+    private void OpenSubject(string key)
+    {
+        _selectedSubjectKey = key;
+        _menuOpenId = null;
+        _confirmDeleteId = null;
+    }
+
+    private void CloseSubject()
+    {
+        _selectedSubjectKey = null;
+        _menuOpenId = null;
+        _confirmDeleteId = null;
+    }
+
+    private void OnCardKey(KeyboardEventArgs e, string key)
+    {
+        if (e.Key is "Enter" or " ") OpenSubject(key);
+    }
+
+    private void ToggleMenu(int reviewerId)
+    {
+        _confirmDeleteId = null;
+        _menuOpenId = _menuOpenId == reviewerId ? null : reviewerId;
+    }
+
+    private async Task OpenReaderAsync(int reviewerId)
+    {
+        _menuOpenId = null;
+        _isFullscreen = false;
+        _openReviewer = await ReviewerExporter.GetByIdAsync(UserId, reviewerId);
+    }
+
+    private void ToggleFullscreen() => _isFullscreen = !_isFullscreen;
+
+    private void CloseReader()
+    {
+        _openReviewer = null;
+        _isFullscreen = false;
+    }
+
+    private async Task OpenEditModalAsync(SavedReviewerSummary item)
+    {
+        _menuOpenId = null;
+        _confirmDeleteId = null;
+        if (_subjectChoices.Count == 0)
+            await RefreshSubjectChoicesAsync();
+
+        _editTarget = item;
+        _editTitle = item.Title;
+        _editSubject = item.SubjectName;
+        _editSubjectDropOpen = false;
+        _editError = null;
+    }
+
+    private void CloseEditModal()
+    {
+        _editTarget = null;
+        _editSubjectDropOpen = false;
+        _editError = null;
+    }
+
+    private void PickEditSubject(string subject)
+    {
+        _editSubject = subject;
+        _editSubjectDropOpen = false;
+    }
+
+    private async Task SaveEditMetaAsync()
+    {
+        if (_editTarget is null || _savingEdit) return;
+        _editError = null;
+
+        if (string.IsNullOrWhiteSpace(_editTitle) || string.IsNullOrWhiteSpace(_editSubject))
+        {
+            _editError = IsPh ? "Punan ang pamagat at subject." : "Please fill in both title and subject.";
+            return;
+        }
+
+        _savingEdit = true;
+        try
+        {
+            var ok = await ReviewerExporter.UpdateMetaAsync(UserId, _editTarget.Id, _editTitle, _editSubject);
+            if (!ok)
+            {
+                _editError = IsPh ? "Hindi na-save. I-check ang inilagay na text." : "Could not save changes. Please check your input.";
+                return;
+            }
+
+            _items = await ReviewerExporter.GetAllAsync(UserId);
+            await RefreshSubjectChoicesAsync();
+            _toastError = false;
+            _toastMsg = Tr("rev.updated");
+            _editTarget = null;
+        }
+        finally
+        {
+            _savingEdit = false;
+        }
+    }
+
+    private async Task ConfirmDeleteAsync(int reviewerId)
+    {
+        if (_deleting) return;
+        _deleting = true;
+        try
+        {
+            if (await ReviewerExporter.DeleteAsync(UserId, reviewerId))
+            {
+                _items.RemoveAll(i => i.Id == reviewerId);
+                _confirmDeleteId = null;
+                _menuOpenId = null;
+                _toastError = false;
+                _toastMsg = Tr("rev.deleted");
+                if (SelectedSubject is null) _selectedSubjectKey = null;
+            }
+        }
+        finally
+        {
+            _deleting = false;
+        }
+    }
+
+    private RenderFragment RenderReviewerRow(SavedReviewerSummary item, bool showContext) => __builder =>
+    {
+        var isMenuOpen = _menuOpenId == item.Id;
+        var sourceLabel = item.SourceType switch
+        {
+            "Pdf" => "📄 PDF",
+            "Paste" => "📋 Notes",
+            _ => "📚 Subject"
+        };
+        var sourceCls = item.SourceType switch
+        {
+            "Pdf" => "pdf",
+            "Paste" => "paste",
+            _ => "subj"
+        };
+
+        <article class="rv-card rv-clickable @(isMenuOpen ? "menu-open" : "")"
+                 @onclick="() => OpenReaderAsync(item.Id)">
+            <span class="rv-spine" style="--spine-color:@item.SubjectColor" aria-hidden="true"></span>
+            <div class="rv-body">
+                <div class="rv-main">
+                    @if (showContext)
+                    {
+                        <div class="rv-ctx">@item.SubjectName</div>
+                    }
+                    <h4 class="rv-title">
+                        @item.Title
+                        @if (!Compact)
+                        {
+                            <span class="rv-tag @sourceCls">@sourceLabel</span>
+                            <span class="rv-tag lvl">@(item.DetailLevel == "detailed" ? "Detailed" : "Concise")</span>
+                        }
+                    </h4>
+                    <p class="rv-sub">
+                        <span>@(item.SectionCount == 1 ? Tr("rev.sec.one") : F("rev.sec.many", item.SectionCount))</span>
+                        <span>· @(item.Language == "ph" ? "Filipino" : "English")</span>
+                        <span>· @item.UpdatedAt.AddHours(8).ToString("MMM d, yyyy")</span>
+                    </p>
+
+                    @if (_confirmDeleteId == item.Id)
+                    {
+                        <div class="rv-del-confirm" @onclick:stopPropagation="true">
+                            <span>@Tr("rev.delete.ask")</span>
+                            <button type="button" class="qz-btn danger small" disabled="@_deleting" @onclick="() => ConfirmDeleteAsync(item.Id)">
+                                @Tr("library.delete.yes")
+                            </button>
+                            <button type="button" class="qz-btn ghost small" @onclick="() => _confirmDeleteId = null">
+                                @Tr("library.cancel")
+                            </button>
+                        </div>
+                    }
+                </div>
+
+                <div class="rv-actions" @onclick:stopPropagation="true">
+                    <button type="button" class="rv-open-btn" @onclick="() => OpenReaderAsync(item.Id)">
+                        @Tr("rev.open")
+                    </button>
+
+                    @if (!Compact)
+                    {
+                        <div class="rv-dots-wrap">
+                            <button type="button" class="rv-dots" aria-label="More" @onclick="() => ToggleMenu(item.Id)">⋮</button>
+                            @if (isMenuOpen)
+                            {
+                                <div class="rv-popover">
+                                    <button type="button" class="rv-pop-item" @onclick="() => OpenReaderAsync(item.Id)">
+                                        @Tr("rev.open")
+                                    </button>
+                                    <a class="rv-pop-item" href="@($"/reviewers/export/{item.Id}?format=pdf")" download data-enhance-nav="false">
+                                        @Tr("rev.dl.pdf")
+                                    </a>
+                                    <a class="rv-pop-item" href="@($"/reviewers/export/{item.Id}?format=docx")" download data-enhance-nav="false">
+                                        @Tr("rev.dl.docx")
+                                    </a>
+                                    <button type="button" class="rv-pop-item" @onclick="() => OpenEditModalAsync(item)">
+                                        @Tr("rev.edit.meta")
+                                    </button>
+                                    <button type="button" class="rv-pop-del" @onclick="() => { _confirmDeleteId = item.Id; _menuOpenId = null; }">
+                                        @Tr("library.delete")
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </article>
+    };
+
+    public void Dispose() => _persistSub?.Dispose();
+}

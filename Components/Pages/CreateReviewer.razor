@@ -1,0 +1,30 @@
+@page "/create-reviewer"
+@inject CurrentProfile Profiles
+@inject NavigationManager Nav
+
+<PageTitle>@L["rev.create.title"]</PageTitle>
+
+@if (_ready)
+{
+    <CreateReviewerForm @rendermode="InteractiveServer" Lang="@L.Lang" />
+}
+
+@code {
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var profile = await Profiles.GetAsync();
+        if (string.IsNullOrEmpty(profile.UserId) || (!profile.IsAuthenticated && !profile.IsGuest))
+        {
+            Nav.NavigateTo("/auth?mode=signin&returnUrl=%2Fcreate-reviewer");
+            return;
+        }
+        if (!profile.OnboardingCompleted)
+        {
+            Nav.NavigateTo("/welcome");
+            return;
+        }
+        _ready = true;
+    }
+}

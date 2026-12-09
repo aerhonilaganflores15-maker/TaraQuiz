@@ -293,10 +293,6 @@ namespace TaraQuiz.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("CreatedByUserId")
-                        .HasColumnType("varchar(255)")
-                        .HasColumnName("CreatedByUserId");
-
-                    b.Property<string>("CreatedByUserId1")
                         .HasColumnType("varchar(255)");
 
                     b.Property<string>("Model")
@@ -327,8 +323,6 @@ namespace TaraQuiz.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedByUserId");
-
-                    b.HasIndex("CreatedByUserId1");
 
                     b.ToTable("AiJobs", (string)null);
                 });
@@ -361,17 +355,11 @@ namespace TaraQuiz.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("UserId")
-                        .HasColumnType("varchar(255)")
-                        .HasColumnName("UserId");
-
-                    b.Property<string>("UserId1")
                         .HasColumnType("varchar(255)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("UserId");
-
-                    b.HasIndex("UserId1");
 
                     b.ToTable("AiUsageLogs", (string)null);
                 });
@@ -393,8 +381,7 @@ namespace TaraQuiz.Migrations
                         .HasDefaultValue(false);
 
                     b.Property<int?>("QuestionSetId")
-                        .HasColumnType("int")
-                        .HasColumnName("QuestionSetId");
+                        .HasColumnType("int");
 
                     b.Property<decimal>("Score")
                         .HasColumnType("decimal(5,2)");
@@ -449,12 +436,13 @@ namespace TaraQuiz.Migrations
                         .HasDefaultValue(false);
 
                     b.Property<int?>("SelectedChoiceId")
-                        .HasColumnType("int")
-                        .HasColumnName("SelectedChoiceId");
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 
                     b.HasIndex("AttemptId");
+
+                    b.HasIndex("QuestionId");
 
                     b.HasIndex("SelectedChoiceId");
 
@@ -553,14 +541,9 @@ namespace TaraQuiz.Migrations
                         .HasMaxLength(450)
                         .HasColumnType("varchar(450)");
 
-                    b.Property<string>("UploadedByUserId1")
-                        .HasColumnType("varchar(255)");
-
                     b.HasKey("Id");
 
                     b.HasIndex("UploadedByUserId");
-
-                    b.HasIndex("UploadedByUserId1");
 
                     b.ToTable("Documents", (string)null);
                 });
@@ -586,9 +569,6 @@ namespace TaraQuiz.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("varchar(10)");
 
-                    b.Property<int>("DuelRoomId1")
-                        .HasColumnType("int");
-
                     b.Property<int>("Id")
                         .HasColumnType("int");
 
@@ -600,22 +580,14 @@ namespace TaraQuiz.Migrations
                     b.Property<int?>("PointsEarned")
                         .HasColumnType("int");
 
-                    b.Property<int>("QuestionId1")
-                        .HasColumnType("int");
-
                     b.Property<int?>("SelectedChoiceId")
-                        .HasColumnType("int")
-                        .HasColumnName("SelectedChoiceId");
+                        .HasColumnType("int");
 
                     b.HasKey("UserId", "DuelRoomId", "QuestionId");
 
                     b.HasIndex("DuelRoomId");
 
-                    b.HasIndex("DuelRoomId1");
-
                     b.HasIndex("QuestionId");
-
-                    b.HasIndex("QuestionId1");
 
                     b.ToTable("DuelAnswers", (string)null);
                 });
@@ -633,9 +605,6 @@ namespace TaraQuiz.Migrations
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("varchar(10)");
-
-                    b.Property<int>("DuelRoomId1")
-                        .HasColumnType("int");
 
                     b.Property<int>("Id")
                         .HasColumnType("int");
@@ -655,17 +624,9 @@ namespace TaraQuiz.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("varchar(10)");
 
-                    b.Property<string>("UserId1")
-                        .IsRequired()
-                        .HasColumnType("varchar(255)");
-
                     b.HasKey("UserId", "DuelRoomId");
 
                     b.HasIndex("DuelRoomId");
-
-                    b.HasIndex("DuelRoomId1");
-
-                    b.HasIndex("UserId1");
 
                     b.ToTable("DuelPlayers", (string)null);
                 });
@@ -681,9 +642,6 @@ namespace TaraQuiz.Migrations
                     b.Property<string>("HostUserId")
                         .HasMaxLength(450)
                         .HasColumnType("varchar(450)");
-
-                    b.Property<string>("HostUserId1")
-                        .HasColumnType("varchar(255)");
 
                     b.Property<int>("MaxPlayers")
                         .ValueGeneratedOnAdd()
@@ -711,8 +669,6 @@ namespace TaraQuiz.Migrations
 
                     b.HasIndex("HostUserId");
 
-                    b.HasIndex("HostUserId1");
-
                     b.ToTable("DuelRooms", (string)null);
                 });
 
@@ -738,15 +694,9 @@ namespace TaraQuiz.Migrations
                         .HasDefaultValue(true);
 
                     b.Property<int?>("SubjectId")
-                        .HasColumnType("int")
-                        .HasColumnName("SubjectId");
+                        .HasColumnType("int");
 
                     b.Property<string>("UserId")
-                        .IsRequired()
-                        .HasColumnType("varchar(255)")
-                        .HasColumnName("UserId");
-
-                    b.Property<string>("UserId1")
                         .IsRequired()
                         .HasColumnType("varchar(255)");
 
@@ -755,8 +705,6 @@ namespace TaraQuiz.Migrations
                     b.HasIndex("SubjectId");
 
                     b.HasIndex("UserId");
-
-                    b.HasIndex("UserId1");
 
                     b.ToTable("ExamPlans", (string)null);
                 });
@@ -869,9 +817,6 @@ namespace TaraQuiz.Migrations
                     b.Property<int?>("QuestionId")
                         .HasColumnType("int");
 
-                    b.Property<int?>("QuestionId1")
-                        .HasColumnType("int");
-
                     b.Property<string>("Subject")
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
@@ -880,19 +825,11 @@ namespace TaraQuiz.Migrations
                         .IsRequired()
                         .HasColumnType("varchar(255)");
 
-                    b.Property<string>("UserId1")
-                        .IsRequired()
-                        .HasColumnType("varchar(255)");
-
                     b.HasKey("Id");
 
                     b.HasIndex("QuestionId");
 
-                    b.HasIndex("QuestionId1");
-
                     b.HasIndex("UserId");
-
-                    b.HasIndex("UserId1");
 
                     b.ToTable("Reports", (string)null);
                 });
@@ -932,17 +869,9 @@ namespace TaraQuiz.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<int>("QuestionId")
-                        .HasColumnType("int")
-                        .HasColumnName("QuestionId");
-
-                    b.Property<int>("QuestionId1")
                         .HasColumnType("int");
 
                     b.Property<string>("UserId")
-                        .IsRequired()
-                        .HasColumnType("varchar(255)");
-
-                    b.Property<string>("UserId1")
                         .IsRequired()
                         .HasColumnType("varchar(255)");
 
@@ -950,13 +879,72 @@ namespace TaraQuiz.Migrations
 
                     b.HasIndex("QuestionId");
 
-                    b.HasIndex("QuestionId1");
-
                     b.HasIndex("UserId");
 
-                    b.HasIndex("UserId1");
-
                     b.ToTable("ReviewSchedules", (string)null);
+                });
+
+            modelBuilder.Entity("TaraQuiz.Models.StudyReviewer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("DetailLevel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("Overview")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("SectionsJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("SubjectColor")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("SubjectName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("varchar(180)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("varchar(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "UpdatedAt");
+
+                    b.ToTable("StudyReviewers", (string)null);
                 });
 
             modelBuilder.Entity("TaraQuiz.Models.Subject", b =>
@@ -1022,21 +1010,9 @@ namespace TaraQuiz.Migrations
                     b.Property<string>("BadgeId")
                         .HasColumnType("varchar(255)");
 
-                    b.Property<string>("BadgeId1")
-                        .IsRequired()
-                        .HasColumnType("varchar(255)");
-
-                    b.Property<string>("UserId1")
-                        .IsRequired()
-                        .HasColumnType("varchar(255)");
-
                     b.HasKey("UserId", "BadgeId");
 
                     b.HasIndex("BadgeId");
-
-                    b.HasIndex("BadgeId1");
-
-                    b.HasIndex("UserId1");
 
                     b.ToTable("UserBadges", (string)null);
                 });
@@ -1094,28 +1070,20 @@ namespace TaraQuiz.Migrations
 
             modelBuilder.Entity("TaraQuiz.Models.AiJob", b =>
                 {
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", null)
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "CreatedByUser")
                         .WithMany("AiJobs")
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", "CreatedByUser")
-                        .WithMany()
-                        .HasForeignKey("CreatedByUserId1");
 
                     b.Navigation("CreatedByUser");
                 });
 
             modelBuilder.Entity("TaraQuiz.Models.AiUsageLog", b =>
                 {
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", null)
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
                         .WithMany("AiUsageLogs")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId1");
 
                     b.Navigation("User");
                 });
@@ -1146,12 +1114,18 @@ namespace TaraQuiz.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("TaraQuiz.Models.Question", "Question")
+                        .WithMany()
+                        .HasForeignKey("QuestionId");
+
                     b.HasOne("TaraQuiz.Models.Choice", null)
                         .WithMany()
                         .HasForeignKey("SelectedChoiceId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Attempt");
+
+                    b.Navigation("Question");
                 });
 
             modelBuilder.Entity("TaraQuiz.Models.Choice", b =>
@@ -1167,41 +1141,25 @@ namespace TaraQuiz.Migrations
 
             modelBuilder.Entity("TaraQuiz.Models.Document", b =>
                 {
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", null)
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "UploadedByUser")
                         .WithMany("UploadedDocuments")
                         .HasForeignKey("UploadedByUserId")
                         .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", "UploadedByUser")
-                        .WithMany()
-                        .HasForeignKey("UploadedByUserId1");
 
                     b.Navigation("UploadedByUser");
                 });
 
             modelBuilder.Entity("TaraQuiz.Models.DuelAnswer", b =>
                 {
-                    b.HasOne("TaraQuiz.Models.DuelRoom", null)
+                    b.HasOne("TaraQuiz.Models.DuelRoom", "DuelRoom")
                         .WithMany("Answers")
                         .HasForeignKey("DuelRoomId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("TaraQuiz.Models.DuelRoom", "DuelRoom")
-                        .WithMany()
-                        .HasForeignKey("DuelRoomId1")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("TaraQuiz.Models.Question", null)
-                        .WithMany()
-                        .HasForeignKey("QuestionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("TaraQuiz.Models.Question", "Question")
                         .WithMany()
-                        .HasForeignKey("QuestionId1")
+                        .HasForeignKey("QuestionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -1218,27 +1176,15 @@ namespace TaraQuiz.Migrations
 
             modelBuilder.Entity("TaraQuiz.Models.DuelPlayer", b =>
                 {
-                    b.HasOne("TaraQuiz.Models.DuelRoom", null)
+                    b.HasOne("TaraQuiz.Models.DuelRoom", "DuelRoom")
                         .WithMany("Players")
                         .HasForeignKey("DuelRoomId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("TaraQuiz.Models.DuelRoom", "DuelRoom")
-                        .WithMany()
-                        .HasForeignKey("DuelRoomId1")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", null)
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
                         .WithMany("DuelPlayers")
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId1")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -1249,14 +1195,10 @@ namespace TaraQuiz.Migrations
 
             modelBuilder.Entity("TaraQuiz.Models.DuelRoom", b =>
                 {
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", null)
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "HostUser")
                         .WithMany("HostedDuelRooms")
                         .HasForeignKey("HostUserId")
                         .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", "HostUser")
-                        .WithMany()
-                        .HasForeignKey("HostUserId1");
 
                     b.Navigation("HostUser");
                 });
@@ -1268,15 +1210,9 @@ namespace TaraQuiz.Migrations
                         .HasForeignKey("SubjectId")
                         .OnDelete(DeleteBehavior.Cascade);
 
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", null)
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
                         .WithMany("ExamPlans")
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId1")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -1321,24 +1257,14 @@ namespace TaraQuiz.Migrations
 
             modelBuilder.Entity("TaraQuiz.Models.Report", b =>
                 {
-                    b.HasOne("TaraQuiz.Models.Question", null)
+                    b.HasOne("TaraQuiz.Models.Question", "Question")
                         .WithMany()
                         .HasForeignKey("QuestionId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("TaraQuiz.Models.Question", "Question")
-                        .WithMany()
-                        .HasForeignKey("QuestionId1");
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", null)
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
                         .WithMany("Reports")
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId1")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -1349,31 +1275,30 @@ namespace TaraQuiz.Migrations
 
             modelBuilder.Entity("TaraQuiz.Models.ReviewSchedule", b =>
                 {
-                    b.HasOne("TaraQuiz.Models.Question", null)
+                    b.HasOne("TaraQuiz.Models.Question", "Question")
                         .WithMany()
                         .HasForeignKey("QuestionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("TaraQuiz.Models.Question", "Question")
-                        .WithMany()
-                        .HasForeignKey("QuestionId1")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", null)
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
                         .WithMany("ReviewSchedules")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.Navigation("Question");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("TaraQuiz.Models.StudyReviewer", b =>
+                {
                     b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId1")
+                        .WithMany("StudyReviewers")
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.Navigation("Question");
 
                     b.Navigation("User");
                 });
@@ -1391,27 +1316,15 @@ namespace TaraQuiz.Migrations
 
             modelBuilder.Entity("TaraQuiz.Models.UserBadge", b =>
                 {
-                    b.HasOne("TaraQuiz.Models.Badge", null)
+                    b.HasOne("TaraQuiz.Models.Badge", "Badge")
                         .WithMany("UserBadges")
                         .HasForeignKey("BadgeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("TaraQuiz.Models.Badge", "Badge")
-                        .WithMany()
-                        .HasForeignKey("BadgeId1")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", null)
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
                         .WithMany("EarnedBadges")
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId1")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -1443,6 +1356,8 @@ namespace TaraQuiz.Migrations
                     b.Navigation("Reports");
 
                     b.Navigation("ReviewSchedules");
+
+                    b.Navigation("StudyReviewers");
 
                     b.Navigation("UploadedDocuments");
                 });

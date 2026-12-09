@@ -1,0 +1,630 @@
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Forms
+@using global::TaraQuiz.Services
+@inject ReviewerExportService ReviewerExporter
+@inject QuizService Quizzes
+@inject AuthenticationStateProvider Auth
+@inject NavigationManager Nav
+
+<style>
+    .cr-rev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .cr-rev-hint { margin: 6px 0 0; font-size: 0.82rem; color: #64748b; font-weight: 600; line-height: 1.4; }
+    .cr-combo { position: relative; }
+    .cr-combo-row { position: relative; display: flex; align-items: center; }
+    .cr-combo-input { padding-right: 42px; }
+    .cr-combo-arrow {
+        position: absolute; right: 6px; width: 32px; height: 32px; border: 0;
+        border-radius: 10px; background: transparent; color: #475569; cursor: pointer;
+        display: grid; place-items: center; font-size: 0.85rem; transition: background-color .15s ease;
+    }
+    .cr-combo-arrow:hover { background: #f0fdfa; color: #0f766e; }
+    .cr-combo-menu {
+        position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 45;
+        background: #fff; border: 1.5px solid #dcebe7; border-radius: 14px; padding: 6px;
+        box-shadow: 0 14px 28px rgba(16, 42, 42, 0.14); max-height: 210px; overflow-y: auto;
+        display: flex; flex-direction: column; gap: 2px;
+    }
+    .cr-combo-opt {
+        width: 100%; border: 0; background: none; text-align: left; padding: 8px 12px;
+        border-radius: 10px; font: inherit; font-weight: 600; color: #102a2a; cursor: pointer;
+    }
+    .cr-combo-opt:hover { background: #f0fdfa; color: #0f766e; }
+
+    /* TaraOwl Flying Loading Overlay + Reviewer Reader Floating Page with Morph to Full Screen */
+    .cr-modal-bg {
+        position: fixed; inset: 0; z-index: 9400;
+        background: rgba(16, 42, 42, 0.48); backdrop-filter: blur(4px);
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+        transition: padding 0.34s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.28s ease;
+        animation: crFadeIn .18s ease-out;
+    }
+    .cr-modal-bg.fs {
+        padding: 0;
+        background: #f8fafc;
+    }
+    .cr-modal-card {
+        width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto;
+        background: #fff; border: 1px solid #dcebe7; border-radius: 26px;
+        padding: 36px 28px; box-shadow: 0 24px 60px rgba(16, 42, 42, 0.25);
+        display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px;
+        animation: crPopIn .22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .cr-modal-card.reader {
+        width: min(820px, calc(100vw - 32px));
+        height: min(86vh, 840px);
+        max-width: 100vw;
+        max-height: 100vh;
+        border-radius: 26px;
+        padding: 0;
+        overflow: hidden;
+        text-align: left;
+        align-items: stretch;
+        gap: 0;
+        transition:
+            width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+            height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+            border-radius 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+            box-shadow 0.34s ease,
+            border-color 0.26s ease;
+    }
+    .cr-modal-card.reader.fs {
+        width: 100vw;
+        height: 100vh;
+        border-radius: 0;
+        border-color: transparent;
+        box-shadow: none;
+    }
+    .cr-fly-runner { animation: crOwlFlight 2s ease-in-out infinite; }
+    .cr-fly-bar { width: 240px; height: 10px; border-radius: 99px; background: #dcebe7; overflow: hidden; }
+    .cr-fly-fill {
+        width: 45%; height: 100%; border-radius: 99px;
+        background: linear-gradient(90deg, #0f766e, #f97316, #0f766e);
+        background-size: 200% 100%; animation: crBarSlide 1.3s ease-in-out infinite;
+    }
+    .cr-fly-title { margin: 0; font-size: 1.25rem; font-weight: 900; color: #102a2a; }
+    .cr-fly-sub { margin: 0; font-size: 0.9rem; font-weight: 600; color: #64748b; }
+
+    .cr-reader-top {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 18px 24px; border-bottom: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
+    }
+    .cr-reader-title-wrap { flex: 1; min-width: 0; }
+    .cr-reader-title-wrap h2 { margin: 0; font-size: 1.22rem; font-weight: 900; color: #102a2a; overflow-wrap: anywhere; }
+    .cr-reader-title-wrap small { display: block; margin-top: 2px; color: #0f766e; font-weight: 700; font-size: 0.82rem; }
+    .cr-head-btns { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .cr-modal-close {
+        width: 34px; height: 34px; border-radius: 50%; border: 1px solid #e2e8f0;
+        background: #f8fafc; font-weight: 800; cursor: pointer; color: #475569; flex-shrink: 0;
+        display: grid; place-items: center; transition: all .14s ease;
+    }
+    .cr-modal-close:hover { background: #f0fdfa; border-color: #0f766e; color: #0f766e; transform: translateY(-1px); }
+    .cr-reader-body {
+        flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; background: #f8fafc;
+    }
+    .cr-reader-inner {
+        width: 100%; max-width: 900px; margin: 0 auto;
+        display: flex; flex-direction: column; gap: 16px;
+    }
+    .cr-reader-overview {
+        background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 16px;
+        padding: 14px 16px; color: #134e4a; font-size: 0.95rem; line-height: 1.6; font-weight: 500;
+    }
+    .cr-exp-sec {
+        background: #fff; border: 1px solid #dcebe7; border-radius: 18px;
+        padding: 18px 20px; box-shadow: 0 3px 10px rgba(16, 42, 42, 0.03);
+    }
+    .cr-exp-sec h4 { margin: 0 0 8px; color: #0f766e; font-size: 1.06rem; font-weight: 800; }
+    .cr-exp-sec p { margin: 0 0 10px; color: #334155; font-size: 0.93rem; line-height: 1.6; }
+    .cr-exp-sec ul { margin: 0; padding-left: 18px; color: #1e293b; font-size: 0.92rem; line-height: 1.55; }
+    .cr-exp-sec li { margin-bottom: 6px; }
+    .cr-takeaways {
+        margin-top: 10px; padding: 10px 14px; border-radius: 12px;
+        background: #fff7ed; border: 1px solid #fed7aa;
+    }
+    .cr-takeaways b { display: block; font-size: 0.82rem; color: #c2410c; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+    .cr-takeaways ul { margin: 0; padding-left: 18px; font-size: 0.87rem; color: #7c2d12; }
+    .cr-reader-foot {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 14px 24px; border-top: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
+    }
+    .cr-dl-row { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+    .tz-shell a.cr-dl-btn,
+    .cr-dl-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        padding: 11px 16px; border-radius: 12px; font-weight: 800; font-size: 0.88rem;
+        text-decoration: none !important; color: #fff !important; transition: transform .15s ease;
+    }
+    .cr-dl-btn.pdf { background: #0f766e; }
+    .cr-dl-btn.docx { background: #2563eb; }
+    .cr-dl-btn.lib { background: #f97316; }
+    .cr-dl-btn:hover { transform: translateY(-2px); }
+
+    @@keyframes crFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @@keyframes crPopIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @@keyframes crOwlFlight {
+        0%, 100% { transform: translate(-18px, 0px) rotate(-3deg); }
+        50%      { transform: translate(18px, -10px) rotate(4deg); }
+    }
+    @@keyframes crBarSlide {
+        0%   { transform: translateX(-80%); }
+        100% { transform: translateX(240%); }
+    }
+
+    @@media (max-width: 600px) {
+        .cr-rev-grid { grid-template-columns: 1fr; }
+        .cr-reader-top, .cr-reader-body, .cr-reader-foot { padding: 14px 16px; }
+    }
+</style>
+
+<div class="qz-page qz-form">
+    <div class="qz-head">
+        <div style="display:flex;align-items:center;gap:14px;">
+            <TaraOwlMascot Pose="@(_generating ? "fly" : "think")" Anim="@(_generating ? "fly" : "think")" Size="62" />
+            <div>
+                <h1>@Tr("rev.create.title")</h1>
+                <p class="qz-muted">@Tr("rev.create.sub")</p>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            @if (_savedLimit is int gl)
+            {
+                <span class="qz-tag">Guest Saved: @_savedCount / @gl</span>
+            }
+            <span class="qz-tag">@F("rev.quota.daily", _usedToday, _dailyLimit)</span>
+        </div>
+    </div>
+
+    <div class="cr-tabs" role="tablist">
+        <button type="button" class="cr-tab @(_tab == "subject" ? "active" : "")" @onclick='() => SwitchTab("subject")'>
+            <span class="cr-tab-ico">📚</span><span>@Tr("rev.tab.subject")</span>
+        </button>
+        <button type="button" class="cr-tab @(_tab == "pdf" ? "active" : "")" @onclick='() => SwitchTab("pdf")'>
+            <span class="cr-tab-ico">📄</span><span>@Tr("rev.tab.pdf")</span>
+        </button>
+        <button type="button" class="cr-tab @(_tab == "paste" ? "active" : "")" @onclick='() => SwitchTab("paste")'>
+            <span class="cr-tab-ico">📋</span><span>@Tr("rev.tab.paste")</span>
+        </button>
+    </div>
+
+    <div class="qz-card">
+        @if (_tab == "subject")
+        {
+            @if (_subjectOptions.Count == 0)
+            {
+                <div class="qz-alert error" role="status">
+                    @(IsPh
+                        ? "Wala ka pang subject na may quizzes sa Library. Gumamit muna ng Upload PDF o Paste Notes tab!"
+                        : "You don't have any quiz subjects in your Library yet. Try Upload PDF or Paste Notes!")
+                </div>
+            }
+            else
+            {
+                <label class="qz-field">
+                    <span>@(IsPh ? "Subject mula sa Library" : "Subject from your Library")</span>
+                    <select class="qz-input" @bind="_selectedSubjectKey">
+                        @foreach (var s in _subjectOptions)
+                        {
+                            <option value="@s.Key">@s.Label</option>
+                        }
+                    </select>
+                </label>
+            }
+        }
+        else if (_tab == "pdf")
+        {
+            <label class="qz-field">
+                <span>@Tr("ai.pdf.label")</span>
+                <InputFile OnChange="OnFileSelected" accept=".pdf,application/pdf" class="qz-input" />
+            </label>
+            @if (!string.IsNullOrEmpty(_fileName))
+            {
+                <p class="qz-muted" style="margin:-6px 0 12px;">📄 @_fileName</p>
+            }
+        }
+        else
+        {
+            <label class="qz-field">
+                <span>@Tr("ai.paste.label")</span>
+                <textarea class="qz-input" rows="8" @bind="_pastedText" @bind:event="oninput"
+                          placeholder="@(IsPh ? "I-paste dito ang lecture notes o handout mo (walang limit sa paksa, gagawing organized handout ni TaraOwl)…" : "Paste your lecture notes or handout here — TaraOwl will turn it into an organized study guide…")"></textarea>
+            </label>
+        }
+
+        @if (_tab != "subject")
+        {
+            <label class="qz-field">
+                <span>@(IsPh ? "Subject (para naka-group sa Reviewers)" : "Subject (for organizing in Reviewers)")</span>
+                <div class="cr-combo">
+                    <div class="cr-combo-row">
+                        <input class="qz-input cr-combo-input"
+                               maxlength="120"
+                               placeholder="@Tr("create.subject.pick")"
+                               @bind="_notesSubject"
+                               @bind:event="oninput"
+                               @onfocus="() => _subjectDropOpen = false" />
+                        <button type="button"
+                                class="cr-combo-arrow"
+                                aria-label="Show subjects"
+                                @onclick="() => _subjectDropOpen = !_subjectDropOpen">
+                            ▾
+                        </button>
+                    </div>
+                    @if (_subjectDropOpen && _allSubjectNames.Count > 0)
+                    {
+                        <div class="cr-combo-menu">
+                            @foreach (var s in _allSubjectNames)
+                            {
+                                <button type="button" class="cr-combo-opt" @onclick="() => PickNotesSubject(s)">
+                                    @s
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+            </label>
+        }
+
+        <label class="qz-field">
+            <span>@(IsPh ? "Custom Title (opsyonal)" : "Custom Title (optional)")</span>
+            <input class="qz-input" maxlength="180" @bind="_customTitle" @bind:event="oninput"
+                   placeholder="@(IsPh ? "Hayaang blanko para si TaraOwl na ang gumawa ng title…" : "Leave blank to let TaraOwl name it automatically…")" />
+        </label>
+
+        <div class="cr-rev-grid">
+            <label class="qz-field">
+                <span>@(IsPh ? "Wika ng Reviewer" : "Reviewer Language")</span>
+                <select class="qz-input" @bind="_revLang">
+                    <option value="en">English</option>
+                    <option value="ph">Filipino / Taglish</option>
+                </select>
+            </label>
+
+            <label class="qz-field">
+                <span>@(IsPh ? "Laliman ng Paliwanag" : "Detail Level")</span>
+                <select class="qz-input" @bind="_revDetail">
+                    <option value="concise">Concise Key Points</option>
+                    <option value="detailed">Detailed Study Guide</option>
+                </select>
+            </label>
+        </div>
+
+        <p class="cr-rev-hint">
+            @(_revDetail == "detailed"
+                ? (IsPh
+                    ? "💡 Detailed Study Guide: Mas kumpletong paliwanag, comparisons, at examples para sa malalim na pag-aaral."
+                    : "💡 Detailed Study Guide: Deeper explanations, concept comparisons, and examples for thorough studying.")
+                : (IsPh
+                    ? "💡 Concise Key Points: Maikli at direct-to-the-point bullets — swak pang-mabilisang recap bago mag-quiz."
+                    : "💡 Concise Key Points: Crisp, scannable bullets & core definitions — ideal for fast pre-exam recaps."))
+        </p>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="qz-alert error" role="alert" style="margin-top:14px;">@_error</div>
+        }
+
+        <div class="qz-actions" style="margin-top:18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <a class="qz-btn ghost" href="/reviewers">← @Tr("layout.reviewers")</a>
+            <button type="button"
+                    class="qz-btn"
+                    disabled="@IsGenerateDisabled"
+                    @onclick="GenerateAndSaveAsync">
+                @(IsPh ? "✨ I-generate at I-save ang Reviewer" : "✨ Generate & Save Reviewer")
+            </button>
+        </div>
+    </div>
+</div>
+
+@if (_generating)
+{
+    <div class="cr-modal-bg" role="dialog" aria-modal="true" aria-label="Generating Study Reviewer">
+        <div class="cr-modal-card">
+            <div class="cr-fly-runner">
+                <TaraOwlMascot Pose="fly" Anim="fly" Size="96" />
+            </div>
+            <div class="cr-fly-bar">
+                <div class="cr-fly-fill"></div>
+            </div>
+            <h2 class="cr-fly-title">
+                @(IsPh ? "Inoorganisa na ni TaraOwl…" : "TaraOwl is organizing your reviewer…")
+            </h2>
+            <p class="cr-fly-sub">
+                @(IsPh
+                    ? "Ginagawang malinis na study handout at ise-save na sa Reviewers page mo."
+                    : "Turning your study material into organized key points and saving it to your Reviewers.")
+            </p>
+        </div>
+    </div>
+}
+else if (_createdReviewer is not null)
+{
+    <div class="cr-modal-bg @(_isFullscreen ? "fs" : "")" role="dialog" aria-modal="true" aria-label="@_createdReviewer.Title">
+        <div class="cr-modal-card reader @(_isFullscreen ? "fs" : "")">
+            <div class="cr-reader-top">
+                <div class="cr-reader-title-wrap">
+                    <h2>@_createdReviewer.Title</h2>
+                    <small>@_createdReviewer.SubjectName · @_createdReviewer.Sections.Count @(IsPh ? "paksa" : "topics") · ✅ @(IsPh ? "Na-save na!" : "Saved!")</small>
+                </div>
+                <div class="cr-head-btns">
+                    <button type="button"
+                            class="cr-modal-close"
+                            title="@(_isFullscreen ? (IsPh ? "Ibalik sa floating" : "Restore size") : (IsPh ? "I-fullscreen" : "Expand full screen"))"
+                            aria-label="Toggle full screen"
+                            @onclick="() => _isFullscreen = !_isFullscreen">
+                        @if (_isFullscreen)
+                        {
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="4 14 10 14 10 20" />
+                                <polyline points="20 10 14 10 14 4" />
+                                <line x1="14" y1="10" x2="21" y2="3" />
+                                <line x1="3" y1="21" x2="10" y2="14" />
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="15 3 21 3 21 9" />
+                                <polyline points="9 21 3 21 3 15" />
+                                <line x1="21" y1="3" x2="14" y2="10" />
+                                <line x1="3" y1="21" x2="10" y2="14" />
+                            </svg>
+                        }
+                    </button>
+                    <button type="button" class="cr-modal-close" @onclick="CloseCreatedReader" aria-label="Close">✕</button>
+                </div>
+            </div>
+
+            <div class="cr-reader-body">
+                <div class="cr-reader-inner">
+                    @if (!string.IsNullOrWhiteSpace(_createdReviewer.Overview))
+                    {
+                        <div class="cr-reader-overview">@_createdReviewer.Overview</div>
+                    }
+                    @for (var i = 0; i < _createdReviewer.Sections.Count; i++)
+                    {
+                        var sec = _createdReviewer.Sections[i];
+                        <div class="cr-exp-sec">
+                            <h4>@(i + 1). @sec.Topic</h4>
+                            @if (!string.IsNullOrWhiteSpace(sec.Summary))
+                            {
+                                <p>@sec.Summary</p>
+                            }
+                            @if (sec.KeyPoints.Count > 0)
+                            {
+                                <ul>
+                                    @foreach (var kp in sec.KeyPoints)
+                                    {
+                                        <li>
+                                            @if (!string.IsNullOrWhiteSpace(kp.Term))
+                                            {
+                                                <b>@kp.Term@(string.IsNullOrWhiteSpace(kp.Detail) ? "" : ": ")</b>
+                                            }
+                                            @kp.Detail
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            @if (sec.Takeaways.Count > 0)
+                            {
+                                <div class="cr-takeaways">
+                                    <b>Quick Takeaways</b>
+                                    <ul>
+                                        @foreach (var t in sec.Takeaways)
+                                        {
+                                            <li>@t</li>
+                                        }
+                                    </ul>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="cr-reader-foot">
+                <span class="qz-tag">@F("rev.quota.daily", _usedToday, _dailyLimit)</span>
+                <div class="cr-dl-row">
+                    <a class="cr-dl-btn pdf" href="@($"/reviewers/export/{_createdReviewer.Id}?format=pdf")" download data-enhance-nav="false">
+                        @Tr("rev.dl.pdf")
+                    </a>
+                    <a class="cr-dl-btn docx" href="@($"/reviewers/export/{_createdReviewer.Id}?format=docx")" download data-enhance-nav="false">
+                        @Tr("rev.dl.docx")
+                    </a>
+                    <a class="cr-dl-btn lib" href="/reviewers">
+                        📖 @(IsPh ? "Tingnan sa Reviewers" : "Go to Reviewers")
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string Lang { get; set; } = "en";
+
+    private sealed record SubjectChoice(string Key, string Label);
+
+    private bool IsPh => Lang == "ph";
+    private string _userId = "";
+    private string _tab = "subject";
+
+    private List<SubjectChoice> _subjectOptions = new();
+    private List<string> _allSubjectNames = new();
+
+    private string _selectedSubjectKey = "";
+    private string _notesSubject = "";
+    private bool _subjectDropOpen;
+    private string _customTitle = "";
+    private string _revLang = "en";
+    private string _revDetail = "concise";
+
+    private string _fileName = "";
+    private byte[]? _pdfBytes;
+    private string _pastedText = "";
+
+    private int _usedToday;
+    private int _dailyLimit = 8;
+    private int _savedCount;
+    private int? _savedLimit;
+
+    private bool _generating;
+    private string? _error;
+    private SavedReviewerDetail? _createdReviewer;
+    private bool _isFullscreen;
+
+    private bool AtGuestCap => _savedLimit is int gl && _savedCount >= gl;
+    private bool IsGenerateDisabled =>
+        _generating || _usedToday >= _dailyLimit || AtGuestCap || (_tab == "subject" && _subjectOptions.Count == 0);
+
+    private string Tr(string key) => Strings.Get(key, Lang);
+    private string F(string key, params object[] args) => string.Format(Tr(key), args);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await Auth.GetAuthenticationStateAsync();
+        _userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+        _revLang = IsPh ? "ph" : "en";
+
+        if (string.IsNullOrEmpty(_userId)) return;
+
+        (_usedToday, _dailyLimit, _) = await ReviewerExporter.GetDailyUsageAsync(_userId);
+        (_savedCount, _savedLimit) = await ReviewerExporter.GetReviewerQuotaAsync(_userId);
+
+        var lib = await Quizzes.GetLibraryAsync(_userId);
+        _subjectOptions = lib
+            .GroupBy(i => string.IsNullOrWhiteSpace(i.SubjectName) ? "" : i.SubjectName.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Sum(x => x.QuestionCount) > 0)
+            .OrderBy(g => string.IsNullOrEmpty(g.Key) ? 1 : 0)
+            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var name = string.IsNullOrEmpty(g.Key) ? Tr("library.nosubject") : g.Key;
+                return new SubjectChoice(g.Key, $"{name} ({g.Count()} quizzes · {g.Sum(x => x.QuestionCount)} items)");
+            })
+            .ToList();
+
+        if (_subjectOptions.Count > 0)
+            _selectedSubjectKey = _subjectOptions[0].Key;
+        else
+            _tab = "pdf";
+
+        var savedRevs = await ReviewerExporter.GetAllAsync(_userId);
+        var quizSubjects = await Quizzes.GetSubjectsAsync(_userId);
+        _allSubjectNames = quizSubjects.Select(s => s.Name)
+            .Concat(savedRevs.Select(r => r.SubjectName))
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private void SwitchTab(string tab)
+    {
+        _tab = tab;
+        _error = null;
+        _subjectDropOpen = false;
+    }
+
+    private void PickNotesSubject(string s)
+    {
+        _notesSubject = s;
+        _subjectDropOpen = false;
+    }
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        var file = e.File;
+        const long maxBytes = 10 * 1024 * 1024;
+        if (file.Size > maxBytes)
+        {
+            _error = Tr("ai.err.toobig");
+            _pdfBytes = null;
+            return;
+        }
+        _fileName = file.Name;
+        using var ms = new MemoryStream();
+        await file.OpenReadStream(maxBytes).CopyToAsync(ms);
+        _pdfBytes = ms.ToArray();
+    }
+
+    private void CloseCreatedReader()
+    {
+        _createdReviewer = null;
+        _isFullscreen = false;
+    }
+
+    private async Task GenerateAndSaveAsync()
+    {
+        if (IsGenerateDisabled || string.IsNullOrEmpty(_userId)) return;
+        _error = null;
+        _createdReviewer = null;
+        _isFullscreen = false;
+
+        string sourceType = "Subject";
+        string notesText = "";
+
+        if (_tab == "pdf")
+        {
+            if (_pdfBytes is null)
+            {
+                _error = Tr("ai.err.emptyfile");
+                return;
+            }
+            var ext = PdfTextExtractor.Extract(_pdfBytes);
+            if (!ext.Ok)
+            {
+                _error = Tr(ext.ErrorKey!);
+                return;
+            }
+            sourceType = "Pdf";
+            notesText = ext.Text;
+        }
+        else if (_tab == "paste")
+        {
+            sourceType = "Paste";
+            notesText = _pastedText.Trim();
+            if (notesText.Count(char.IsLetterOrDigit) < 80)
+            {
+                _error = IsPh
+                    ? "Masyadong maikli ang inilagay na notes. Mag-paste ng kahit ilang pangungusap."
+                    : "Your pasted notes are too short. Please paste a bit more study material.";
+                return;
+            }
+        }
+
+        _generating = true;
+        StateHasChanged();
+
+        try
+        {
+            ReviewerGenerateResult res = _tab == "subject"
+                ? await ReviewerExporter.GenerateFromSubjectAsync(
+                    _userId, _selectedSubjectKey, _customTitle, _revLang, _revDetail)
+                : await ReviewerExporter.GenerateFromNotesAsync(
+                    _userId, sourceType, _customTitle, _notesSubject, notesText, _revLang, _revDetail);
+
+            _usedToday = res.UsedToday;
+            _dailyLimit = res.DailyLimit;
+            (_savedCount, _savedLimit) = await ReviewerExporter.GetReviewerQuotaAsync(_userId);
+
+            if (!res.Ok || res.Reviewer is null)
+            {
+                _error = res.Error ?? "Could not generate reviewer.";
+                return;
+            }
+
+            _createdReviewer = res.Reviewer;
+        }
+        catch (Exception)
+        {
+            _error = IsPh
+                ? "Nagka-error habang ginagawa ang reviewer. Pakisubukan ulit."
+                : "Something went wrong while generating your reviewer. Please try again.";
+        }
+        finally
+        {
+            _generating = false;
+        }
+    }
+}

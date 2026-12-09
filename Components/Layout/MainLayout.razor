@@ -92,10 +92,14 @@
         <nav class="tz-nav">
             <NavLink href="home" Match="NavLinkMatch.All"><i>🏠</i><span>@L["layout.home"]</span></NavLink>
             <NavLink href="library"><i>📚</i><span>@L["layout.library"]</span></NavLink>
+            <NavLink href="reviewers"><i>📖</i><span>@L["layout.reviewers"]</span></NavLink>
             <NavLink href="duel"><i>⚔️</i><span>@L["layout.duel"]</span></NavLink>
             <NavLink href="profile"><i>👤</i><span>@L["layout.profile"]</span></NavLink>
         </nav>
-        <a class="tz-create" href="create">@L["layout.create"]</a>
+        <div class="tz-side-actions">
+            <a class="tz-create" href="create">@L["layout.create"]</a>
+            <a class="tz-create-rev" href="create-reviewer">@L["layout.createreviewer"]</a>
+        </div>
     </aside>
 
     <div class="tz-body">

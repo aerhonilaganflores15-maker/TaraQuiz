@@ -45,5 +45,6 @@ namespace TaraQuiz.Data
         public virtual ICollection<QuestionSet> CreatedQuestionSets { get; set; } = new List<QuestionSet>();
         public virtual ICollection<DuelRoom> HostedDuelRooms { get; set; } = new List<DuelRoom>();
         public virtual ICollection<DuelAnswer> DuelAnswers { get; set; } = new List<DuelAnswer>();
+        public virtual ICollection<StudyReviewer> StudyReviewers { get; set; } = new List<StudyReviewer>();
     }
 }

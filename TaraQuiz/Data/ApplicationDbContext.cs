@@ -30,6 +30,7 @@ namespace TaraQuiz.Data
         public DbSet<DuelRoom> DuelRooms { get; set; }
         public DbSet<DuelPlayer> DuelPlayers { get; set; }
         public DbSet<DuelAnswer> DuelAnswers { get; set; }
+        public DbSet<StudyReviewer> StudyReviewers { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -364,6 +365,25 @@ namespace TaraQuiz.Data
                 entity.HasOne(da => da.Question)
                     .WithMany()
                     .HasForeignKey(da => da.QuestionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+            // StudyReviewer configuration (Batch 8C)
+            builder.Entity<StudyReviewer>(entity =>
+            {
+                entity.ToTable("StudyReviewers");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Title).IsRequired().HasMaxLength(180);
+                entity.Property(e => e.SubjectName).HasMaxLength(120);
+                entity.Property(e => e.SubjectColor).HasMaxLength(20);
+                entity.Property(e => e.SourceType).IsRequired().HasMaxLength(20);
+                entity.Property(e => e.Language).HasMaxLength(10);
+                entity.Property(e => e.DetailLevel).HasMaxLength(20);
+                entity.Property(e => e.Overview).HasColumnType("longtext");
+                entity.Property(e => e.SectionsJson).HasColumnType("longtext");
+                entity.HasIndex(e => new { e.UserId, e.UpdatedAt });
+                entity.HasOne(r => r.User)
+                    .WithMany(u => u.StudyReviewers)
+                    .HasForeignKey(r => r.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
         }

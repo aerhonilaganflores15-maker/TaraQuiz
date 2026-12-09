@@ -1,0 +1,63 @@
+@page "/reviewers"
+@inject CurrentProfile Profiles
+@inject ReviewerExportService ReviewerExporter
+@inject NavigationManager Nav
+
+<PageTitle>@L["rev.title"]</PageTitle>
+
+<div class="qz-page">
+    <div class="qz-head">
+        <div style="display:flex;align-items:center;gap:14px;">
+            <TaraOwlMascot Pose="read" Anim="read" Size="60" />
+            <div>
+                <h1>@L["rev.title"]</h1>
+                <p class="qz-muted">@L["rev.sub"]</p>
+            </div>
+        </div>
+        <a class="qz-btn" href="/create-reviewer">@L["rev.new"]</a>
+    </div>
+
+    @if (_guestLimit is int gl)
+    {
+        <div class="tz-guest" style="margin-bottom:14px;">
+            <span>🦉 @L.Format("rev.guest.quota", _savedCount, gl)</span>
+            <span class="tz-guest-actions">
+                <a href="/auth?mode=signup">@L["home.guest.signup"]</a>
+            </span>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(_userId))
+    {
+        <ReviewerBrowser @rendermode="InteractiveServer"
+                         UserId="@_userId"
+                         Lang="@L.Lang"
+                         OpenReviewerId="@OpenId" />
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "open")] public int? OpenId { get; set; }
+
+    private string? _userId;
+    private int _savedCount;
+    private int? _guestLimit;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var profile = await Profiles.GetAsync();
+        if (string.IsNullOrEmpty(profile.UserId) || (!profile.IsAuthenticated && !profile.IsGuest))
+        {
+            Nav.NavigateTo("/auth?mode=signin&returnUrl=%2Freviewers");
+            return;
+        }
+        if (!profile.OnboardingCompleted)
+        {
+            Nav.NavigateTo("/welcome");
+            return;
+        }
+
+        _userId = profile.UserId;
+        (_savedCount, _guestLimit) = await ReviewerExporter.GetReviewerQuotaAsync(_userId);
+    }
+}

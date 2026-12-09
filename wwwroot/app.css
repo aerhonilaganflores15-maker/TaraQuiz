@@ -94,6 +94,31 @@ body {
   text-decoration: none !important;
   transform: translateY(-2px);
 }
+ .tz-side-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tz-shell a.tz-create-rev {
+  background: #f0fdfa;
+  color: var(--tz-main) !important;
+  border: 2px solid var(--tz-main);
+  text-align: center;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-weight: 700;
+  text-decoration: none !important;
+  display: block;
+  transition: transform 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.tz-shell a.tz-create-rev:hover {
+  background: var(--tz-main);
+  color: #fff !important;
+  text-decoration: none !important;
+  transform: translateY(-2px);
+}
 
 .tz-body {
   flex: 1;
@@ -373,9 +398,9 @@ body {
 @media (max-width: 1050px) { .tz-grid { grid-template-columns: 1fr; } }
 @media (max-width: 700px) {
   .tz-side { position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: auto; height: auto; padding: 6px; border-top: 1px solid var(--tz-line); z-index: 10; background: #fff; }
-  .tz-logo, .tz-side a.tz-create { display: none; }
+  .tz-logo, .tz-side-actions, .tz-side a.tz-create, .tz-side a.tz-create-rev { display: none; }
   .tz-nav { flex-direction: row; justify-content: space-around; }
-  .tz-nav a { flex-direction: column; align-items: center; gap: 2px; font-size: .75rem; padding: 8px 12px; }
+  .tz-nav a { flex-direction: column; align-items: center; gap: 2px; font-size: .72rem; padding: 8px 6px; }
   .tz-top { padding: 12px 16px; min-height: 60px; flex-wrap: nowrap; justify-content: flex-end; align-items: center; gap: 8px; }
   .tz-main { padding: 0 16px 100px; }
   .tz-hero h1 { font-size: 1.4rem; }
