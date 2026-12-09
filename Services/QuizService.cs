@@ -90,7 +90,8 @@ public class QuizService
                 q.Topic != null ? q.Topic.Name : null,
                 q.Topic != null ? q.Topic.Subject.Name : null,
                 q.Topic != null ? q.Topic.Subject.Color : null,
-                q.Questions.Count))
+                q.Questions.Count,
+                q.Questions.Any(qq => qq.SourcePassage != null && qq.SourcePassage != "")))
             .ToListAsync();
     }
 

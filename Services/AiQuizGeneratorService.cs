@@ -240,7 +240,11 @@ public sealed class AiQuizGeneratorService
 
             var qInput = BuildQuestionInput(gq, normMode);
             if (qInput is not null)
+            {
+                if (string.IsNullOrWhiteSpace(qInput.SourcePassage))
+                    qInput.SourcePassage = "[TaraOwl AI]";
                 validQuestions.Add(qInput);
+            }
         }
 
         if (validQuestions.Count == 0)

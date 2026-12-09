@@ -13,6 +13,8 @@ public sealed class AiSettings
     public int MaxUploadMb { get; set; } = 10;
     public int DailyUploadLimit { get; set; } = 5;
     public int DailyChatLimit { get; set; } = 30;
+    public int DailyReviewerExportLimit { get; set; } = 10;
+    public int GuestDailyReviewerExportLimit { get; set; } = 3;
     public int MaxBatchesPerUpload { get; set; } = 8;
     public int MinQuestionsPerBatch { get; set; } = 10;
     public int MaxQuestionsPerBatch { get; set; } = 15;

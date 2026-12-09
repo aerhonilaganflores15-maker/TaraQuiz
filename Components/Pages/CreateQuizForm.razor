@@ -2,214 +2,456 @@
 @using global::TaraQuiz.Models
 
 @inject QuizService Quizzes
+@inject QuizEditService QuizEditor
 @inject NavigationManager Nav
 
-<div class="qz-page qz-form">
-    <div class="qz-head">
-        <div style="display:flex;align-items:center;gap:14px;">
-            <TaraOwlMascot Pose="think" Anim="think" Size="60" />
-            <div>
-                <h1>@Tr("create.title")</h1>
-                <p class="qz-muted">@Tr("create.sub")</p>
+<style>
+    .qz-lock-banner {
+        display: flex; align-items: flex-start; gap: 10px;
+        background: #fff7ed; border: 1.5px solid #fed7aa; color: #9a3412;
+        border-radius: 16px; padding: 14px 16px; margin-bottom: 16px;
+        font-weight: 600; font-size: .92rem; line-height: 1.45;
+    }
+    .qz-locked-pill {
+        display: inline-flex; align-items: center; gap: 4px;
+        background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;
+        border-radius: 99px; padding: 3px 10px; font-size: .78rem; font-weight: 800;
+    }
+    .qz-q.locked {
+        background: #f8fafc; border-color: #e2e8f0;
+    }
+    .qz-q.locked .qz-input:disabled {
+        background: #f1f5f9; color: #475569; cursor: not-allowed; opacity: .9;
+    }
+
+    /* Editable ComboBox (type directly + arrow-only dropdown) */
+    .qz-combo {
+        position: relative;
+        display: flex;
+        align-items: stretch;
+        width: 100%;
+    }
+    .qz-combo-input {
+        flex: 1;
+        min-width: 0;
+        box-sizing: border-box;
+        padding: 11px 42px 11px 14px;
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 12px;
+        background: #fff;
+        color: var(--tz-ink, #102a2a);
+        font: inherit;
+        font-weight: 400;
+        outline: none;
+        transition: border-color .15s, box-shadow .15s;
+    }
+    .qz-combo-input:focus {
+        border-color: var(--tz-main, #0f766e);
+        box-shadow: 0 0 0 3px rgba(15, 118, 110, .1);
+    }
+    .qz-combo-arrow {
+        position: absolute;
+        right: 4px;
+        top: 4px;
+        bottom: 4px;
+        width: 34px;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: #475569;
+        font-size: 0.9rem;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+        transition: background-color .14s ease, color .14s ease;
+    }
+    .qz-combo-arrow:hover {
+        background: #f0fdfa;
+        color: var(--tz-main, #0f766e);
+    }
+    .qz-combo-menu {
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 0;
+        right: 0;
+        z-index: 50;
+        background: #fff;
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 14px;
+        padding: 6px;
+        max-height: 220px;
+        overflow-y: auto;
+        box-shadow: 0 14px 32px rgba(16, 42, 42, 0.14);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .qz-combo-opt {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        text-align: left;
+        padding: 9px 12px;
+        border-radius: 10px;
+        font: inherit;
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: var(--tz-ink, #102a2a);
+        cursor: pointer;
+        transition: background-color .12s ease, color .12s ease;
+    }
+    .qz-combo-opt:hover,
+    .qz-combo-opt.on {
+        background: #f0fdfa;
+        color: var(--tz-main, #0f766e);
+    }
+    .qz-combo-empty {
+        padding: 8px 12px;
+        font-size: 0.84rem;
+        font-weight: 500;
+        color: #64748b;
+    }
+    .qz-combo-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        background: transparent;
+    }
+</style>
+
+@if (_subjDropdownOpen || _topicDropdownOpen)
+{
+    <div class="qz-combo-backdrop" @onclick="CloseAllDropdowns"></div>
+}
+
+@if (_editNotFound)
+{
+    <div class="qz-page">
+        <div class="qz-guest-card">
+            <div class="qz-guest-emoji" aria-hidden="true" style="display:flex;justify-content:center;">
+                <TaraOwlMascot Pose="think" Anim="idle" Size="72" />
+            </div>
+            <h1>@Tr("quiz.edit.title")</h1>
+            <p>@Tr("quiz.edit.notfound")</p>
+            <div class="qz-guest-actions">
+                <a class="qz-btn" href="/library">@Tr("quiz.edit.back")</a>
             </div>
         </div>
-        @if (_guestLimit is int gl)
-        {
-            <span class="qz-tag">@string.Format(Tr("guest.quiz.quota"), _quizCount, gl)</span>
-        }
     </div>
-
-    <div class="cr-tabs" role="navigation" aria-label="@Tr("create.title")">
-        <a class="cr-tab" href="/create?mode=file"><span class="cr-tab-ico">📄</span><span>@Tr("ai.tab.file")</span></a>
-        <a class="cr-tab" href="/create?mode=paste"><span class="cr-tab-ico">📋</span><span>@Tr("ai.tab.paste")</span></a>
-        <a class="cr-tab active" href="/create?mode=manual"><span class="cr-tab-ico">✏️</span><span>@Tr("ai.tab.manual")</span></a>
-    </div>
-
-    <!-- ===== Quiz details ===== -->
-    <div class="qz-card">
-        <label class="qz-field">
-            <span>@Tr("create.field.title")</span>
-            <input class="qz-input" maxlength="@QuizRules.TitleMax" placeholder="@(Tr("create.field.title.ph"))"
-                   @bind="_quiz.Title" @bind:event="oninput" />
-        </label>
-
-        <label class="qz-field">
-            <span>@Tr("create.field.desc")</span>
-            <textarea class="qz-input" rows="2" maxlength="@QuizRules.DescriptionMax"
-                      @bind="_quiz.Description" @bind:event="oninput"></textarea>
-        </label>
-
-        <div class="qz-row">
-            <div class="qz-field">
-                <span>@Tr("create.field.subject")</span>
-                <select class="qz-input" @onchange="OnSubjectChanged">
-                    <option value="" selected="@(!_quiz.IsNewSubject && _quiz.SubjectId is null)">@Tr("create.subject.pick")</option>
-                    @foreach (var s in _subjects)
-                    {
-                        <option value="@s.Id" selected="@(!_quiz.IsNewSubject && _quiz.SubjectId == s.Id)">@s.Name</option>
-                    }
-                    <option value="new" selected="@_quiz.IsNewSubject">@Tr("create.subject.new")</option>
-                </select>
-                @if (_quiz.IsNewSubject)
-                {
-                    <input class="qz-input qz-gap" maxlength="@QuizRules.NameMax" placeholder="@(Tr("create.subject.name"))"
-                           @bind="_quiz.NewSubjectName" @bind:event="oninput" />
-                }
+}
+else
+{
+    <div class="qz-page qz-form">
+        <div class="qz-head">
+            <div style="display:flex;align-items:center;gap:14px;">
+                <TaraOwlMascot Pose="think" Anim="think" Size="60" />
+                <div>
+                    <h1>@Tr(_isEditMode ? "quiz.edit.title" : "create.title")</h1>
+                    <p class="qz-muted">
+                        @(_isEditMode
+                            ? Tr(_isAiLocked ? "quiz.edit.sub.ai" : "quiz.edit.sub.manual")
+                            : Tr("create.sub"))
+                    </p>
+                </div>
             </div>
+            @if (_isEditMode)
+            {
+                <a class="qz-btn ghost small" href="/library">@Tr("quiz.edit.back")</a>
+            }
+            else if (_guestLimit is int gl)
+            {
+                <span class="qz-tag">@string.Format(Tr("guest.quiz.quota"), _quizCount, gl)</span>
+            }
+        </div>
 
-            <div class="qz-field">
-                <span>@Tr("create.field.topic")</span>
-                @if (_quiz.IsNewSubject)
+        @if (!_isEditMode)
+        {
+            <div class="cr-tabs" role="navigation" aria-label="@Tr("create.title")">
+                <a class="cr-tab" href="/create?mode=file"><span class="cr-tab-ico">📄</span><span>@Tr("ai.tab.file")</span></a>
+                <a class="cr-tab" href="/create?mode=paste"><span class="cr-tab-ico">📋</span><span>@Tr("ai.tab.paste")</span></a>
+                <a class="cr-tab active" href="/create?mode=manual"><span class="cr-tab-ico">✏️</span><span>@Tr("ai.tab.manual")</span></a>
+            </div>
+        }
+        else if (_isAiLocked)
+        {
+            <div class="qz-lock-banner" role="status">
+                <span>@Tr("quiz.edit.locked.banner")</span>
+            </div>
+        }
+
+        <!-- ===== Quiz details ===== -->
+        <div class="qz-card">
+            <label class="qz-field">
+                <span>@Tr("create.field.title")</span>
+                <input class="qz-input" maxlength="@QuizRules.TitleMax" placeholder="@(Tr("create.field.title.ph"))"
+                       @bind="_quiz.Title" @bind:event="oninput" />
+            </label>
+
+            <label class="qz-field">
+                <span>@Tr("create.field.desc")</span>
+                <textarea class="qz-input" rows="2" maxlength="@QuizRules.DescriptionMax"
+                          @bind="_quiz.Description" @bind:event="oninput"></textarea>
+            </label>
+
+            <div class="qz-row">
+                <div class="qz-field">
+                    <span>@Tr("create.field.subject")</span>
+                    <div class="qz-combo">
+                        <input type="text"
+                               class="qz-combo-input"
+                               maxlength="@QuizRules.NameMax"
+                               placeholder="@(Tr("create.subject.pick"))"
+                               value="@_subjectText"
+                               @oninput="OnSubjectTextInputAsync"
+                               @onfocus="CloseAllDropdowns" />
+                        <button type="button"
+                                class="qz-combo-arrow"
+                                aria-label="Show subjects"
+                                aria-expanded="@_subjDropdownOpen"
+                                @onclick="ToggleSubjectDropdown">▾</button>
+
+                        @if (_subjDropdownOpen)
+                        {
+                            var opts = FilteredSubjects;
+                            <div class="qz-combo-menu" role="listbox">
+                                @if (opts.Count == 0)
+                                {
+                                    <div class="qz-combo-empty">
+                                        @(Lang == "ph" ? "Mag-type lang para gumawa ng bagong subject." : "Keep typing to create a new subject.")
+                                    </div>
+                                }
+                                else
+                                {
+                                    @foreach (var s in opts)
+                                    {
+                                        var isSel = _subjectText.Trim().Equals(s.Name, StringComparison.OrdinalIgnoreCase);
+                                        <button type="button"
+                                                class="qz-combo-opt @(isSel ? "on" : "")"
+                                                @onclick="() => SelectSubjectAsync(s)">
+                                            @s.Name
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="qz-field">
+                    <span>@Tr("create.field.topic")</span>
+                    <div class="qz-combo">
+                        <input type="text"
+                               class="qz-combo-input"
+                               maxlength="@QuizRules.NameMax"
+                               placeholder="@(Tr("create.topic.pick"))"
+                               value="@_topicText"
+                               @oninput="OnTopicTextInput"
+                               @onfocus="CloseAllDropdowns" />
+                        <button type="button"
+                                class="qz-combo-arrow"
+                                aria-label="Show topics"
+                                aria-expanded="@_topicDropdownOpen"
+                                @onclick="ToggleTopicDropdown">▾</button>
+
+                        @if (_topicDropdownOpen)
+                        {
+                            var topOpts = FilteredTopics;
+                            <div class="qz-combo-menu" role="listbox">
+                                @if (topOpts.Count == 0)
+                                {
+                                    <div class="qz-combo-empty">
+                                        @(Lang == "ph" ? "Mag-type lang para gumawa ng bagong paksa." : "Keep typing to create a new topic.")
+                                    </div>
+                                }
+                                else
+                                {
+                                    @foreach (var t in topOpts)
+                                    {
+                                        var isSel = _topicText.Trim().Equals(t.Name, StringComparison.OrdinalIgnoreCase);
+                                        <button type="button"
+                                                class="qz-combo-opt @(isSel ? "on" : "")"
+                                                @onclick="() => SelectTopic(t)">
+                                            @t.Name
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <label class="qz-field">
+                    <span>@Tr("create.field.lang")</span>
+                    <select class="qz-input" @bind="_quiz.Language">
+                        <option value="English">@Tr("create.lang.en")</option>
+                        <option value="Filipino">@Tr("create.lang.ph")</option>
+                    </select>
+                </label>
+            </div>
+        </div>
+
+        <!-- ===== Questions ===== -->
+        <h2 class="qz-section">
+            @Tr("create.questions") (@_quiz.Questions.Count)
+            @if (_isAiLocked)
+            {
+                <span class="qz-locked-pill" style="margin-left:8px;">@Tr("quiz.edit.locked.pill")</span>
+            }
+        </h2>
+
+        @for (var i = 0; i < _quiz.Questions.Count; i++)
+        {
+            var qi = i;
+            var q = _quiz.Questions[qi];
+
+            <div class="qz-q @(_isAiLocked ? "locked" : "")" @key="q.Key">
+                <div class="qz-q-head">
+                    <b>@string.Format(Tr("create.q.n"), qi + 1)</b>
+                    <span class="qz-tag">
+                        @Tr(q.Type == QuestionType.Identification ? "create.type.id" : "create.type.mc")
+                    </span>
+                    @if (!_isAiLocked && _quiz.Questions.Count > 1)
+                    {
+                        <button type="button" class="qz-icon" title="@(Tr("create.q.remove"))"
+                                aria-label="@(Tr("create.q.remove"))" @onclick="() => RemoveQuestion(qi)">✕</button>
+                    }
+                </div>
+
+                <textarea class="qz-input" rows="2" maxlength="@QuizRules.QuestionMax"
+                          placeholder="@(Tr("create.q.text"))"
+                          disabled="@_isAiLocked"
+                          @bind="q.Text" @bind:event="oninput"></textarea>
+
+                @if (q.Type == QuestionType.Identification)
                 {
-                    <input class="qz-input" maxlength="@QuizRules.NameMax" placeholder="@(Tr("create.topic.name"))"
-                           @bind="_quiz.NewTopicName" @bind:event="oninput" />
+                    <label class="qz-field">
+                        <span>@Tr("create.q.answer")</span>
+                        <input class="qz-input" maxlength="@QuizRules.AnswerMax"
+                               disabled="@_isAiLocked"
+                               @bind="q.Answer" @bind:event="oninput" />
+                    </label>
+                    <div class="qz-clue-row">
+                        <span>@Tr("create.q.clue")</span>
+                        <code class="qz-clue">@(string.IsNullOrWhiteSpace(q.Answer) ? "…" : QuizRules.Clue(q.Answer))</code>
+                    </div>
+                    <p class="qz-hint">@Tr("create.q.answer.hint")</p>
                 }
                 else
                 {
-                    <select class="qz-input" disabled="@(_quiz.SubjectId is null)" @onchange="OnTopicChanged">
-                        <option value="" selected="@(!_quiz.IsNewTopic && _quiz.TopicId is null)">@Tr("create.topic.pick")</option>
-                        @foreach (var t in _topics)
+                    <div class="qz-choices">
+                        @for (var c = 0; c < q.Choices.Count; c++)
                         {
-                            <option value="@t.Id" selected="@(!_quiz.IsNewTopic && _quiz.TopicId == t.Id)">@t.Name</option>
+                            var ci = c;
+                            var choice = q.Choices[ci];
+                            <div class="qz-choice" @key="choice.Key">
+                                <input type="radio" name="@($"correct-{q.Key}")" checked="@(q.Correct == ci)"
+                                       disabled="@_isAiLocked"
+                                       title="@(Tr("create.q.correct"))" aria-label="@(Tr("create.q.correct"))"
+                                       @onchange="() => q.Correct = ci" />
+                                <input class="qz-input" maxlength="@QuizRules.ChoiceMax"
+                                       disabled="@_isAiLocked"
+                                       placeholder="@(string.Format(Tr("create.q.choice"), ci + 1))"
+                                       @bind="choice.Text" @bind:event="oninput" />
+                                @if (!_isAiLocked && q.Choices.Count > QuizRules.MinChoices)
+                                {
+                                    <button type="button" class="qz-icon" title="@(Tr("create.q.removechoice"))"
+                                            aria-label="@(Tr("create.q.removechoice"))" @onclick="() => RemoveChoice(q, ci)">✕</button>
+                                }
+                            </div>
                         }
-                        @if (_quiz.SubjectId is not null)
-                        {
-                            <option value="new" selected="@_quiz.IsNewTopic">@Tr("create.topic.new")</option>
-                        }
-                    </select>
-                    @if (_quiz.IsNewTopic)
+                    </div>
+                    <p class="qz-hint">@Tr("create.q.correct.hint")</p>
+                    @if (!_isAiLocked && q.Choices.Count < QuizRules.MaxChoices)
                     {
-                        <input class="qz-input qz-gap" maxlength="@QuizRules.NameMax" placeholder="@(Tr("create.topic.name"))"
-                               @bind="_quiz.NewTopicName" @bind:event="oninput" />
+                        <button type="button" class="qz-link" @onclick="() => q.Choices.Add(new ChoiceInput())">@Tr("create.q.addchoice")</button>
                     }
                 }
-            </div>
 
-            <label class="qz-field">
-                <span>@Tr("create.field.lang")</span>
-                <select class="qz-input" @bind="_quiz.Language">
-                    <option value="English">@Tr("create.lang.en")</option>
-                    <option value="Filipino">@Tr("create.lang.ph")</option>
-                </select>
-            </label>
-        </div>
-    </div>
-
-    <!-- ===== Questions ===== -->
-    <h2 class="qz-section">@Tr("create.questions") (@_quiz.Questions.Count)</h2>
-
-    @for (var i = 0; i < _quiz.Questions.Count; i++)
-    {
-        var qi = i;
-        var q = _quiz.Questions[qi];
-
-        <div class="qz-q" @key="q.Key">
-            <div class="qz-q-head">
-                <b>@string.Format(Tr("create.q.n"), qi + 1)</b>
-                <span class="qz-tag">@Tr(q.Type == QuestionType.Identification ? "create.type.id" : "create.type.mc")</span>
-                <button type="button" class="qz-icon" title="@(Tr("create.q.remove"))" aria-label="@(Tr("create.q.remove"))"
-                        @onclick="() => RemoveQuestion(qi)">🗑</button>
-            </div>
-
-            <textarea class="qz-input" rows="2" maxlength="@QuizRules.QuestionMax" placeholder="@(Tr("create.q.text"))"
-                      @bind="q.Text" @bind:event="oninput"></textarea>
-
-            @if (q.Type == QuestionType.Identification)
-            {
-                <label class="qz-field">
-                    <span>@Tr("create.q.answer")</span>
-                    <input class="qz-input" maxlength="@QuizRules.AnswerMax" @bind="q.Answer" @bind:event="oninput" />
+                <label class="qz-field qz-top">
+                    <span>@Tr("create.q.explain")</span>
+                    <textarea class="qz-input" rows="2" maxlength="@QuizRules.ExplanationMax"
+                              disabled="@_isAiLocked"
+                              @bind="q.Explanation" @bind:event="oninput"></textarea>
                 </label>
+            </div>
+        }
 
-                <div class="qz-clue-row">
-                    <span>@Tr("create.q.clue")</span>
-                    <code class="qz-clue">@(string.IsNullOrWhiteSpace(q.Answer) ? "…" : QuizRules.Clue(q.Answer))</code>
-                </div>
-                <p class="qz-hint">@Tr("create.q.answer.hint")</p>
-            }
-            else
-            {
-                <div class="qz-choices">
-                    @for (var c = 0; c < q.Choices.Count; c++)
-                    {
-                        var ci = c;
-                        var choice = q.Choices[ci];
+        @if (!_isAiLocked && _quiz.Questions.Count < QuizRules.MaxQuestions)
+        {
+            <div class="qz-add">
+                <button type="button" class="qz-btn ghost" @onclick="AddMultipleChoice">@Tr("create.add.mc")</button>
+                <button type="button" class="qz-btn ghost" @onclick="AddIdentification">@Tr("create.add.id")</button>
+            </div>
+        }
 
-                        <div class="qz-choice" @key="choice.Key">
-                            <input type="radio" name="@($"correct-{q.Key}")" checked="@(q.Correct == ci)"
-                                   title="@(Tr("create.q.correct"))" aria-label="@(Tr("create.q.correct"))"
-                                   @onchange="() => q.Correct = ci" />
-                            <input class="qz-input" maxlength="@QuizRules.ChoiceMax"
-                                   placeholder="@(string.Format(Tr("create.q.choice"), ci + 1))"
-                                   @bind="choice.Text" @bind:event="oninput" />
-                            @if (q.Choices.Count > QuizRules.MinChoices)
-                            {
-                                <button type="button" class="qz-icon" title="@(Tr("create.q.removechoice"))"
-                                        aria-label="@(Tr("create.q.removechoice"))" @onclick="() => RemoveChoice(q, ci)">✕</button>
-                            }
-                        </div>
-                    }
-                </div>
-                <p class="qz-hint">@Tr("create.q.correct.hint")</p>
-                @if (q.Choices.Count < QuizRules.MaxChoices)
-                {
-                    <button type="button" class="qz-link" @onclick="() => q.Choices.Add(new ChoiceInput())">@Tr("create.q.addchoice")</button>
-                }
-            }
+        <!-- ===== Save ===== -->
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="qz-alert error" role="alert">@_error</div>
+        }
 
-            <label class="qz-field qz-top">
-                <span>@Tr("create.q.explain")</span>
-                <textarea class="qz-input" rows="2" maxlength="@QuizRules.ExplanationMax"
-                          @bind="q.Explanation" @bind:event="oninput"></textarea>
-            </label>
+        <div class="qz-save">
+            <a class="qz-btn ghost" href="/library">@Tr("create.cancel")</a>
+            <button type="button" class="qz-btn" disabled="@IsSaveDisabled" @onclick="SaveAsync">
+                @(_saving ? Tr("create.saving") : Tr(_isEditMode ? "quiz.edit.save" : "create.save"))
+            </button>
         </div>
-    }
-
-    @if (_quiz.Questions.Count < QuizRules.MaxQuestions)
-    {
-        <div class="qz-add">
-            <button type="button" class="qz-btn ghost" @onclick="AddMultipleChoice">@Tr("create.add.mc")</button>
-            <button type="button" class="qz-btn ghost" @onclick="AddIdentification">@Tr("create.add.id")</button>
-        </div>
-    }
-
-    <!-- ===== Save ===== -->
-    @if (!string.IsNullOrEmpty(_error))
-    {
-        <div class="qz-alert error" role="alert">@_error</div>
-    }
-    <div class="qz-save">
-        <a class="qz-btn ghost" href="/library">@Tr("create.cancel")</a>
-        <button type="button" class="qz-btn" disabled="@IsSaveDisabled" @onclick="SaveAsync">
-            @Tr(_saving ? "create.saving" : "create.save")
-        </button>
     </div>
-</div>
+}
 
 @code {
-    /// <summary>"en" or "ph". Given by the page, because this live component cannot read the language cookie.</summary>
     [Parameter] public string Lang { get; set; } = "en";
+    [Parameter] public int? EditQuizId { get; set; }
 
-    // Filled in by AddCascadingAuthenticationState() in Program.cs
     [CascadingParameter] private Task<AuthenticationState>? AuthTask { get; set; }
 
-    private readonly QuizInput _quiz = new();
+    private QuizInput _quiz = new();
     private List<SubjectOption> _subjects = new();
     private List<TopicOption> _topics = new();
+    private string _subjectText = "";
+    private string _topicText = "";
+    private bool _subjDropdownOpen;
+    private bool _topicDropdownOpen;
+
     private string? _error;
     private bool _saving;
     private int _quizCount;
     private int? _guestLimit;
 
-    private bool AtGuestLimit => _guestLimit is int gl && _quizCount >= gl;
+    private bool _isEditMode;
+    private bool _isAiLocked;
+    private bool _editNotFound;
+
+    private bool AtGuestLimit => !_isEditMode && _guestLimit is int gl && _quizCount >= gl;
     private bool IsSaveDisabled => _saving || AtGuestLimit;
 
     private string Tr(string key) => Strings.Get(key, Lang);
 
+    private List<SubjectOption> FilteredSubjects
+    {
+        get
+        {
+            var q = _subjectText.Trim();
+            if (q.Length == 0 || _subjects.Any(s => s.Name.Equals(q, StringComparison.OrdinalIgnoreCase)))
+                return _subjects;
+            return _subjects.Where(s => s.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
+    private List<TopicOption> FilteredTopics
+    {
+        get
+        {
+            var q = _topicText.Trim();
+            if (q.Length == 0 || _topics.Any(t => t.Name.Equals(q, StringComparison.OrdinalIgnoreCase)))
+                return _topics;
+            return _topics.Where(t => t.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _quiz.Language = Lang == "ph" ? "Filipino" : "English";
-        _quiz.Questions.Add(QuestionInput.NewMultipleChoice());
 
         try
         {
@@ -218,14 +460,38 @@
             {
                 _subjects = await Quizzes.GetSubjectsAsync(userId);
                 (_quizCount, _guestLimit) = await Quizzes.GetQuizQuotaAsync(userId);
+
+                if (EditQuizId is int editId)
+                {
+                    var loaded = await QuizEditor.GetForEditAsync(userId, editId);
+                    if (!loaded.Found || loaded.Quiz is null)
+                    {
+                        _editNotFound = true;
+                        return;
+                    }
+
+                    _quiz = loaded.Quiz;
+                    _isEditMode = true;
+                    _isAiLocked = loaded.IsAiGenerated;
+                    _subjectText = loaded.SubjectName ?? "";
+                    _topicText = loaded.TopicName ?? "";
+
+                    if (_quiz.SubjectId is int sid)
+                        _topics = await Quizzes.GetTopicsAsync(userId, sid);
+                    return;
+                }
+
                 if (_guestLimit is int gl && _quizCount >= gl)
                     _error = string.Format(Tr("create.guest.limit"), gl);
             }
         }
         catch (Exception)
         {
-            _subjects = new();   // the form still works: the user can type a new subject
+            _subjects = new();
         }
+
+        if (!_isEditMode && _quiz.Questions.Count == 0)
+            _quiz.Questions.Add(QuestionInput.NewMultipleChoice());
     }
 
     private async Task<string?> GetUserIdAsync()
@@ -234,36 +500,42 @@
         return state?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
     }
 
-    // ---------------------------------------------------------------- subject and topic
-
-    private async Task OnSubjectChanged(ChangeEventArgs e)
+    private void CloseAllDropdowns()
     {
-        var value = e.Value?.ToString();
-        _quiz.TopicId = null;
-        _quiz.IsNewTopic = false;
-        _quiz.NewTopicName = string.Empty;
-        _topics = new();
+        _subjDropdownOpen = false;
+        _topicDropdownOpen = false;
+    }
 
-        if (value == "new")
+    private void ToggleSubjectDropdown()
+    {
+        _topicDropdownOpen = false;
+        _subjDropdownOpen = !_subjDropdownOpen;
+    }
+
+    private void ToggleTopicDropdown()
+    {
+        _subjDropdownOpen = false;
+        _topicDropdownOpen = !_topicDropdownOpen;
+    }
+
+    private async Task OnSubjectTextInputAsync(ChangeEventArgs e)
+    {
+        _subjectText = e.Value?.ToString() ?? "";
+        _subjDropdownOpen = false;
+
+        var matched = _subjects.FirstOrDefault(s =>
+            s.Name.Equals(_subjectText.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (matched is not null)
         {
-            _quiz.IsNewSubject = true;
-            _quiz.SubjectId = null;
-            return;
-        }
-
-        _quiz.IsNewSubject = false;
-        _quiz.NewSubjectName = string.Empty;
-
-        if (int.TryParse(value, out var subjectId))
-        {
-            _quiz.SubjectId = subjectId;
+            _quiz.SubjectId = matched.Id;
+            _quiz.IsNewSubject = false;
             try
             {
                 var userId = await GetUserIdAsync();
-                if (userId is not null)
-                    _topics = await Quizzes.GetTopicsAsync(userId, subjectId);
+                _topics = userId is not null ? await Quizzes.GetTopicsAsync(userId, matched.Id) : new();
             }
-            catch (Exception)
+            catch
             {
                 _topics = new();
             }
@@ -271,50 +543,147 @@
         else
         {
             _quiz.SubjectId = null;
+            _topics = new();
         }
     }
 
-    private void OnTopicChanged(ChangeEventArgs e)
+    private async Task SelectSubjectAsync(SubjectOption subj)
     {
-        var value = e.Value?.ToString();
-        _quiz.IsNewTopic = value == "new";
-        _quiz.TopicId = int.TryParse(value, out var id) ? id : null;
-        if (!_quiz.IsNewTopic) _quiz.NewTopicName = string.Empty;
+        var changed = !_subjectText.Trim().Equals(subj.Name, StringComparison.OrdinalIgnoreCase);
+        _subjectText = subj.Name;
+        _subjDropdownOpen = false;
+        _quiz.SubjectId = subj.Id;
+        _quiz.IsNewSubject = false;
+        _quiz.NewSubjectName = string.Empty;
+
+        if (changed)
+            _topicText = "";
+
+        try
+        {
+            var userId = await GetUserIdAsync();
+            _topics = userId is not null ? await Quizzes.GetTopicsAsync(userId, subj.Id) : new();
+        }
+        catch
+        {
+            _topics = new();
+        }
     }
 
-    // ---------------------------------------------------------------- questions
+    private void OnTopicTextInput(ChangeEventArgs e)
+    {
+        _topicText = e.Value?.ToString() ?? "";
+        _topicDropdownOpen = false;
+    }
 
-    private void AddMultipleChoice() => _quiz.Questions.Add(QuestionInput.NewMultipleChoice());
-    private void AddIdentification() => _quiz.Questions.Add(QuestionInput.NewIdentification());
+    private void SelectTopic(TopicOption topic)
+    {
+        _topicText = topic.Name;
+        _topicDropdownOpen = false;
+        _quiz.TopicId = topic.Id;
+        _quiz.IsNewTopic = false;
+        _quiz.NewTopicName = string.Empty;
+    }
+
+    private void SyncSubjectAndTopicToInput()
+    {
+        var sName = _subjectText.Trim();
+        if (string.IsNullOrEmpty(sName))
+        {
+            _quiz.IsNewSubject = false;
+            _quiz.SubjectId = null;
+            _quiz.NewSubjectName = string.Empty;
+        }
+        else
+        {
+            var matchedSubj = _subjects.FirstOrDefault(s => s.Name.Equals(sName, StringComparison.OrdinalIgnoreCase));
+            if (matchedSubj is not null)
+            {
+                _quiz.IsNewSubject = false;
+                _quiz.SubjectId = matchedSubj.Id;
+                _quiz.NewSubjectName = string.Empty;
+            }
+            else
+            {
+                _quiz.IsNewSubject = true;
+                _quiz.SubjectId = null;
+                _quiz.NewSubjectName = sName;
+            }
+        }
+
+        var tName = _topicText.Trim();
+        if (string.IsNullOrEmpty(tName))
+        {
+            _quiz.IsNewTopic = false;
+            _quiz.TopicId = null;
+            _quiz.NewTopicName = string.Empty;
+        }
+        else if (!_quiz.IsNewSubject)
+        {
+            var matchedTopic = _topics.FirstOrDefault(t => t.Name.Equals(tName, StringComparison.OrdinalIgnoreCase));
+            if (matchedTopic is not null)
+            {
+                _quiz.IsNewTopic = false;
+                _quiz.TopicId = matchedTopic.Id;
+                _quiz.NewTopicName = string.Empty;
+            }
+            else
+            {
+                _quiz.IsNewTopic = true;
+                _quiz.TopicId = null;
+                _quiz.NewTopicName = tName;
+            }
+        }
+        else
+        {
+            _quiz.IsNewTopic = true;
+            _quiz.TopicId = null;
+            _quiz.NewTopicName = tName;
+        }
+    }
+
+    private void AddMultipleChoice()
+    {
+        if (_isAiLocked) return;
+        _quiz.Questions.Add(QuestionInput.NewMultipleChoice());
+    }
+
+    private void AddIdentification()
+    {
+        if (_isAiLocked) return;
+        _quiz.Questions.Add(QuestionInput.NewIdentification());
+    }
 
     private void RemoveQuestion(int index)
     {
+        if (_isAiLocked) return;
         if (index >= 0 && index < _quiz.Questions.Count)
             _quiz.Questions.RemoveAt(index);
     }
 
-    private static void RemoveChoice(QuestionInput q, int index)
+    private void RemoveChoice(QuestionInput q, int index)
     {
+        if (_isAiLocked) return;
         if (index < 0 || index >= q.Choices.Count || q.Choices.Count <= QuizRules.MinChoices) return;
-
         q.Choices.RemoveAt(index);
-
-        // keep the "correct" mark on the same choice
         if (q.Correct == index) q.Correct = -1;
         else if (q.Correct > index) q.Correct--;
     }
-
-    // ---------------------------------------------------------------- save
 
     private async Task SaveAsync()
     {
         if (_saving || AtGuestLimit) return;
 
-        var problem = QuizRules.Validate(_quiz);
-        if (problem is not null)
+        SyncSubjectAndTopicToInput();
+
+        if (!_isEditMode || !_isAiLocked)
         {
-            _error = string.Format(Tr(problem.Key), problem.Arg);
-            return;
+            var problem = QuizRules.Validate(_quiz);
+            if (problem is not null)
+            {
+                _error = string.Format(Tr(problem.Key), problem.Arg);
+                return;
+            }
         }
 
         _error = null;
@@ -329,8 +698,21 @@
                 return;
             }
 
-            await Quizzes.SaveAsync(userId, _quiz);
-            Nav.NavigateTo("/library?saved=1", forceLoad: true);
+            if (_isEditMode && EditQuizId is int editId)
+            {
+                var err = await QuizEditor.UpdateAsync(userId, editId, _quiz);
+                if (err is not null)
+                {
+                    _error = string.Format(Tr(err.Key), err.Arg);
+                    return;
+                }
+                Nav.NavigateTo("/library?updated=1", forceLoad: true);
+            }
+            else
+            {
+                await Quizzes.SaveAsync(userId, _quiz);
+                Nav.NavigateTo("/library?saved=1", forceLoad: true);
+            }
         }
         catch (InvalidOperationException ex) when (ex.Message == "GUEST_QUIZ_LIMIT")
         {

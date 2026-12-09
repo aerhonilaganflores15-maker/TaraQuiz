@@ -2,7 +2,7 @@
 @inject CurrentProfile Profiles
 @inject NavigationManager Nav
 
-<PageTitle>@L["create.title"]</PageTitle>
+<PageTitle>@L[EditId.HasValue ? "quiz.edit.title" : "create.title"]</PageTitle>
 
 @if (_mode == Mode.Guest)
 {
@@ -22,7 +22,11 @@
 }
 else if (_mode == Mode.Ready)
 {
-    @if (ModeParam == "file" || ModeParam == "paste" || !string.IsNullOrWhiteSpace(TopicParam))
+    @if (EditId is int editQuizId)
+    {
+        <CreateQuizForm @rendermode="InteractiveServer" EditQuizId="@editQuizId" Lang="@L.Lang" />
+    }
+    else if (ModeParam == "file" || ModeParam == "paste" || !string.IsNullOrWhiteSpace(TopicParam))
     {
         <AiQuizGenerator @rendermode="InteractiveServer"
                          Mode="@(ModeParam == "paste" ? "paste" : "file")"
@@ -38,6 +42,7 @@ else if (_mode == Mode.Ready)
 @code {
     [SupplyParameterFromQuery(Name = "mode")] public string? ModeParam { get; set; }
     [SupplyParameterFromQuery(Name = "topic")] public string? TopicParam { get; set; }
+    [SupplyParameterFromQuery(Name = "edit")] public int? EditId { get; set; }
 
     private enum Mode { Loading, Guest, Ready }
     private Mode _mode = Mode.Loading;
@@ -51,7 +56,6 @@ else if (_mode == Mode.Ready)
             _mode = Mode.Guest;
             return;
         }
-
         if (!profile.OnboardingCompleted)
         {
             Nav.NavigateTo("/welcome");

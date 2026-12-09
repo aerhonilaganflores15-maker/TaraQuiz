@@ -5,6 +5,7 @@ using TaraQuiz.Components;
 using TaraQuiz.Data;
 using TaraQuiz;
 using TaraQuiz.Services;
+System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -46,6 +47,8 @@ builder.Services.AddScoped<Localizer>();
 builder.Services.AddScoped<CurrentProfile>();
 builder.Services.AddScoped<EmailSender>();
 builder.Services.AddScoped<QuizService>(); // quizzes: Library and Create
+builder.Services.AddScoped<QuizEditService>();
+builder.Services.AddScoped<ReviewerExportService>();
 builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<ProgressService>();
 

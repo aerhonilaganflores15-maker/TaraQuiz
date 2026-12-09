@@ -31,6 +31,14 @@
     {
         <div class="qz-alert ok" role="status">@L["library.saved"]</div>
     }
+    @if (Updated == "1")
+    {
+        <div class="qz-alert ok" role="status">@L["library.updated"]</div>
+    }
+    @if (Duplicated == "1")
+    {
+        <div class="qz-alert ok" role="status">@L["library.duplicated"]</div>
+    }
     @if (Deleted == "1")
     {
         <div class="qz-alert ok" role="status">@L["library.deleted"]</div>
@@ -47,6 +55,8 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "saved")] public string? Saved { get; set; }
+    [SupplyParameterFromQuery(Name = "updated")] public string? Updated { get; set; }
+    [SupplyParameterFromQuery(Name = "duplicated")] public string? Duplicated { get; set; }
     [SupplyParameterFromQuery(Name = "deleted")] public string? Deleted { get; set; }
     [SupplyParameterFromQuery(Name = "subject")] public string? SubjectParam { get; set; }
 

@@ -1,5 +1,7 @@
 @using global::TaraQuiz.Services
 @inject QuizService Quizzes
+@inject QuizEditService QuizEditor
+@inject ReviewerExportService ReviewerExporter
 @inject NavigationManager Nav
 @inject PersistentComponentState ApplicationState
 @implements IDisposable
@@ -18,14 +20,40 @@
     .tz-shell a.lb-plus-btn:hover,
     .lb-plus-btn:hover { background: var(--tz-main, #0f766e); color: #fff !important; border-color: var(--tz-main, #0f766e); transform: translateY(-2px); text-decoration: none !important; }
 
-    .lb-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .lb-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
     .lb-search-wrap { position: relative; flex: 1; min-width: 220px; }
     .lb-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 0.95rem; opacity: 0.65; }
     .lb-search { width: 100%; box-sizing: border-box; padding: 11px 14px 11px 40px; border: 1px solid var(--tz-line, #dcebe7); border-radius: 14px; background: #fff; color: var(--tz-ink, #102a2a); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
     .lb-search:focus { border-color: var(--tz-main, #0f766e); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1); }
-    .lb-summary { display: flex; gap: 8px; flex-wrap: wrap; }
+    .lb-summary { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .lb-pill { padding: 6px 13px; border-radius: 99px; background: var(--tz-main, #0f766e); color: #fff; font-size: 0.83rem; font-weight: 700; }
     .lb-pill.soft { background: #fff; color: var(--tz-ink, #102a2a); border: 1px solid var(--tz-line, #dcebe7); }
+
+    .lb-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; }
+    .lb-filter-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .lb-filter-chip {
+        border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: #475569;
+        font: inherit; font-size: 0.83rem; font-weight: 700; padding: 6px 14px; border-radius: 99px;
+        cursor: pointer; transition: all .15s ease;
+    }
+    .lb-filter-chip:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); transform: translateY(-1px); }
+    .lb-filter-chip.on { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }
+
+    .lb-export-btn {
+        display: inline-flex; align-items: center; gap: 6px;
+        border: 1.5px solid #0f766e; background: #f0fdfa; color: #0f766e;
+        font: inherit; font-size: 0.85rem; font-weight: 800; padding: 7px 14px; border-radius: 12px;
+        cursor: pointer; transition: all .15s ease;
+    }
+    .lb-export-btn:hover { background: #0f766e; color: #fff; transform: translateY(-2px); box-shadow: 0 6px 14px rgba(15, 118, 110, 0.2); }
+
+    .lb-source-tag {
+        display: inline-flex; align-items: center; gap: 3px;
+        margin-left: 6px; padding: 2px 8px; border-radius: 99px;
+        font-size: 0.72rem; font-weight: 800; vertical-align: middle;
+    }
+    .lb-source-tag.ai { background: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; }
+    .lb-source-tag.manual { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
 
     .lb-stack { display: flex; flex-direction: column; gap: 12px; }
     .lb-row-card {
@@ -45,9 +73,7 @@
         border-color: var(--tz-main, #0f766e);
         box-shadow: 0 12px 24px rgba(15, 118, 110, 0.12);
     }
-    .lb-clickable:active {
-        transform: translateY(-1px);
-    }
+    .lb-clickable:active { transform: translateY(-1px); }
     .lb-spine { width: 12px; flex-shrink: 0; border-radius: 18px 0 0 18px; transition: background-color .2s ease; }
     .lb-spine.colored { background: var(--spine-color, #0f766e); }
     .lb-row-card.todo .lb-spine { background: #ffffff; border-right: 1px solid var(--tz-line, #dcebe7); }
@@ -59,7 +85,6 @@
     .lb-row-sub { margin: 0; color: #64748b; font-size: 0.88rem; font-weight: 600; }
     .lb-ctx { font-size: 0.76rem; font-weight: 700; color: var(--tz-main, #0f766e); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 4px; }
 
-    /* Universal Horizontal Alignment for Quiz Actions (Button + Ring + 3 Dots) */
     .lb-row-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
     .lb-row-right.quiz-actions { display: flex; align-items: center; gap: 10px; }
 
@@ -111,9 +136,19 @@
     .lb-dots:hover { background: #e6f4f1; color: var(--tz-ink, #102a2a); }
     .lb-popover {
         position: absolute; top: 36px; right: 0; z-index: 40;
-        background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 12px;
-        padding: 4px; box-shadow: 0 10px 25px rgba(16, 42, 42, 0.14); min-width: 120px;
+        background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 14px;
+        padding: 6px; box-shadow: 0 12px 28px rgba(16, 42, 42, 0.16); min-width: 162px;
+        display: flex; flex-direction: column; gap: 2px;
     }
+    .lb-pop-item,
+    .tz-shell a.lb-pop-item {
+        display: block; width: 100%; box-sizing: border-box; text-align: left;
+        border: 0; background: none; color: var(--tz-ink, #102a2a) !important;
+        font: inherit; font-size: 0.85rem; font-weight: 700; padding: 8px 10px;
+        border-radius: 8px; cursor: pointer; text-decoration: none !important;
+    }
+    .lb-pop-item:hover,
+    .tz-shell a.lb-pop-item:hover { background: #f0fdfa; color: var(--tz-main, #0f766e) !important; }
     .lb-pop-del { width: 100%; text-align: left; border: 0; background: none; color: #b91c1c; font: inherit; font-size: 0.85rem; font-weight: 700; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
     .lb-pop-del:hover { background: #fef2f2; }
     .lb-del-confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 0.86rem; color: #991b1b; font-weight: 600; }
@@ -126,12 +161,140 @@
     }
     .lb-viewall-btn:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); transform: translateY(-2px); }
 
+    /* AI Reviewer Export: Setup Modal, Flying Loading Screen & Separate Reviewer Reader Floating Page */
+    .lb-modal-bg {
+        position: fixed; inset: 0; z-index: 9400;
+        background: rgba(16, 42, 42, 0.48); backdrop-filter: blur(4px);
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+        animation: lbFadeIn .18s ease-out;
+    }
+    .lb-modal-card {
+        width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto;
+        background: #fff; border: 1px solid #dcebe7; border-radius: 26px;
+        padding: 24px; box-shadow: 0 24px 60px rgba(16, 42, 42, 0.25);
+        display: flex; flex-direction: column; gap: 14px;
+        animation: lbPopIn .22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .lb-modal-card.loading {
+        max-width: 440px;
+        padding: 36px 28px;
+        align-items: center;
+        text-align: center;
+    }
+    .lb-modal-card.reader {
+        max-width: 820px;
+        padding: 0;
+        overflow: hidden;
+    }
+    .lb-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .lb-modal-head h2 { margin: 0; font-size: 1.25rem; font-weight: 900; color: #102a2a; }
+    .lb-modal-close, .lb-modal-back {
+        width: 34px; height: 34px; border-radius: 50%; border: 1px solid #e2e8f0;
+        background: #f8fafc; font-weight: 800; cursor: pointer; color: #475569; flex-shrink: 0;
+        display: grid; place-items: center; transition: all .14s ease;
+    }
+    .lb-modal-close:hover, .lb-modal-back:hover { background: #f0fdfa; border-color: #0f766e; color: #0f766e; transform: translateY(-1px); }
+    .lb-exp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+    /* Flying TaraOwl Loading Screen */
+    .lb-fly-stage {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+    }
+    .lb-fly-runner {
+        animation: lbOwlFlight 2s ease-in-out infinite;
+    }
+    .lb-fly-bar {
+        width: 240px;
+        height: 10px;
+        border-radius: 99px;
+        background: #dcebe7;
+        overflow: hidden;
+    }
+    .lb-fly-fill {
+        width: 45%;
+        height: 100%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #0f766e, #f97316, #0f766e);
+        background-size: 200% 100%;
+        animation: lbBarSlide 1.3s ease-in-out infinite;
+    }
+    .lb-fly-title { margin: 0; font-size: 1.25rem; font-weight: 900; color: #102a2a; }
+    .lb-fly-sub { margin: 0; font-size: 0.9rem; font-weight: 600; color: #64748b; }
+
+    /* Dedicated Reviewer Floating Page */
+    .lb-reader-top {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 18px 24px; border-bottom: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
+    }
+    .lb-reader-title-wrap { flex: 1; min-width: 0; }
+    .lb-reader-title-wrap h2 { margin: 0; font-size: 1.22rem; font-weight: 900; color: #102a2a; overflow-wrap: anywhere; }
+    .lb-reader-title-wrap small { display: block; margin-top: 2px; color: #0f766e; font-weight: 700; font-size: 0.82rem; }
+    .lb-reader-body {
+        flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; background: #f8fafc;
+        display: flex; flex-direction: column; gap: 16px;
+    }
+    .lb-reader-overview {
+        background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 16px;
+        padding: 14px 16px; color: #134e4a; font-size: 0.94rem; line-height: 1.55; font-weight: 500;
+    }
+    .lb-exp-sec {
+        background: #fff; border: 1px solid #dcebe7; border-radius: 18px;
+        padding: 18px 20px; box-shadow: 0 3px 10px rgba(16, 42, 42, 0.03);
+    }
+    .lb-exp-sec h4 { margin: 0 0 8px; color: #0f766e; font-size: 1.05rem; font-weight: 800; }
+    .lb-exp-sec p { margin: 0 0 10px; color: #334155; font-size: 0.92rem; line-height: 1.55; }
+    .lb-exp-sec ul { margin: 0; padding-left: 18px; color: #1e293b; font-size: 0.9rem; line-height: 1.5; }
+    .lb-exp-sec li { margin-bottom: 6px; }
+    .lb-takeaways {
+        margin-top: 10px; padding: 10px 14px; border-radius: 12px;
+        background: #fff7ed; border: 1px solid #fed7aa;
+    }
+    .lb-takeaways b { display: block; font-size: 0.82rem; color: #c2410c; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+    .lb-takeaways ul { margin: 0; padding-left: 18px; font-size: 0.86rem; color: #7c2d12; }
+
+    .lb-reader-foot {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 14px 24px; border-top: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
+    }
+    .lb-dl-row { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+    .tz-shell a.lb-dl-btn {
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 11px 18px; border-radius: 12px; font-weight: 800; font-size: 0.92rem;
+        text-decoration: none !important; color: #fff !important;
+        transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .tz-shell a.lb-dl-btn.pdf { background: #0f766e; }
+    .tz-shell a.lb-dl-btn.docx { background: #2563eb; }
+    .tz-shell a.lb-dl-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(16, 42, 42, 0.2); }
+
+    @@keyframes lbFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @@keyframes lbPopIn { from { opacity: 0; transform: scale(0.95) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+    @@keyframes lbOwlFlight {
+        0%, 100% { transform: translate(-18px, 0px) rotate(-3deg); }
+        50%      { transform: translate(18px, -10px) rotate(4deg); }
+    }
+    @@keyframes lbBarSlide {
+        0%   { transform: translateX(-80%); }
+        100% { transform: translateX(240%); }
+    }
+
     @@media (max-width: 560px) {
         .lb-row-body { padding: 14px 16px; gap: 10px; }
         .lb-row-right.quiz-actions { gap: 8px; }
         .tz-shell a.lb-play-btn, .lb-play-btn { min-width: 86px; padding: 0 10px; font-size: 0.82rem; }
+        .lb-exp-grid { grid-template-columns: 1fr; }
+        .lb-reader-top, .lb-reader-body, .lb-reader-foot { padding: 14px 16px; }
     }
 </style>
+
+@if (!string.IsNullOrEmpty(_toastMsg))
+{
+    <div class="qz-alert @(_toastError ? "error" : "ok")" role="status">@_toastMsg</div>
+}
 
 @if (_loading)
 {
@@ -168,6 +331,27 @@ else
                 <span class="lb-pill">@F("library.subjects.count", SubjectGroups.Count)</span>
                 <span class="lb-pill soft">@F("library.quizzes.count", _items.Count)</span>
             </div>
+        </div>
+
+        <div class="lb-filter-bar">
+            <div class="lb-filter-chips" role="tablist">
+                <button type="button" class="lb-filter-chip @(_sourceFilter == "all" ? "on" : "")"
+                        @onclick='() => SetFilter("all")'>
+                    @Tr("library.filter.all") (@_items.Count)
+                </button>
+                <button type="button" class="lb-filter-chip @(_sourceFilter == "manual" ? "on" : "")"
+                        @onclick='() => SetFilter("manual")'>
+                    @Tr("library.filter.manual") (@_items.Count(i => !i.IsAiGenerated))
+                </button>
+                <button type="button" class="lb-filter-chip @(_sourceFilter == "ai" ? "on" : "")"
+                        @onclick='() => SetFilter("ai")'>
+                    @Tr("library.filter.ai") (@_items.Count(i => i.IsAiGenerated))
+                </button>
+            </div>
+
+            <button type="button" class="lb-export-btn" @onclick="() => OpenExportModalAsync(SelectedSubject?.Key)">
+                @Tr("library.export.btn")
+            </button>
         </div>
     }
 
@@ -258,51 +442,229 @@ else
     else
     {
         var allSubjects = SubjectGroups;
-        var visibleSubjects = (Compact && !_showAllInProfile)
-            ? allSubjects.Take(3).ToList()
-            : allSubjects;
+        if (allSubjects.Count == 0)
+        {
+            <div class="tz-empty"><p>@Tr("library.noresults")</p></div>
+        }
+        else
+        {
+            var visibleSubjects = (Compact && !_showAllInProfile)
+                ? allSubjects.Take(3).ToList()
+                : allSubjects;
 
-        <div class="lb-stack">
-            @foreach (var subj in visibleSubjects)
-            {
-                var totalQ = subj.Quizzes.Count;
-                var doneQ = subj.Quizzes.Count(q => _done.ContainsKey(q.Id));
-                var totalQuestions = subj.Quizzes.Sum(q => q.QuestionCount);
-                var pct = Percent(doneQ, totalQ);
-                var allDone = totalQ > 0 && doneQ == totalQ;
-                var key = subj.Key;
+            <div class="lb-stack">
+                @foreach (var subj in visibleSubjects)
+                {
+                    var totalQ = subj.Quizzes.Count;
+                    var doneQ = subj.Quizzes.Count(q => _done.ContainsKey(q.Id));
+                    var totalQuestions = subj.Quizzes.Sum(q => q.QuestionCount);
+                    var pct = Percent(doneQ, totalQ);
+                    var allDone = totalQ > 0 && doneQ == totalQ;
+                    var key = subj.Key;
 
-                <div class="lb-row-card lb-clickable"
-                     role="button"
-                     tabindex="0"
-                     @onclick="() => OpenSubject(key)"
-                     @onkeydown="@(e => OnCardKey(e, key))">
-                    <span class="lb-spine colored" style="--spine-color:@subj.Color" aria-hidden="true"></span>
-                    <div class="lb-row-body">
-                        <div class="lb-row-main">
-                            <h3 class="lb-row-title">@(subj.Name.Length == 0 ? Tr("library.nosubject") : subj.Name)</h3>
-                            <p class="lb-row-sub">
-                                @(subj.Topics.Count == 1 ? Tr("library.topic.one") : F("library.topics.count", subj.Topics.Count))
-                                · @(totalQ == 1 ? Tr("library.quiz.one") : F("library.quizzes.count", totalQ))
-                                · @F("library.q.many", totalQuestions)
-                            </p>
-                        </div>
-                        <div class="lb-row-right">
-                            @RenderStatusRing(pct, allDone)
+                    <div class="lb-row-card lb-clickable"
+                         role="button"
+                         tabindex="0"
+                         @onclick="() => OpenSubject(key)"
+                         @onkeydown="@(e => OnCardKey(e, key))">
+                        <span class="lb-spine colored" style="--spine-color:@subj.Color" aria-hidden="true"></span>
+                        <div class="lb-row-body">
+                            <div class="lb-row-main">
+                                <h3 class="lb-row-title">@(subj.Name.Length == 0 ? Tr("library.nosubject") : subj.Name)</h3>
+                                <p class="lb-row-sub">
+                                    @(subj.Topics.Count == 1 ? Tr("library.topic.one") : F("library.topics.count", subj.Topics.Count))
+                                    · @(totalQ == 1 ? Tr("library.quiz.one") : F("library.quizzes.count", totalQ))
+                                    · @F("library.q.many", totalQuestions)
+                                </p>
+                            </div>
+                            <div class="lb-row-right">
+                                @RenderStatusRing(pct, allDone)
+                            </div>
                         </div>
                     </div>
+                }
+            </div>
+
+            @if (Compact && allSubjects.Count > 3)
+            {
+                <div class="lb-viewall-wrap">
+                    <button type="button" class="lb-viewall-btn" @onclick="() => _showAllInProfile = !_showAllInProfile">
+                        @(_showAllInProfile ? $"{Tr("library.showless")} ⌃" : $"{Tr("home.viewall")} ⌄")
+                    </button>
                 </div>
             }
-        </div>
+        }
+    }
+}
 
-        @if (Compact && allSubjects.Count > 3)
-        {
-            <div class="lb-viewall-wrap">
-                <button type="button" class="lb-viewall-btn" @onclick="() => _showAllInProfile = !_showAllInProfile">
-                    @(_showAllInProfile ? $"{Tr("library.showless")} ⌃" : $"{Tr("home.viewall")} ⌄")
+@if (!Compact && _exportOpen)
+{
+    @if (_exportStep == ExportStep.Generating)
+    {
+        <div class="lb-modal-bg" role="dialog" aria-modal="true" aria-label="Generating Study Reviewer">
+            <div class="lb-modal-card loading">
+                <div class="lb-fly-stage">
+                    <div class="lb-fly-runner">
+                        <TaraOwlMascot Pose="fly" Anim="fly" Size="96" />
+                    </div>
+                    <div class="lb-fly-bar">
+                        <div class="lb-fly-fill"></div>
+                    </div>
+                    <h3 class="lb-fly-title">@(IsPh ? "Ginagawa ang Study Reviewer..." : "Crafting Your Study Reviewer...")</h3>
+                    <p class="lb-fly-sub">
+                        @(IsPh
+                            ? "Inaayos ni TaraOwl ang lahat ng key points mula sa subject mo."
+                            : "TaraOwl is organizing key points and summaries across your subject.")
+                    </p>
+                </div>
+            </div>
+        </div>
+    }
+    else if (_exportStep == ExportStep.Result && _exportResult is not null && _exportResult.Ok && !string.IsNullOrEmpty(_exportResult.Token))
+    {
+        <div class="lb-modal-bg" @onclick="CloseExportModal" role="dialog" aria-modal="true" aria-label="Study Reviewer Reader">
+            <div class="lb-modal-card reader" @onclick:stopPropagation="true">
+                <div class="lb-reader-top">
+                    <button type="button" class="lb-modal-back" @onclick="() => _exportStep = ExportStep.Setup" title="@(IsPh ? "Bumalik" : "Back")">←</button>
+                    <div class="lb-reader-title-wrap">
+                        <h2>@_exportResult.Title</h2>
+                        <small>@_exportResult.SubjectName · @_exportResult.Sections.Count @(IsPh ? "paksa" : "topics")</small>
+                    </div>
+                    <button type="button" class="lb-modal-close" @onclick="CloseExportModal" aria-label="Close">✕</button>
+                </div>
+
+                <div class="lb-reader-body">
+                    @if (!string.IsNullOrWhiteSpace(_exportResult.Overview))
+                    {
+                        <div class="lb-reader-overview">
+                            @_exportResult.Overview
+                        </div>
+                    }
+
+                    @for (var i = 0; i < _exportResult.Sections.Count; i++)
+                    {
+                        var sec = _exportResult.Sections[i];
+                        <div class="lb-exp-sec">
+                            <h4>@(i + 1). @sec.Topic</h4>
+                            @if (!string.IsNullOrWhiteSpace(sec.Summary))
+                            {
+                                <p>@sec.Summary</p>
+                            }
+                            @if (sec.KeyPoints.Count > 0)
+                            {
+                                <ul>
+                                    @foreach (var kp in sec.KeyPoints)
+                                    {
+                                        <li>
+                                            @if (!string.IsNullOrWhiteSpace(kp.Term))
+                                            {
+                                                <b>@kp.Term@(string.IsNullOrWhiteSpace(kp.Detail) ? "" : ": ")</b>
+                                            }
+                                            @kp.Detail
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            @if (sec.Takeaways.Count > 0)
+                            {
+                                <div class="lb-takeaways">
+                                    <b>@(IsPh ? "Quick Takeaways" : "Quick Takeaways")</b>
+                                    <ul>
+                                        @foreach (var t in sec.Takeaways)
+                                        {
+                                            <li>@t</li>
+                                        }
+                                    </ul>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="lb-reader-foot">
+                    <span class="qz-tag">Quota: @_exportUsed / @_exportLimit</span>
+                    <div class="lb-dl-row">
+                        <a class="lb-dl-btn pdf"
+                           href="@($"/library/export-reviewer?token={_exportResult.Token}&format=pdf")"
+                           download
+                           data-enhance-nav="false">
+                            📄 @(IsPh ? "I-download PDF (.pdf)" : "Download PDF (.pdf)")
+                        </a>
+                        <a class="lb-dl-btn docx"
+                           href="@($"/library/export-reviewer?token={_exportResult.Token}&format=docx")"
+                           download
+                           data-enhance-nav="false">
+                            📝 @(IsPh ? "I-download Word (.docx)" : "Download Word (.docx)")
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="lb-modal-bg" @onclick="CloseExportModal" role="dialog" aria-modal="true" aria-label="Export AI Reviewer">
+            <div class="lb-modal-card" @onclick:stopPropagation="true">
+                <div class="lb-modal-head">
+                    <div>
+                        <h2>📚 AI Subject Reviewer Export</h2>
+                        <p class="qz-muted" style="margin-top:4px;">
+                            @(IsPh
+                                ? "Gagawing malinis na study handout at key points ng AI ang lahat ng quizzes sa subject na ito (walang Q&A)."
+                                : "AI turns all quizzes in this subject into an organized study handout with key points (no Q&A).")
+                        </p>
+                    </div>
+                    <button type="button" class="lb-modal-close" @onclick="CloseExportModal" aria-label="Close">✕</button>
+                </div>
+
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                    <span class="qz-tag">
+                        AI Reviewer Quota Today: @_exportUsed / @_exportLimit
+                    </span>
+                </div>
+
+                <label class="qz-field" style="margin-bottom:0;">
+                    <span>@(IsPh ? "Subject na Gagawing Reviewer" : "Subject to Convert")</span>
+                    <select class="qz-input" @bind="_exportSubjectKey">
+                        @foreach (var s in AllSubjectsRaw)
+                        {
+                            var label = string.IsNullOrWhiteSpace(s.Name) ? Tr("library.nosubject") : s.Name;
+                            <option value="@s.Key">@label (@s.Quizzes.Count quizzes · @s.Quizzes.Sum(x => x.QuestionCount) items)</option>
+                        }
+                    </select>
+                </label>
+
+                <div class="lb-exp-grid">
+                    <label class="qz-field" style="margin-bottom:0;">
+                        <span>@(IsPh ? "Wika ng Reviewer" : "Reviewer Language")</span>
+                        <select class="qz-input" @bind="_exportLang">
+                            <option value="en">English</option>
+                            <option value="ph">Filipino / Taglish</option>
+                        </select>
+                    </label>
+
+                    <label class="qz-field" style="margin-bottom:0;">
+                        <span>@(IsPh ? "Laliman ng Paliwanag" : "Detail Level")</span>
+                        <select class="qz-input" @bind="_exportDetail">
+                            <option value="concise">Concise Key Points</option>
+                            <option value="detailed">Detailed Study Guide</option>
+                        </select>
+                    </label>
+                </div>
+
+                @if (!string.IsNullOrEmpty(_exportError))
+                {
+                    <div class="qz-alert error" role="alert" style="margin:0;">@_exportError</div>
+                }
+
+                <button type="button"
+                        class="qz-btn"
+                        disabled="@(_exportUsed >= _exportLimit || AllSubjectsRaw.Count == 0)"
+                        @onclick="GenerateReviewerAsync">
+                    @(IsPh ? "✨ I-generate ang Reviewer" : "✨ Generate Study Reviewer")
                 </button>
             </div>
-        }
+        </div>
     }
 }
 
@@ -311,6 +673,8 @@ else
     [Parameter, EditorRequired] public string UserId { get; set; } = "";
     [Parameter] public string Lang { get; set; } = "en";
     [Parameter] public bool Compact { get; set; }
+
+    private enum ExportStep { Setup, Generating, Result }
 
     private static readonly string[] SpinePalette =
     {
@@ -322,18 +686,34 @@ else
     private sealed record SubjectGroup(string Key, string Name, string Color, List<TopicGroup> Topics, List<LibraryItem> Quizzes);
     private sealed record PersistedLibraryState(List<LibraryItem> Items, Dictionary<int, AttemptSummary> Done);
 
+    private bool IsPh => Lang == "ph";
     private bool _loading = true;
     private List<LibraryItem> _items = new();
     private Dictionary<int, AttemptSummary> _done = new();
     private string _query = "";
+    private string _sourceFilter = "all";
     private string? _selectedSubjectKey;
     private string? _selectedTopic;
     private int? _menuOpenId;
     private int? _confirmDeleteId;
     private bool _deleting;
+    private bool _duplicating;
     private bool _showAllInProfile;
+    private string? _toastMsg;
+    private bool _toastError;
     private string? _loadedKey;
     private PersistingComponentStateSubscription? _persistSub;
+
+    // AI Reviewer Export Modal State
+    private bool _exportOpen;
+    private ExportStep _exportStep = ExportStep.Setup;
+    private string _exportSubjectKey = "";
+    private string _exportLang = "en";
+    private string _exportDetail = "concise";
+    private int _exportUsed;
+    private int _exportLimit = 10;
+    private string? _exportError;
+    private ReviewerExportResult? _exportResult;
 
     private string Tr(string key) => Strings.Get(key, Lang);
     private string F(string key, params object[] args) => string.Format(Tr(key), args);
@@ -371,14 +751,24 @@ else
         }
 
         if (!string.IsNullOrWhiteSpace(InitialSubject) &&
-            SubjectGroups.Any(s => s.Key.Equals(InitialSubject, StringComparison.OrdinalIgnoreCase)))
+            AllSubjectsRaw.Any(s => s.Key.Equals(InitialSubject, StringComparison.OrdinalIgnoreCase)))
         {
-            _selectedSubjectKey = SubjectGroups.First(s => s.Key.Equals(InitialSubject, StringComparison.OrdinalIgnoreCase)).Key;
+            _selectedSubjectKey = AllSubjectsRaw.First(s => s.Key.Equals(InitialSubject, StringComparison.OrdinalIgnoreCase)).Key;
         }
     }
 
-    private List<SubjectGroup> SubjectGroups =>
-        _items
+    private IEnumerable<LibraryItem> FilteredBySource =>
+        Compact || _sourceFilter == "all"
+            ? _items
+            : _sourceFilter == "manual"
+                ? _items.Where(i => !i.IsAiGenerated)
+                : _items.Where(i => i.IsAiGenerated);
+
+    private List<SubjectGroup> AllSubjectsRaw => BuildSubjectGroups(_items);
+    private List<SubjectGroup> SubjectGroups => BuildSubjectGroups(FilteredBySource);
+
+    private static List<SubjectGroup> BuildSubjectGroups(IEnumerable<LibraryItem> source) =>
+        source
             .GroupBy(i => i.SubjectName ?? string.Empty)
             .OrderBy(g => g.Key.Length == 0)
             .ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
@@ -405,11 +795,23 @@ else
         get
         {
             var q = _query.Trim();
-            return _items.Where(i =>
-                (i.Title?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (i.Description?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (i.SubjectName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (i.TopicName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
+            if (!q.Any(char.IsLetterOrDigit))
+                return Enumerable.Empty<LibraryItem>();
+
+            return FilteredBySource.Where(i =>
+                i.Title?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false);
+        }
+    }
+
+    private void SetFilter(string mode)
+    {
+        _sourceFilter = mode;
+        _menuOpenId = null;
+        _confirmDeleteId = null;
+        if (_selectedSubjectKey is not null && SelectedSubject is null)
+        {
+            _selectedSubjectKey = null;
+            _selectedTopic = null;
         }
     }
 
@@ -432,9 +834,7 @@ else
     private void PlayQuiz(LibraryItem item)
     {
         if (item.QuestionCount > 0)
-        {
             Nav.NavigateTo($"/play/{item.Id}");
-        }
     }
 
     private void OnCardKey(KeyboardEventArgs e, string key)
@@ -446,6 +846,35 @@ else
     {
         _confirmDeleteId = null;
         _menuOpenId = _menuOpenId == id ? null : id;
+    }
+
+    private async Task DuplicateQuizAsync(int quizId)
+    {
+        if (_duplicating) return;
+        _duplicating = true;
+        _menuOpenId = null;
+        _toastMsg = null;
+
+        try
+        {
+            var (ok, _, errKey) = await QuizEditor.DuplicateAsync(UserId, quizId);
+            if (!ok)
+            {
+                _toastError = true;
+                _toastMsg = errKey == "create.guest.limit"
+                    ? string.Format(Tr("create.guest.limit"), QuizService.GuestMaxQuizzes)
+                    : Tr("create.err.save");
+                return;
+            }
+
+            _items = await Quizzes.GetLibraryAsync(UserId);
+            _toastError = false;
+            _toastMsg = Tr("library.duplicated");
+        }
+        finally
+        {
+            _duplicating = false;
+        }
     }
 
     private async Task ConfirmDeleteAsync(int quizId)
@@ -466,6 +895,64 @@ else
         finally
         {
             _deleting = false;
+        }
+    }
+
+    private async Task OpenExportModalAsync(string? preselectSubjectKey)
+    {
+        var raw = AllSubjectsRaw;
+        if (raw.Count == 0) return;
+
+        _exportSubjectKey = preselectSubjectKey is not null && raw.Any(s => s.Key == preselectSubjectKey)
+            ? preselectSubjectKey
+            : raw[0].Key;
+        _exportLang = Lang == "ph" ? "ph" : "en";
+        _exportError = null;
+        _exportResult = null;
+        _exportStep = ExportStep.Setup;
+        (_exportUsed, _exportLimit, _) = await ReviewerExporter.GetDailyUsageAsync(UserId);
+        _exportOpen = true;
+    }
+
+    private void CloseExportModal()
+    {
+        if (_exportStep == ExportStep.Generating) return;
+        _exportOpen = false;
+        _exportStep = ExportStep.Setup;
+    }
+
+    private async Task GenerateReviewerAsync()
+    {
+        if (_exportStep == ExportStep.Generating) return;
+        _exportError = null;
+        _exportResult = null;
+        _exportStep = ExportStep.Generating;
+        StateHasChanged();
+
+        try
+        {
+            var res = await ReviewerExporter.GenerateForSubjectAsync(
+                UserId, _exportSubjectKey, _exportLang, _exportDetail);
+
+            _exportUsed = res.UsedToday;
+            _exportLimit = res.DailyLimit;
+
+            if (!res.Ok)
+            {
+                _exportError = res.Error ?? "Could not generate reviewer.";
+                _exportStep = ExportStep.Setup;
+                return;
+            }
+
+            _exportResult = res;
+            _exportStep = ExportStep.Result;
+        }
+        catch (Exception)
+        {
+            _exportError = IsPh
+                ? "Nagka-error habang ginagawa ang reviewer. Pakisubukan ulit."
+                : "Something went wrong while generating your reviewer. Please try again.";
+            _exportStep = ExportStep.Setup;
         }
     }
 
@@ -510,7 +997,15 @@ else
                             }
                         </div>
                     }
-                    <h4 class="lb-row-title">@item.Title</h4>
+                    <h4 class="lb-row-title">
+                        @item.Title
+                        @if (!Compact)
+                        {
+                            <span class="lb-source-tag @(item.IsAiGenerated ? "ai" : "manual")">
+                                @(item.IsAiGenerated ? "🤖 AI" : "✏️ Manual")
+                            </span>
+                        }
+                    </h4>
                     <p class="lb-row-sub">
                         @(item.QuestionCount == 1 ? Tr("library.q.one") : F("library.q.many", item.QuestionCount))
                         @if (isDone && summary is not null)
@@ -549,6 +1044,12 @@ else
                             @if (isMenuOpen)
                             {
                                 <div class="lb-popover">
+                                    <a class="lb-pop-item" href="/create?edit=@item.Id">
+                                        @(item.IsAiGenerated ? Tr("library.edit.meta") : Tr("library.edit"))
+                                    </a>
+                                    <button type="button" class="lb-pop-item" disabled="@_duplicating" @onclick="() => DuplicateQuizAsync(item.Id)">
+                                        @Tr("library.duplicate")
+                                    </button>
                                     <button type="button" class="lb-pop-del" @onclick="() => { _confirmDeleteId = item.Id; _menuOpenId = null; }">
                                         @Tr("library.delete")
                                     </button>

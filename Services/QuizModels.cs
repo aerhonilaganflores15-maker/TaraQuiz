@@ -3,8 +3,7 @@ using TaraQuiz.Models;
 namespace TaraQuiz.Services;
 
 // ---------------------------------------------------------------------------
-// What the "Create quiz" form holds while the user is typing.
-// These are plain classes (no database types), so the form stays simple.
+// Form models (plain objects, no database types), so the form stays simple.
 // ---------------------------------------------------------------------------
 
 public sealed class ChoiceInput
@@ -16,11 +15,11 @@ public sealed class ChoiceInput
 public sealed class QuestionInput
 {
     public Guid Key { get; } = Guid.NewGuid();
+    public int? Id { get; set; }
     public string? SourcePassage { get; set; }
 
     /// <summary>MultipleChoice or Identification.</summary>
     public QuestionType Type { get; set; } = QuestionType.MultipleChoice;
-
     public string Text { get; set; } = string.Empty;
     public string Explanation { get; set; } = string.Empty;
 
@@ -80,7 +79,38 @@ public sealed record LibraryItem(
     string? TopicName,
     string? SubjectName,
     string? SubjectColor,
-    int QuestionCount);
+    int QuestionCount,
+    bool IsAiGenerated = false);
+
+public sealed record QuizEditLoadResult(
+    bool Found,
+    bool IsAiGenerated,
+    string? SubjectName,
+    string? TopicName,
+    QuizInput? Quiz);
+
+// ---------------------------------------------------------------------------
+// AI Reviewer Export DTOs (Batch 8)
+// ---------------------------------------------------------------------------
+
+public sealed record ReviewerKeyPoint(string Term, string Detail);
+
+public sealed record ReviewerSection(
+    string Topic,
+    string Summary,
+    List<ReviewerKeyPoint> KeyPoints,
+    List<string> Takeaways);
+
+public sealed record ReviewerExportResult(
+    bool Ok,
+    string? Token,
+    string SubjectName,
+    string Title,
+    string Overview,
+    List<ReviewerSection> Sections,
+    int UsedToday,
+    int DailyLimit,
+    string? Error);
 
 // ---------------------------------------------------------------------------
 // Smart Review, Weak Topics, & Exam Schedule Records
