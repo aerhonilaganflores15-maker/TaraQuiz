@@ -175,8 +175,11 @@
 
         @if (Mode == "file")
         {
-            <div class="tq-file-row"
-                     onchange="var t=event.target;if(t){if(t.type==='file'){if(!t.files||t.files.length===0){var c=this.querySelector('[data-clear-pdf]');if(c){c.click();}}}}">
+            <div class="qz-field">
+                <span>@(IsPh ? $"Pumili ng PDF file (max {PdfTextExtractor.MaxPdfPages} pages, {_maxUploadMb} MB)" : $"Choose a PDF file (max {PdfTextExtractor.MaxPdfPages} pages, {_maxUploadMb} MB)")</span>
+                <div class="tq-file-row"
+                     onchange="var t=event.target;if(t&&t.type==='file'&&(!t.files||t.files.length===0)){var c=this.querySelector('[data-clear-pdf]');if(c){c.click();}}"
+                     oncancel="var t=event.target;if(t&&t.type==='file'&&(!t.files||t.files.length===0)){var c=this.querySelector('[data-clear-pdf]');if(c){c.click();}}">
                     <InputFile @key="_fileInputKey"
                                OnChange="OnFileSelected"
                                accept=".pdf,application/pdf"
@@ -485,6 +488,19 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
         if (IsLocked)
             context.PreventNavigation();
         return Task.CompletedTask;
+    }
+
+    private string _lastMode = "";
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(_lastMode) &&
+            !string.Equals(_lastMode, Mode, StringComparison.OrdinalIgnoreCase) &&
+            !IsLocked)
+        {
+            ClearSelectedPdf();
+        }
+        _lastMode = Mode;
     }
 
     private void ClearSelectedPdf()

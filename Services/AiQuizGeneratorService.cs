@@ -33,7 +33,7 @@ public sealed record AiJobStatusView(
 
 public sealed class AiQuizGeneratorService
 {
-    private const int ChunkTargetChars = 5500;
+    private const int ChunkTargetChars = 8500;
     private static readonly ConcurrentDictionary<int, IReadOnlyList<PdfEmbeddedImage>> PendingJobImages = new();
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -174,6 +174,7 @@ public sealed class AiQuizGeneratorService
         _ = Task.Run(() => RunJobAsync(job.Id, userId, fileName, cleanText, userInstruction ?? "", fallbackUiLang, normMode));
         return new(true, job.Id, null);
     }
+
     private static readonly JsonSerializerOptions TopicChatJsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
@@ -219,8 +220,9 @@ public sealed class AiQuizGeneratorService
             1. Language: Write all questions, choices, and explanations in {{lang}} (unless the topic explicitly requests English or Filipino).
             2. Identify an appropriate concise SubjectName (max 80 chars, e.g. "Philippine History", "C# Programming") and concise TopicName (max 80 chars).
             3. {{modeInstruction}}
-            4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a name, year, acronym, keyword, or exact term). NEVER use a long phrase or full sentence.
+            4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a name, year, acronym, keyword, exact term, or concise formula). NEVER use a long phrase or full sentence.
             5. For MultipleChoice, provide 4 unique, plausible choices and set "correctIndex" (0..3).
+            6. If the topic uses math/science formulas, write clean readable equations (e.g. `x = (-b +/- sqrt(b^2 - 4ac)) / (2a)`, `pi * r^2`) instead of noisy `$...$` LaTeX.
 
             Return STRICT JSON only:
             {
@@ -246,16 +248,7 @@ public sealed class AiQuizGeneratorService
         if (!res.Ok)
             return new(false, 0, null, null, 0, res.Error ?? "Could not generate quiz right now.");
 
-        TopicChatQuizJson? parsed;
-        try
-        {
-            parsed = JsonSerializer.Deserialize<TopicChatQuizJson>(res.Json, TopicChatJsonOpts);
-        }
-        catch (Exception ex)
-        {
-            return new(false, 0, null, null, 0, $"Invalid AI format: {ex.Message}");
-        }
-
+        var parsed = TryDeserializeJson<TopicChatQuizJson>(res.Json, TopicChatJsonOpts);
         if (parsed is null || parsed.Questions.Count == 0)
             return new(false, 0, null, null, 0, "No questions returned by AI.");
 
@@ -357,6 +350,7 @@ public sealed class AiQuizGeneratorService
         public string? Answer { get; set; }
         public string? Explanation { get; set; }
     }
+
     public async Task<AiJobStatusView?> GetJobAsync(string userId, int jobId)
     {
         using var scope = _scopes.CreateScope();
@@ -449,8 +443,9 @@ public sealed class AiQuizGeneratorService
             1. Language: Write all questions, choices, and explanations in {{lang}} (unless the topic explicitly requests English or Filipino).
             2. Identify an appropriate concise SubjectName (max 80 chars, e.g. "Philippine History", "C# Programming") and concise TopicName (max 80 chars).
             3. {{modeInstruction}}
-            4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a name, year, acronym, keyword, or exact term). NEVER use a long phrase or full sentence.
+            4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a name, year, acronym, keyword, exact term, or concise formula). NEVER use a long phrase or full sentence.
             5. For MultipleChoice, provide 4 unique, plausible choices and set "correctIndex" (0..3).
+            6. If the topic uses math/science formulas, write clean readable equations (e.g. `x = (-b +/- sqrt(b^2 - 4ac)) / (2a)`, `pi * r^2`) instead of noisy `$...$` LaTeX.
             Return STRICT JSON only:
             {
               "subjectName": "string",
@@ -475,16 +470,7 @@ public sealed class AiQuizGeneratorService
         if (!res.Ok)
             return new(false, 0, null, null, 0, res.Error ?? "Could not generate quiz right now.");
 
-        GeneratedChatQuizJson? parsed;
-        try
-        {
-            parsed = JsonSerializer.Deserialize<GeneratedChatQuizJson>(res.Json, JsonOpts);
-        }
-        catch (Exception ex)
-        {
-            return new(false, 0, null, null, 0, $"Invalid AI format: {ex.Message}");
-        }
-
+        var parsed = TryDeserializeJson<GeneratedChatQuizJson>(res.Json, JsonOpts);
         if (parsed is null || parsed.Questions.Count == 0)
             return new(false, 0, null, null, 0, "No questions returned by AI.");
 
@@ -534,7 +520,7 @@ public sealed class AiQuizGeneratorService
     }
 
     // -----------------------------------------------------------------------
-    // Full-Coverage Parallel Job Runner (Prose + Tables + Detected Figure Text)
+    // Full-Coverage Parallel Job Runner (Prose + Tables + Formulas + Detected Figure Text)
     // -----------------------------------------------------------------------
     private async Task RunJobAsync(
         int jobId,
@@ -553,7 +539,7 @@ public sealed class AiQuizGeneratorService
         {
             var cfg = _options.CurrentValue;
 
-            // Step 1: Parallel Vision OCR + Text-vs-Photo Detection for PDF Figures
+            // Step 1: Parallel Vision OCR + Text-vs-Photo + Math Formula Detection for PDF Figures
             if (PendingJobImages.TryRemove(jobId, out var images) && images.Count > 0)
             {
                 await UpdateJobAsync(jobId, "running",
@@ -567,8 +553,8 @@ public sealed class AiQuizGeneratorService
                     fullText = PdfTextExtractor.MergeVisionTranscriptions(fullText, visionItems);
             }
 
-            // Strip any trailing bibliography block from quiz questions so trivia on publisher cities isn't quizzed
-            var quizReadyText = StripTrailingReferencesBlock(fullText);
+            // Strip bibliography and purely visual textless photos (keep tables, math formulas & [FIGURE_TEXT] figures!)
+            var quizReadyText = StripVisualOnlyFigures(StripTrailingReferencesBlock(fullText));
 
             if (quizReadyText.Count(char.IsLetterOrDigit) < PdfTextExtractor.MinReadableChars)
             {
@@ -579,7 +565,7 @@ public sealed class AiQuizGeneratorService
             }
 
             await UpdateJobAsync(jobId, "running",
-                isPh ? "Inaayos ang mga paksa para sakop lahat ng notes, tables, at figures…" : "Organizing full document coverage (text, tables & figures)...",
+                isPh ? "Inaayos ang mga paksa para sakop lahat ng notes, tables, at figures…" : "Organizing full document coverage (text, tables, formulas & figures)...",
                 null);
 
             var (existingQuizCount, guestLimit) = await _quizzes.GetQuizQuotaAsync(userId);
@@ -618,11 +604,11 @@ public sealed class AiQuizGeneratorService
             await UpdateJobAsync(jobId, "running",
                 isPh
                     ? $"Sabay-sabay na ginagawa ang {chunks.Count} quiz(zes) (mabilis na full coverage)…"
-                    : $"Creating {chunks.Count} quiz(zes) in parallel (covering prose, tables & figures)...",
+                    : $"Creating {chunks.Count} quiz(zes) in parallel (covering prose, tables, formulas & figures)...",
                 new JobResponsePayload(canonicalSubject, createdIds));
 
             var results = new (QuizInput? Quiz, string? DetectedSubject, string? Error)[chunks.Count];
-            var gate = new SemaphoreSlim(3, 3);
+            using var gate = new SemaphoreSlim(4, 4);
             var completedChunks = 0;
 
             var tasks = Enumerable.Range(0, chunks.Count).Select(async idx =>
@@ -631,7 +617,7 @@ public sealed class AiQuizGeneratorService
                 try
                 {
                     var targetCount = Math.Clamp(
-                        (int)Math.Ceiling(chunks[idx].Length / 260.0),
+                        (int)Math.Ceiling(chunks[idx].Length / 450.0),
                         Math.Max(10, cfg.MinQuestionsPerBatch),
                         20);
                     targetCount = Math.Min(targetCount, QuizRules.MaxQuestions);
@@ -662,6 +648,28 @@ public sealed class AiQuizGeneratorService
             }).ToList();
 
             await Task.WhenAll(tasks);
+
+            // Recovery pass: if any chunk (e.g. Part 2) failed during parallel burst, retry it cleanly once so NO Part disappears!
+            for (var idx = 0; idx < results.Length; idx++)
+            {
+                if (results[idx].Quiz is { Questions.Count: > 0 })
+                    continue;
+
+                var (uCheck, lCheck, _) = await _router.GetDailyAiCallQuotaAsync(userId);
+                if (uCheck >= lCheck) break;
+
+                results[idx] = await GenerateVerifiedChunkQuizAsync(
+                    userId,
+                    canonicalSubject,
+                    language,
+                    chunks[idx],
+                    idx + 1,
+                    chunks.Count,
+                    Math.Max(8, cfg.MinQuestionsPerBatch),
+                    quizReadyText,
+                    instruction,
+                    questionMode);
+            }
 
             // Force ONE canonical subject across ALL created quizzes so Library never splits them!
             subjectName = canonicalSubject
@@ -740,7 +748,7 @@ public sealed class AiQuizGeneratorService
         string? description = null;
         string? lastError = "Failed to generate valid questions.";
 
-        var minAcceptable = Math.Max(6, targetCount / 2);
+        var minAcceptable = Math.Max(5, targetCount / 2);
 
         for (var attempt = 0; attempt < 2; attempt++)
         {
@@ -749,27 +757,28 @@ public sealed class AiQuizGeneratorService
             var modePrompt = GetQuestionModePrompt(remainingMode, needed);
 
             var existingFocus = collected.Count > 0
-                ? $"You already generated {collected.Count} questions; now generate {needed} MORE questions covering DIFFERENT facts, tables, syntax, and [FIGURE_TEXT] code blocks from this SOURCE TEXT that were not tested yet."
-                : "Cover EVERY topic, definition, syntax rule, pipe-delimited comparison TABLE row, AND every [FIGURE_TEXT] code/diagram image present in this SOURCE TEXT chunk.";
+                ? $"You already generated {collected.Count} questions; now generate {needed} MORE questions covering DIFFERENT facts, tables, formulas, syntax, and [FIGURE_TEXT] blocks from this SOURCE TEXT that were not tested yet."
+                : "Cover EVERY topic, definition, syntax rule, math/science formula, pipe-delimited comparison TABLE row, AND every [FIGURE_TEXT] code/diagram image present in this SOURCE TEXT chunk.";
 
             var subjectRule = string.IsNullOrWhiteSpace(knownSubject)
-                ? "Identify ONE overarching \"subjectName\" (max 60 chars, e.g. \"Delegates and Events\", \"Database Systems\") and a clear \"topicName\" for this section."
+                ? "Identify ONE overarching \"subjectName\" (max 60 chars, e.g. \"Delegates and Events\", \"Calculus\") and a clear \"topicName\" for this section."
                 : $"ALWAYS set \"subjectName\" EXACTLY to \"{knownSubject}\" and pick a clear \"topicName\" (max 60 chars) for this section.";
 
             var sys = $$"""
                 You are TaraQuiz's strict study quiz generator.
                 CRITICAL ACCURACY & FULL-COVERAGE RULES:
-                1. Use ONLY facts, prose, tables, and [FIGURE_TEXT ...] blocks explicitly present in the SOURCE TEXT. Do NOT invent outside trivia.
+                1. Use ONLY facts, prose, tables, formulas, and [FIGURE_TEXT ...] blocks explicitly present in the SOURCE TEXT. Do NOT invent outside trivia.
                 2. {{existingFocus}}
-                3. TABLES & FIGURES RULE:
+                3. TABLES, FORMULAS & FIGURES RULE:
                    - Whenever the SOURCE TEXT includes pipe-separated tables (e.g. "DELEGATES | INTERFACES"), create comparison/feature questions from those table rows.
-                   - Whenever the SOURCE TEXT includes `[FIGURE_TEXT IMG_k ...]` blocks (code screenshots, diagrams with labels, or table images), test the class names, delegate/event signatures, methods, operators (`+=`, `-=`), return types, or outputs shown inside them!
+                   - Whenever the SOURCE TEXT includes math/science formulas or equations, ask about formulas, variable meanings, units, or short calculations cleanly (use readable ASCII/Unicode math like `a^2 + b^2 = c^2`, `(-b +/- sqrt(b^2 - 4ac)) / (2a)`, `pi * r^2`; avoid noisy `$...$` LaTeX).
+                   - Whenever the SOURCE TEXT includes `[FIGURE_TEXT IMG_k ...]` blocks (code screenshots, formulas, diagrams with labels, or table images), test the class names, delegate/event signatures, methods, operators (`+=`, `-=`), formulas, or outputs shown inside them!
                    - If a marker says `[FIGURE_VISUAL ... kind=photo]` (a plain textless illustration/photo), do NOT invent code or text for it.
                 4. {{subjectRule}}
                 5. Language: Write all questions, choices, and explanations in {{language}}.
                 6. {{modePrompt}}
-                7. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a single class/method name, keyword like `delegate`, symbol like `+=`, author like `Harwani`, or keyword pair). NEVER output a 3+ word sentence or phrase for Identification.
-                8. Every question MUST include "sourcePassage": an EXACT short verbatim snippet (25 to 220 characters) copied from the SOURCE TEXT (prose, table row, or `[FIGURE_TEXT]` code) that proves the answer.
+                7. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a single class/method name, keyword like `delegate`, symbol like `+=`, author like `Harwani`, or concise math formula). NEVER output a 3+ word sentence or phrase for Identification.
+                8. Every question MUST include "sourcePassage": an EXACT short verbatim snippet (15 to 220 characters) copied from the SOURCE TEXT (prose, table row, formula, or `[FIGURE_TEXT]` code) that proves the answer.
                 9. For MultipleChoice, set "correctIndex" (0..3) and ensure all 4 choices are unique and plausible from the text.
                 10. Avoid repeating any of these already-asked questions: {{string.Join(" | ", localSeen.Take(24))}}
                 Return STRICT JSON only:
@@ -802,20 +811,10 @@ public sealed class AiQuizGeneratorService
                 continue;
             }
 
-            GeneratedChatQuizJson? parsed;
-            try
-            {
-                parsed = JsonSerializer.Deserialize<GeneratedChatQuizJson>(res.Json, JsonOpts);
-            }
-            catch (Exception ex)
-            {
-                lastError = $"{res.Provider} invalid JSON: {ex.Message}";
-                continue;
-            }
-
+            var parsed = TryDeserializeJson<GeneratedChatQuizJson>(res.Json, JsonOpts);
             if (parsed is null || parsed.Questions.Count == 0)
             {
-                lastError = $"{res.Provider} returned 0 questions.";
+                lastError = $"{res.Provider} returned invalid or empty JSON.";
                 continue;
             }
 
@@ -828,11 +827,10 @@ public sealed class AiQuizGeneratorService
             if (string.IsNullOrWhiteSpace(description) && !string.IsNullOrWhiteSpace(parsed.Description))
                 description = parsed.Description.Trim();
 
+            var ungroundedFallback = new List<QuestionInput>();
             foreach (var gq in parsed.Questions)
             {
-                if (string.IsNullOrWhiteSpace(gq.Text) || string.IsNullOrWhiteSpace(gq.SourcePassage))
-                    continue;
-                if (!PassageExistsInSource(gq.SourcePassage, normSource, compactSource))
+                if (string.IsNullOrWhiteSpace(gq.Text))
                     continue;
 
                 var qNorm = NormalizeForMatch(gq.Text);
@@ -840,13 +838,27 @@ public sealed class AiQuizGeneratorService
                     continue;
 
                 var qInput = BuildQuestionInput(gq, questionMode);
-                if (qInput is not null)
+                if (qInput is null)
+                    continue;
+
+                if (!string.IsNullOrWhiteSpace(gq.SourcePassage) &&
+                    PassageExistsInSource(gq.SourcePassage, normSource, compactSource))
+                {
                     collected.Add(qInput);
+                }
+                else
+                {
+                    ungroundedFallback.Add(qInput);
+                }
             }
+
+            // Never drop an entire quiz part if all generated questions failed overly strict text matching
+            if (collected.Count == 0 && ungroundedFallback.Count > 0)
+                collected.AddRange(ungroundedFallback);
 
             var mcCount = collected.Count(q => q.Type == QuestionType.MultipleChoice);
             var idCount = collected.Count(q => q.Type == QuestionType.Identification);
-            var balancedOk = questionMode != "both" || (mcCount >= 3 && idCount >= 3);
+            var balancedOk = questionMode != "both" || (mcCount >= 2 && idCount >= 2);
             if (collected.Count >= minAcceptable && balancedOk)
                 break;
 
@@ -885,6 +897,29 @@ public sealed class AiQuizGeneratorService
             return (quiz, finalSubject, null);
 
         return (null, finalSubject, $"Validation rule failed: {ruleError.Key}");
+    }
+
+    private static T? TryDeserializeJson<T>(string json, JsonSerializerOptions opts) where T : class
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<T>(json, opts);
+        }
+        catch
+        {
+            var start = json.IndexOf('{');
+            var end = json.LastIndexOf('}');
+            if (start >= 0 && end > start)
+            {
+                try
+                {
+                    return JsonSerializer.Deserialize<T>(json[start..(end + 1)], opts);
+                }
+                catch { }
+            }
+            return null;
+        }
     }
 
     private static string DetermineAttemptMode(string requestedMode, List<QuestionInput> collected)
@@ -935,9 +970,17 @@ public sealed class AiQuizGeneratorService
             var ans = Clamp(gq.Answer ?? "", QuizRules.AnswerMax, "");
             if (string.IsNullOrWhiteSpace(ans) || !ans.Any(char.IsLetterOrDigit)) return null;
 
+            var isMathOrCode = ans.IndexOfAny(new[] { '=', '+', '*', '/', '^', '√', '(', ')', '<', '>' }) >= 0;
             var words = ans.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length > 3 || (words.Length == 3 && ans.Length > 24) || ans.Length > 35)
+            if (isMathOrCode)
+            {
+                if (ans.Length > 55 || words.Length > 10)
+                    return null;
+            }
+            else if (words.Length > 3 || (words.Length == 3 && ans.Length > 24) || ans.Length > 35)
+            {
                 return null;
+            }
 
             return new QuestionInput
             {
@@ -978,34 +1021,34 @@ public sealed class AiQuizGeneratorService
     private static bool PassageExistsInSource(string passage, string normalizedSource, string compactSource)
     {
         var normPassage = NormalizeForMatch(passage);
-        if (normPassage.Length < 10) return false;
+        if (normPassage.Length < 4) return false;
         if (normalizedSource.Contains(normPassage, StringComparison.Ordinal)) return true;
 
-        // Spaceless match solves PDF word-kerning concatenations like "signaturematches" or "Formulaclass"
+        // Spaceless match solves PDF word-kerning concatenations like "signaturematches" or "Formulaclass" and short formulas
         var compactPassage = ToCompactAlnum(normPassage);
-        if (compactPassage.Length >= 12 && compactSource.Contains(compactPassage, StringComparison.Ordinal))
+        if (compactPassage.Length >= 4 && compactSource.Contains(compactPassage, StringComparison.Ordinal))
             return true;
 
-        if (compactPassage.Length >= 24)
+        if (compactPassage.Length >= 20)
         {
-            for (var i = 0; i <= compactPassage.Length - 20; i += 8)
+            for (var i = 0; i <= compactPassage.Length - 16; i += 6)
             {
-                var window = compactPassage.Substring(i, 20);
+                var window = compactPassage.Substring(i, 16);
                 if (compactSource.Contains(window, StringComparison.Ordinal))
                     return true;
             }
         }
 
         var words = normPassage.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(w => w.Length >= 4)
+            .Where(w => w.Length >= 3)
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        if (words.Count >= 3)
+        if (words.Count >= 2)
         {
             var hits = words.Count(w => normalizedSource.Contains(w, StringComparison.Ordinal) ||
                                         compactSource.Contains(w, StringComparison.Ordinal));
-            if (hits >= Math.Ceiling(words.Count * 0.55))
+            if (hits >= Math.Ceiling(words.Count * 0.50))
                 return true;
         }
 
@@ -1043,13 +1086,23 @@ public sealed class AiQuizGeneratorService
         return sb.ToString();
     }
 
+    private static string StripVisualOnlyFigures(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return text;
+        var s = Regex.Replace(
+            text,
+            @"(?im)^\s*(?:\[ImageRef:[^\r\n]*\]\s*\r?\n)?\[FIGURE_VISUAL\b[\s\S]*?\[/FIGURE\]\s*",
+            "");
+        return Regex.Replace(s, @"\n{3,}", "\n\n").Trim();
+    }
+
     private static string StripTrailingReferencesBlock(string text)
     {
         var match = Regex.Match(
             text,
-            @"(?im)^\s*(?:REFERENCES|BIBLIOGRAPHY|WORKS CITED|MGA SANGGUNIAN)\s*:\s*$",
+            @"(?im)^\s*(?:REFERENCES?|REFERENCE\s+LIST|BIBLIOGRAPHY|WORKS\s+CITED|FURTHER\s+READING|MGA\s+SANGGUNIAN)\s*:?\s*$",
             RegexOptions.Multiline);
-        if (!match.Success || match.Index < text.Length * 0.5)
+        if (!match.Success || match.Index < text.Length * 0.35)
             return text;
         return text[..match.Index].Trim();
     }

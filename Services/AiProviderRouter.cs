@@ -41,7 +41,7 @@ public sealed record AiCallResult(bool Ok, string Json, string Provider, string 
 
 public sealed class AiProviderRouter
 {
-    private const int VisionBatchSize = 5;
+    private const int VisionBatchSize = 8;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -81,7 +81,7 @@ public sealed class AiProviderRouter
         var visionCalls = imageCount > 0
             ? (int)Math.Ceiling(Math.Min(imageCount, PdfTextExtractor.MaxExtractedImages) / (double)VisionBatchSize)
             : 0;
-        var textChunks = Math.Clamp((int)Math.Ceiling(Math.Max(1, charCount) / 7000.0), 1, 14);
+        var textChunks = Math.Clamp((int)Math.Ceiling(Math.Max(1, charCount) / 15000.0), 1, 10);
         return Math.Max(1, visionCalls + textChunks);
     }
 
@@ -92,7 +92,7 @@ public sealed class AiProviderRouter
             : 0;
         var cfg = _options.CurrentValue;
         var maxBatches = Math.Clamp(cfg.MaxBatchesPerUpload > 0 ? cfg.MaxBatchesPerUpload : 28, 1, 30);
-        var chunks = Math.Clamp((int)Math.Ceiling(Math.Max(1, charCount) / 5500.0), 1, maxBatches);
+        var chunks = Math.Clamp((int)Math.Ceiling(Math.Max(1, charCount) / 8500.0), 1, maxBatches);
         return Math.Max(1, visionCalls + chunks);
     }
 
@@ -207,7 +207,7 @@ public sealed class AiProviderRouter
     }
 
     // -----------------------------------------------------------------------
-    // AI Text / JSON Calls
+    // AI Text / JSON Calls (Smart 429 Burst Retry + Fast Transient Cooldown)
     // -----------------------------------------------------------------------
     public Task<AiCallResult> CompleteJsonAsync(
         string? userId,
@@ -243,24 +243,43 @@ public sealed class AiProviderRouter
 
         foreach (var provider in active)
         {
-            try
+            for (var retry = 0; retry < 2; retry++)
             {
-                var (json, tokens) = provider.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
-                    ? await CallGeminiAsync(provider, systemPrompt, history, userPrompt, ct)
-                    : await CallOpenAiCompatibleAsync(provider, systemPrompt, history, userPrompt, ct);
+                try
+                {
+                    var (json, tokens) = provider.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
+                        ? await CallGeminiAsync(provider, systemPrompt, history, userPrompt, ct)
+                        : await CallOpenAiCompatibleAsync(provider, systemPrompt, history, userPrompt, ct);
 
-                var cleaned = StripMarkdownFences(json);
-                var modelLabel = string.IsNullOrEmpty(logPrefix)
-                    ? provider.Model
-                    : ClampModel($"{logPrefix}{provider.Model}");
+                    var cleaned = StripMarkdownFences(json);
+                    var modelLabel = string.IsNullOrEmpty(logPrefix)
+                        ? provider.Model
+                        : ClampModel($"{logPrefix}{provider.Model}");
 
-                await LogUsageAsync(userId, provider.Name, modelLabel, tokens);
-                return new(true, cleaned, provider.Name, provider.Model, tokens, null);
-            }
-            catch (Exception ex) when (ex is ProviderCallException or TaskCanceledException or HttpRequestException)
-            {
-                _cooldowns[provider.Name] = DateTime.UtcNow.AddMinutes(Math.Max(1, cfg.CooldownMinutes));
-                errors.Add($"{provider.Name}: {ex.Message}");
+                    await LogUsageAsync(userId, provider.Name, modelLabel, tokens);
+                    return new(true, cleaned, provider.Name, provider.Model, tokens, null);
+                }
+                catch (Exception ex) when (ex is ProviderCallException or TaskCanceledException or HttpRequestException)
+                {
+                    var isBurst429 = ex.Message.Contains("HTTP 429", StringComparison.OrdinalIgnoreCase);
+                    if (isBurst429 && retry == 0)
+                    {
+                        await Task.Delay(550, ct);
+                        continue;
+                    }
+
+                    var isTransient = isBurst429
+                        || ex.Message.Contains("HTTP 408", StringComparison.OrdinalIgnoreCase)
+                        || ex.Message.Contains("HTTP 502", StringComparison.OrdinalIgnoreCase)
+                        || ex.Message.Contains("HTTP 503", StringComparison.OrdinalIgnoreCase)
+                        || ex.Message.Contains("HTTP 504", StringComparison.OrdinalIgnoreCase)
+                        || ex is TaskCanceledException;
+
+                    _cooldowns[provider.Name] = DateTime.UtcNow.Add(
+                        isTransient ? TimeSpan.FromSeconds(12) : TimeSpan.FromMinutes(Math.Max(1, cfg.CooldownMinutes)));
+                    errors.Add($"{provider.Name}: {ex.Message}");
+                    break;
+                }
             }
         }
 
@@ -268,7 +287,7 @@ public sealed class AiProviderRouter
     }
 
     // -----------------------------------------------------------------------
-    // Parallel Multimodal Vision OCR + Text-vs-Photo Detection for PDF Images
+    // Parallel Multimodal Vision OCR + Text-vs-Photo + Math Formula Detection
     // -----------------------------------------------------------------------
     public async Task<List<PdfImageTranscription>> TranscribePdfImagesAsync(
         string? userId,
@@ -287,7 +306,7 @@ public sealed class AiProviderRouter
         for (var i = 0; i < capped.Count; i += VisionBatchSize)
             batches.Add(capped.Skip(i).Take(VisionBatchSize).ToList());
 
-        var gate = new SemaphoreSlim(3, 3);
+        using var gate = new SemaphoreSlim(4, 4);
         var tasks = batches.Select(async batch =>
         {
             await gate.WaitAsync(ct);
@@ -317,7 +336,6 @@ public sealed class AiProviderRouter
         {
             if (p.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase))
             {
-                // If alias is gemini-flash-latest, prefer concrete fast vision models first
                 if (p.Model.Equals("gemini-flash-latest", StringComparison.OrdinalIgnoreCase))
                 {
                     list.Add(new AiProviderConfig { Name = p.Name, Kind = p.Kind, Endpoint = p.Endpoint, Model = "gemini-2.5-flash", ApiKey = p.ApiKey });
@@ -362,10 +380,11 @@ public sealed class AiProviderRouter
         var manifest = new StringBuilder();
         manifest.AppendLine("Analyze EVERY attached PDF image carefully and return STRICT JSON.");
         manifest.AppendLine("STEP 1 — CLASSIFY EACH IMAGE:");
-        manifest.AppendLine("- Determine \"hasText\": true if the image shows source code, a table, formulas, labeled diagram, UI screenshot with text, or scanned text; false if it is purely a decorative/illustrative photo or artwork with NO meaningful study text.");
+        manifest.AppendLine("- Determine \"hasText\": true if the image shows source code, a table, math/science formulas, labeled diagram, graph with values/labels, UI screenshot with text, or scanned text; false if it is purely a decorative/illustrative photo or artwork with NO meaningful study text.");
         manifest.AppendLine("- Set \"kind\": \"code\" | \"table\" | \"diagram\" | \"photo\".");
         manifest.AppendLine("STEP 2 — EXTRACT VERBATIM CONTENT:");
-        manifest.AppendLine("- If hasText=true: set \"transcription\" to ALL verbatim code lines, class/method/variable names, operators, table rows, formulas, or diagram labels visible inside the image (wrap code inside ```csharp ... ``` or ``` ... ```). Also summarize briefly in 1 sentence what it shows if helpful.");
+        manifest.AppendLine("- If hasText=true: set \"transcription\" to ALL verbatim code lines, class/method/variable names, operators, table rows, formulas, or diagram labels visible inside the image (wrap code inside ```csharp ... ``` or ``` ... ```).");
+        manifest.AppendLine("- For mathematical, physics, or chemistry formulas/equations inside images: transcribe EVERY symbol, exponent (x^2), subscript (v_0), fraction ((a)/(b)), radical (sqrt(x)), Greek letter (pi, theta, Delta, Sigma), and number accurately.");
         manifest.AppendLine("- If hasText=false (pure photo/illustration): set \"transcription\" to a crisp 1-sentence description of what the image depicts visually; do NOT invent code or words.");
         manifest.AppendLine("""Return STRICT JSON only: { "items": [ { "refId": "IMG_1", "hasText": true, "kind": "code", "caption": "title inside image or null", "transcription": "..." } ] }""");
         manifest.AppendLine();
@@ -377,7 +396,7 @@ public sealed class AiProviderRouter
         }
 
         const string sysPrompt =
-            "You are a high-precision OCR, code/table transcriber, and visual classifier. Always distinguish images containing readable text/code/diagrams from plain visual photos. Return valid JSON only.";
+            "You are a high-precision OCR, code/table/formula transcriber, and visual classifier. Always distinguish images containing readable text/code/formulas/diagrams from plain visual photos. Return valid JSON only.";
 
         var now = DateTime.UtcNow;
         var active = providers
@@ -387,54 +406,97 @@ public sealed class AiProviderRouter
 
         foreach (var provider in active)
         {
-            try
+            for (var retry = 0; retry < 2; retry++)
             {
-                var (rawText, tokens) = provider.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
-                    ? await CallGeminiVisionAsync(provider, sysPrompt, manifest.ToString(), batch, ct)
-                    : await CallOpenAiVisionAsync(provider, sysPrompt, manifest.ToString(), batch, ct);
-
-                var cleaned = StripMarkdownFences(rawText);
-                var parsed = JsonSerializer.Deserialize<VisionResponseJson>(cleaned, JsonOpts);
-                if (parsed?.Items is null || parsed.Items.Count == 0)
-                    continue;
-
-                await LogUsageAsync(userId, provider.Name, ClampModel($"[vision] {provider.Model}"), tokens);
-
-                var mapped = new List<PdfImageTranscription>();
-                for (var i = 0; i < parsed.Items.Count; i++)
+                try
                 {
-                    var item = parsed.Items[i];
-                    var src = batch.FirstOrDefault(b => b.RefId.Equals(item.RefId, StringComparison.OrdinalIgnoreCase))
-                              ?? (item.Index >= 0 && item.Index < batch.Count ? batch[item.Index] : (i < batch.Count ? batch[i] : null));
+                    var (rawText, tokens) = provider.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
+                        ? await CallGeminiVisionAsync(provider, sysPrompt, manifest.ToString(), batch, ct)
+                        : await CallOpenAiVisionAsync(provider, sysPrompt, manifest.ToString(), batch, ct);
 
-                    if (src is null || string.IsNullOrWhiteSpace(item.Transcription))
-                        continue;
+                    var cleaned = StripMarkdownFences(rawText);
+                    var parsed = TryParseVisionJson(cleaned);
+                    if (parsed?.Items is null || parsed.Items.Count == 0)
+                        break;
 
-                    var caption = !string.IsNullOrWhiteSpace(src.Caption) && !src.Caption.StartsWith("Figure/Diagram on Page", StringComparison.OrdinalIgnoreCase)
-                        ? src.Caption
-                        : item.Caption?.Trim();
+                    await LogUsageAsync(userId, provider.Name, ClampModel($"[vision] {provider.Model}"), tokens);
 
-                    var kind = string.IsNullOrWhiteSpace(item.Kind) ? "code" : item.Kind.Trim().ToLowerInvariant();
-                    mapped.Add(new PdfImageTranscription(
-                        src.RefId,
-                        src.PageNumber,
-                        src.IndexOnPage,
-                        caption ?? src.Caption,
-                        item.Transcription.Trim(),
-                        item.HasText,
-                        kind));
+                    var mapped = new List<PdfImageTranscription>();
+                    for (var i = 0; i < parsed.Items.Count; i++)
+                    {
+                        var item = parsed.Items[i];
+                        var src = batch.FirstOrDefault(b => b.RefId.Equals(item.RefId, StringComparison.OrdinalIgnoreCase))
+                                  ?? (item.Index >= 0 && item.Index < batch.Count ? batch[item.Index] : (i < batch.Count ? batch[i] : null));
+
+                        if (src is null || string.IsNullOrWhiteSpace(item.Transcription))
+                            continue;
+
+                        var caption = !string.IsNullOrWhiteSpace(src.Caption) && !src.Caption.StartsWith("Figure/Diagram on Page", StringComparison.OrdinalIgnoreCase)
+                            ? src.Caption
+                            : item.Caption?.Trim();
+
+                        var kind = string.IsNullOrWhiteSpace(item.Kind) ? "code" : item.Kind.Trim().ToLowerInvariant();
+                        mapped.Add(new PdfImageTranscription(
+                            src.RefId,
+                            src.PageNumber,
+                            src.IndexOnPage,
+                            caption ?? src.Caption,
+                            item.Transcription.Trim(),
+                            item.HasText,
+                            kind));
+                    }
+
+                    if (mapped.Count > 0)
+                        return mapped;
+
+                    break;
                 }
+                catch (Exception ex) when (ex is ProviderCallException or TaskCanceledException or HttpRequestException or JsonException)
+                {
+                    var isBurst429 = ex.Message.Contains("HTTP 429", StringComparison.OrdinalIgnoreCase);
+                    if (isBurst429 && retry == 0)
+                    {
+                        await Task.Delay(550, ct);
+                        continue;
+                    }
 
-                if (mapped.Count > 0)
-                    return mapped;
-            }
-            catch (Exception ex) when (ex is ProviderCallException or TaskCanceledException or HttpRequestException or JsonException)
-            {
-                _cooldowns["vis:" + provider.Name] = DateTime.UtcNow.AddMinutes(Math.Max(1, cooldownMinutes));
+                    var isTransient = isBurst429
+                        || ex.Message.Contains("HTTP 408", StringComparison.OrdinalIgnoreCase)
+                        || ex.Message.Contains("HTTP 502", StringComparison.OrdinalIgnoreCase)
+                        || ex.Message.Contains("HTTP 503", StringComparison.OrdinalIgnoreCase)
+                        || ex.Message.Contains("HTTP 504", StringComparison.OrdinalIgnoreCase)
+                        || ex is TaskCanceledException;
+
+                    _cooldowns["vis:" + provider.Name] = DateTime.UtcNow.Add(
+                        isTransient ? TimeSpan.FromSeconds(12) : TimeSpan.FromMinutes(Math.Max(1, cooldownMinutes)));
+                    break;
+                }
             }
         }
 
         return new List<PdfImageTranscription>();
+    }
+
+    private static VisionResponseJson? TryParseVisionJson(string cleaned)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<VisionResponseJson>(cleaned, JsonOpts);
+        }
+        catch
+        {
+            var start = cleaned.IndexOf('{');
+            var end = cleaned.LastIndexOf('}');
+            if (start >= 0 && end > start)
+            {
+                try
+                {
+                    return JsonSerializer.Deserialize<VisionResponseJson>(cleaned[start..(end + 1)], JsonOpts);
+                }
+                catch { }
+            }
+            return null;
+        }
     }
 
     private async Task<(string Text, int Tokens)> CallGeminiVisionAsync(

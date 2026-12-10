@@ -1,4 +1,5 @@
 @using global::TaraQuiz.Services
+@using System.Text.RegularExpressions;
 @inject QuizService Quizzes
 @inject QuizEditService QuizEditor
 @inject NavigationManager Nav
@@ -446,6 +447,20 @@ else
     private List<SubjectGroup> AllSubjectsRaw => BuildSubjectGroups(_items);
     private List<SubjectGroup> SubjectGroups => BuildSubjectGroups(FilteredBySource);
 
+    private static int ExtractPartOrder(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return int.MaxValue;
+        var m = Regex.Match(text, @"\bPart\s*(\d+)\b", RegexOptions.IgnoreCase);
+        return m.Success && int.TryParse(m.Groups[1].Value, out var n) ? n : int.MaxValue;
+    }
+
+    private static int ExtractLeadingTopicOrder(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return int.MaxValue;
+        var m = Regex.Match(text, @"^\s*(\d+)[\.\)\-:]");
+        return m.Success && int.TryParse(m.Groups[1].Value, out var n) ? n : int.MaxValue;
+    }
+
     private static List<SubjectGroup> BuildSubjectGroups(IEnumerable<LibraryItem> source) =>
         source
             .GroupBy(i => string.IsNullOrWhiteSpace(i.SubjectName) ? "" : i.SubjectName.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -459,8 +474,16 @@ else
                 var topics = list
                     .GroupBy(x => string.IsNullOrWhiteSpace(x.TopicName) ? "" : x.TopicName.Trim(), StringComparer.OrdinalIgnoreCase)
                     .OrderBy(t => string.IsNullOrEmpty(t.Key) ? 1 : 0)
+                    .ThenBy(t => t.Min(q => ExtractPartOrder(q.Title)))
+                    .ThenBy(t => ExtractLeadingTopicOrder(t.Key))
+                    .ThenBy(t => t.Min(q => q.Id))
                     .ThenBy(t => t.Key, StringComparer.OrdinalIgnoreCase)
-                    .Select(t => new TopicGroup(t.Key, t.OrderBy(q => q.Title, StringComparer.OrdinalIgnoreCase).ToList()))
+                    .Select(t => new TopicGroup(
+                        t.Key,
+                        t.OrderBy(q => ExtractPartOrder(q.Title))
+                         .ThenBy(q => q.Id)
+                         .ThenBy(q => q.Title, StringComparer.OrdinalIgnoreCase)
+                         .ToList()))
                     .ToList();
 
                 return new SubjectGroup(g.Key, g.Key, color, topics, list);

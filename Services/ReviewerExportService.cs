@@ -12,8 +12,8 @@ namespace TaraQuiz.Services;
 public sealed class ReviewerExportService
 {
     public const int GuestMaxSavedReviewers = 3;
-    private const int MaxCharsPerCall = 7200;
-    private const int MaxChunksPerReviewer = 12;
+    private const int MaxCharsPerCall = 15500;
+    private const int MaxChunksPerReviewer = 10;
 
     private static readonly ConcurrentDictionary<string, CachedReviewerDoc> Cache = new();
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -145,6 +145,7 @@ public sealed class ReviewerExportService
         await db.SaveChangesAsync();
         return true;
     }
+
     public async Task<ReviewerGenerateResult> GenerateTopicReviewerFromChatAsync(
         string userId,
         string topic,
@@ -195,7 +196,7 @@ public sealed class ReviewerExportService
             {(string.IsNullOrWhiteSpace(customTitle) ? "" : $"REQUESTED TITLE: {customTitle.Trim()}")}
             {(string.IsNullOrWhiteSpace(cleanSubject) ? "" : $"SUBJECT: {cleanSubject}")}
 
-            Create a comprehensive, student-friendly, well-structured study reviewer handout covering all essential concepts, clear definitions, step-by-step explanations, rules, comparisons, formulas or syntax (if applicable), and quick takeaways for this topic. Do NOT include a References or Bibliography section.
+            Create a comprehensive, student-friendly, well-structured study reviewer handout covering all essential concepts, clear definitions, step-by-step explanations, rules, comparisons, formulas or syntax (with variable breakdowns and worked examples if applicable), and quick takeaways for this topic. Do NOT include a References or Bibliography section.
             """;
 
         return await GenerateFromNotesAsync(
@@ -290,40 +291,48 @@ public sealed class ReviewerExportService
         }
 
         var chunkResults = new (bool Ok, string Title, string Overview, List<ReviewerSection> Sections, string? Error)[sourceChunks.Count];
-        var gate = new SemaphoreSlim(3, 3);
-
-        var tasks = Enumerable.Range(0, sourceChunks.Count).Select(async i =>
+        using (var gate = new SemaphoreSlim(Math.Min(3, Math.Max(1, sourceChunks.Count))))
         {
-            await gate.WaitAsync(ct);
-            try
+            var tasks = Enumerable.Range(0, sourceChunks.Count).Select(async idx =>
+            {
+                await gate.WaitAsync(ct);
+                try
+                {
+                    var prefix = idx == 0 ? "[reviewer] " : "[reviewer-chunk] ";
+                    chunkResults[idx] = await CallReviewerAiAsync(
+                        userId, sourceChunks[idx], resolvedSubjectName, isSubjectSource: true,
+                        lang, detailLevel, prefix, Array.Empty<string>(), idx, sourceChunks.Count, ct);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            });
+            await Task.WhenAll(tasks);
+        }
+
+        for (var i = 0; i < chunkResults.Length; i++)
+        {
+            if (!chunkResults[i].Ok && !ct.IsCancellationRequested)
             {
                 var prefix = i == 0 ? "[reviewer] " : "[reviewer-chunk] ";
                 chunkResults[i] = await CallReviewerAiAsync(
                     userId, sourceChunks[i], resolvedSubjectName, isSubjectSource: true,
                     lang, detailLevel, prefix, Array.Empty<string>(), i, sourceChunks.Count, ct);
             }
-            finally
-            {
-                gate.Release();
-            }
-        }).ToList();
-
-        await Task.WhenAll(tasks);
+        }
 
         var allSections = new List<ReviewerSection>();
         var finalTitle = "";
         var finalOverview = "";
+        string? firstErr = null;
 
         for (var i = 0; i < chunkResults.Length; i++)
         {
             var r = chunkResults[i];
             if (!r.Ok)
             {
-                if (i == 0 && allSections.Count == 0)
-                {
-                    var (curUsed, curLimit, _) = await _router.GetDailyAiCallQuotaAsync(userId);
-                    return new(false, null, null, curUsed, curLimit, r.Error);
-                }
+                firstErr ??= r.Error;
                 continue;
             }
 
@@ -341,7 +350,7 @@ public sealed class ReviewerExportService
         {
             var (curUsed, curLimit, _) = await _router.GetDailyAiCallQuotaAsync(userId);
             return new(false, null, null, curUsed, curLimit,
-                isPh ? "Walang nabuong sections mula sa quizzes. Pakisubukan ulit." : "Could not organize sections from those quizzes.");
+                firstErr ?? (isPh ? "Walang nabuong sections mula sa quizzes. Pakisubukan ulit." : "Could not organize sections from those quizzes."));
         }
 
         if (!string.IsNullOrWhiteSpace(customTitle))
@@ -467,7 +476,7 @@ public sealed class ReviewerExportService
                 combinedRaw = PdfTextExtractor.MergeVisionTranscriptions(trimmedRaw, visionItems);
         }
 
-        // Remove trailing References / Bibliography before chunking (user requested NO References section)
+        // Remove trailing References / Bibliography before chunking (zero References policy)
         combinedRaw = StripTrailingReferencesBlock(combinedRaw);
 
         var notes = NormalizeNotes(combinedRaw, maxChars + 50000);
@@ -495,25 +504,37 @@ public sealed class ReviewerExportService
         if (cleanSubject.Length > 120) cleanSubject = cleanSubject[..120];
 
         var chunkResults = new (bool Ok, string Title, string Overview, List<ReviewerSection> Sections, string? Error)[chunks.Count];
-        var gate = new SemaphoreSlim(3, 3);
-
-        var tasks = Enumerable.Range(0, chunks.Count).Select(async i =>
+        using (var gate = new SemaphoreSlim(Math.Min(3, Math.Max(1, chunks.Count))))
         {
-            await gate.WaitAsync(ct);
-            try
+            var tasks = Enumerable.Range(0, chunks.Count).Select(async idx =>
+            {
+                await gate.WaitAsync(ct);
+                try
+                {
+                    var prefix = idx == 0 ? "[reviewer] " : "[reviewer-chunk] ";
+                    chunkResults[idx] = await CallReviewerAiAsync(
+                        userId, chunks[idx], cleanSubject, isSubjectSource: false,
+                        lang, detailLevel, prefix, Array.Empty<string>(), idx, chunks.Count, ct);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            });
+            await Task.WhenAll(tasks);
+        }
+
+        // Recovery retry pass for any chunk that hit a transient error
+        for (var i = 0; i < chunkResults.Length; i++)
+        {
+            if (!chunkResults[i].Ok && !ct.IsCancellationRequested)
             {
                 var prefix = i == 0 ? "[reviewer] " : "[reviewer-chunk] ";
                 chunkResults[i] = await CallReviewerAiAsync(
                     userId, chunks[i], cleanSubject, isSubjectSource: false,
                     lang, detailLevel, prefix, Array.Empty<string>(), i, chunks.Count, ct);
             }
-            finally
-            {
-                gate.Release();
-            }
-        }).ToList();
-
-        await Task.WhenAll(tasks);
+        }
 
         var allSections = new List<ReviewerSection>();
         var sectionChunkIndices = new List<int>();
@@ -553,7 +574,7 @@ public sealed class ReviewerExportService
         if (hasImages)
             allSections = AttachFiguresToSections(allSections, sectionChunkIndices, chunks, pdfImages!);
 
-        // Clean leaked IMG_x / placeholder strings & merge split duplicate headings
+        // Clean leaked IMG_x / placeholder / citation strings & merge split duplicate headings
         allSections = MergeAndCleanSections(allSections);
 
         if (!string.IsNullOrWhiteSpace(customTitle))
@@ -623,7 +644,7 @@ public sealed class ReviewerExportService
             : preferredSubject.Trim();
         if (finalSubject.Length > 120) finalSubject = finalSubject[..120];
 
-        var promptText = $"STUDENT REQUESTED STUDY REVIEWER TOPIC:\n{topic}\n\nProvide a complete, clear, student-friendly, accurate study reviewer covering definitions, rules, examples, formulas/code (if applicable), and quick takeaways.";
+        var promptText = $"STUDENT REQUESTED STUDY REVIEWER TOPIC:\n{topic}\n\nProvide a complete, clear, student-friendly, accurate study reviewer covering definitions, rules, examples, formulas/code (with variable explanations and worked example if applicable), and quick takeaways. Do NOT include a References or Bibliography section.";
         var (ok, title, overview, sections, err) = await CallReviewerAiAsync(
             userId, promptText, finalSubject, isSubjectSource: false,
             lang, detailLevel, "[reviewer-chat] ", Array.Empty<string>(), 0, 1, ct);
@@ -717,7 +738,7 @@ public sealed class ReviewerExportService
         var promptText = $"""
             EXISTING REVIEWER TITLE: {existing.Title}
             SUBJECT: {existing.SubjectName}
-            ALREADY COVERED TOPICS (DO NOT repeat these identically — instead add NEW sections, deeper examples, missing syntax/details, or expansion requested below):
+            ALREADY COVERED TOPICS (DO NOT repeat these identically — instead add NEW sections, deeper examples, missing syntax/formulas/details, or expansion requested below):
             {string.Join("\n", existingTopicList.Select((t, idx) => $"{idx + 1}. {t}"))}
 
             NEW ADDITIONS / EXPANSION REQUEST FROM STUDENT:
@@ -827,7 +848,7 @@ public sealed class ReviewerExportService
     }
 
     // -----------------------------------------------------------------------
-    // Student-Friendly, Zero-Loss AI Prompt & Parsing (Detailed & Concise)
+    // Student-Friendly, Zero-Loss AI Prompt & Parsing (Detailed & Concise + STEM Math)
     // -----------------------------------------------------------------------
     private async Task<(bool Ok, string Title, string Overview, List<ReviewerSection> Sections, string? Error)> CallReviewerAiAsync(
         string userId,
@@ -844,31 +865,35 @@ public sealed class ReviewerExportService
     {
         var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
         var langRule = isPh
-            ? "Write clear, encouraging, student-friendly explanations in Filipino/Taglish (keep technical/programming terms, keywords, code, and table values exact)."
-            : "Write clear, encouraging, student-friendly explanations in English that are easy to understand and enjoyable to study.";
+            ? "Write clear, engaging, warm, student-friendly explanations in natural Filipino/Taglish (keep technical/programming/math terms, syntax, formulas, constants, keywords, code, and table values exact)."
+            : "Write clear, engaging, warm, student-friendly explanations in plain English that make studying enjoyable, fast to grasp, and never boring or robotic.";
 
         var isDetailed = string.Equals(detailLevel, "detailed", StringComparison.OrdinalIgnoreCase);
         var depthRule = isDetailed
             ? """
-              STUDY STYLE — DETAILED STUDY GUIDE:
-              - Reorganize concepts into clean, logical sections following the exact handout flow (never jump around or repeat an earlier section).
-              - Give clear, full, student-friendly explanations of WHY and HOW every concept, syntax rule, table comparison, and Figure works so a student truly understands it without dry copy-pasted boilerplate.
-              - Include ALL code snippets/examples wrapped inside triple backticks (```csharp ... ``` or ``` ... ```), and add a brief plain-English walkthrough bullet for every Figure explaining what classes/methods do.
-              - Every comparison or multi-column table in the notes MUST be converted into a clean Markdown pipe table (`| Col 1 | Col 2 |`) inside `keyPoints` ("term": "Table Name", "detail": "| Col 1 | Col 2 |\n| --- | --- |\n| ... |").
+              STUDY STYLE — DETAILED STUDY GUIDE (COMPLETE, CHRONOLOGICAL & STUDENT-FRIENDLY):
+              - Organize sections in the EXACT chronological order of the handout from start to finish (never scramble topics, split one heading into duplicate sections, or repeat an earlier section).
+              - Give thorough, crystal-clear, student-friendly explanations: explain WHY each concept/formula exists, HOW it works step-by-step, common pitfalls to avoid, and intuitive mental models instead of dry textbook copy-pasting.
+              - Include ALL code snippets AND math/science formulas wrapped cleanly inside backticks or triple backticks (```csharp ... ``` or ``` ... ```), explain every formula's variables/units + include a step-by-step worked example, AND add an engaging plain-language walkthrough bullet for EVERY Figure image explaining what the code/diagram actually teaches.
+              - For EVERY comparison or multi-column table in the notes, include the FULL Markdown pipe table (`| Col 1 | Col 2 |`) inside `keyPoints` PLUS a concise plain-language takeaway bullet explaining the key differences shown in that table.
               """
             : """
-              STUDY STYLE — CONCISE KEY POINTS (COMPLETE & STUDENT-FRIENDLY):
-              - Keep every point crisp, scannable, and easy to study quickly — DO NOT write long essays, and DO NOT rush or skip ANY topic!
-              - CRITICAL: You MUST include EVERY SINGLE topic, subtopic, table, AND figure present in this excerpt (e.g., if Event Handling, Event Declaration, and Event Accessors appear, create separate clear sections for them — NEVER skip topics or dump later figures into an earlier section!).
-              - Every section MUST have a crisp 1-sentence plain-English `summary`, clear `keyPoints` covering all syntax/rules/examples cleanly, a compact Markdown pipe table if a table appears, AND 1 short bullet explaining each Figure in that section so the student still understands what the Figure image demonstrates!
+              STUDY STYLE — CONCISE KEY POINTS (100% COMPLETE, SCANNABLE & STUDENT-FRIENDLY):
+              - Keep every point sharp, clear, and quick to digest — NO bloated essays, and NEVER rush, oversimplify, or omit ANY topic or formula!
+              - CRITICAL COMPLETENESS: Cover 100% of ALL topics, subtopics, rules, syntax, key formulas (with variable meanings & quick example), comparison tables, AND figures present in the material in exact chronological order (for example: if Event Handling, Declaring an Event, and Event Accessors exist, create separate clear sections for each — NEVER drop later topics or dump unrelated figures into an earlier section!).
+              - Every section MUST contain:
+                (a) a crisp 1–2 sentence plain-language `summary` so the student immediately grasps why the topic matters,
+                (b) tight, helpful `keyPoints` covering core definitions, syntax, formulas, operators, and examples cleanly without leaving students confused,
+                (c) the FULL Markdown pipe table + 1 short takeaway sentence whenever a table appears in that section, and
+                (d) 1 brief, clear explanation bullet for EACH Figure in that section so the student still understands what the Figure image teaches.
               """;
 
         var continuityNote = totalChunks > 1
-            ? $"You are organizing Segment {chunkIndex + 1} of {totalChunks} of the document. Cover ALL topics appearing in THIS segment cleanly without inventing a '(Part 1)' suffix on the reviewer title."
+            ? $"You are organizing Segment {chunkIndex + 1} of {totalChunks} of the document. Cover ALL topics appearing in THIS segment cleanly without duplicating other segments and without adding a '(Part 1)' suffix on the reviewer title."
             : "Cover 100% of the topics in the material cleanly. Do NOT add '(Part 1)' to the title.";
 
         var coveredHint = alreadyCoveredTopics.Count > 0
-            ? $"Already covered topics (do not duplicate): {string.Join(", ", alreadyCoveredTopics)}"
+            ? $"Already covered topics (do not repeat these identically; continue smoothly with what follows): {string.Join(", ", alreadyCoveredTopics)}"
             : "";
 
         var sourceKindNote = isSubjectSource
@@ -880,15 +905,16 @@ public sealed class ReviewerExportService
             {{sourceKindNote}}
 
             CRITICAL QUALITY & COMPLETENESS RULES:
-            1. ZERO TOPIC LOSS: Organize 100% of the topics, rules, syntax, code blocks, comparison tables, and figures present in the material in natural logical order.
-            2. DO NOT INCLUDE REFERENCES: Strictly EXCLUDE any bibliography / "REFERENCES:" / book-list section (e.g., Deitel, Doyle, Gaddis, Harwani, Miles). Do NOT create a References section.
-            3. TABLES: Whenever the material contains a comparison/data table (like Table 1), ALWAYS include the FULL table as a valid Markdown pipe table (`| Header A | Header B |\n| --- | --- |\n| ... | ... |`). NEVER write "not included in excerpt" or "not provided in source".
-            4. FIGURES & `[ImageRef: IMG_k ...]`: Attach the matching `IMG_k` IDs in `"imageRefs": ["IMG_1"]` ONLY to the section where that figure belongs! NEVER write raw `"See image reference IMG_k"` text inside `summary` or `detail` — instead write a clear explanation of what Figure N shows.
-            5. {{depthRule}}
-            6. {{langRule}}
-            7. {{continuityNote}}
+            1. ZERO TOPIC LOSS: Organize 100% of the topics, rules, syntax, code blocks, math/science equations, comparison tables, and figures present in the material in exact chronological order.
+            2. DO NOT INCLUDE REFERENCES OR CITATIONS: Strictly EXCLUDE any bibliography / "REFERENCES:" / book-list section (e.g., Deitel, Doyle, Gaddis, Harwani, Miles). NEVER add standalone `Citation: (Author, Year)` or `Reference: ...` bullets inside any section.
+            3. TABLES: Whenever the material contains a comparison/data table (like Table 1), ALWAYS include the FULL table as a valid Markdown pipe table (`| Header A | Header B |\n| --- | --- |\n| ... | ... |`) AND explain its main takeaways clearly. NEVER write "not included in excerpt" or "not provided in source".
+            4. FIGURES & `[ImageRef: IMG_k ...]`: Attach the matching `IMG_k` IDs in `"imageRefs": ["IMG_1"]` ONLY to the exact section where that figure belongs! NEVER write raw `"See image reference IMG_k"` text inside `summary` or `detail` — instead write a genuinely helpful explanation of what Figure N demonstrates.
+            5. MATH, PHYSICS & STEM FORMULAS: Never omit, simplify away, or garble equations, formulas, constants, units, or worked sample computations. Write formulas cleanly using universally readable ASCII/inline notation inside backticks or code blocks (e.g., `x = (-b +/- sqrt(b^2 - 4ac)) / (2a)`, `A = pi * r^2`, `v_f = v_0 + a * t`) — NEVER wrap math in noisy `$...$` or `$$...$$` LaTeX markup. For every key formula, state what each variable represents (with units if applicable) and give a quick worked example.
+            6. {{depthRule}}
+            7. {{langRule}}
+            8. {{continuityNote}}
             {{coveredHint}}
-            8. Output STRICT JSON only:
+            9. Output STRICT JSON only:
             {
               "title": "Clean concise study guide title (NO '(Part 1)')",
               "overview": "2-sentence student-friendly overview of what this guide covers",
@@ -897,7 +923,7 @@ public sealed class ReviewerExportService
                   "topic": "Clear Topic Heading (no leading number)",
                   "summary": "Clear, student-friendly explanation of the core idea",
                   "keyPoints": [
-                    { "term": "Subtopic / Syntax / Figure / Table Name", "detail": "Clear explanation, `inline code`, ```code block```, or Markdown pipe table" }
+                    { "term": "Subtopic / Syntax / Formula / Figure / Table Name", "detail": "Clear explanation, `inline code/formula`, ```code block```, or Markdown pipe table" }
                   ],
                   "imageRefs": ["IMG_1"],
                   "takeaways": ["Memorable exam tip or key takeaway"]
@@ -931,7 +957,7 @@ public sealed class ReviewerExportService
             var kps = (s.KeyPoints ?? new())
                 .Where(k => !string.IsNullOrWhiteSpace(k.Term) || !string.IsNullOrWhiteSpace(k.Detail))
                 .Select(k => new ReviewerKeyPoint(CleanReviewerProse(k.Term), CleanReviewerProse(k.Detail)))
-                .Where(k => !IsGarbagePlaceholder(k.Detail))
+                .Where(k => !IsGarbagePlaceholder(k.Detail) && !IsCitationBullet(k.Term, k.Detail))
                 .ToList();
 
             var tips = (s.Takeaways ?? new())
@@ -943,9 +969,6 @@ public sealed class ReviewerExportService
             var summary = CleanReviewerProse(s.Summary);
             if (IsGarbagePlaceholder(summary)) summary = "";
 
-            // Encode requested imageRefs temporarily in Takeaways sentinel? Better: match directly via helper below!
-            // Store normalized refs cleanly using a lightweight prefix in internal dictionary via caller or attach via summary?
-            // Even cleaner: return raw imageRefs on ReviewerSection.Figures placeholder Refs (MimeType="") and resolve bytes in AttachFiguresToSections!
             var placeholderFigs = (s.ImageRefs ?? new())
                 .Where(r => !string.IsNullOrWhiteSpace(r))
                 .Select(r => r.Trim().ToUpperInvariant())
@@ -1005,7 +1028,6 @@ public sealed class ReviewerExportService
 
         var byRef = pdfImages.ToDictionary(i => i.RefId, StringComparer.OrdinalIgnoreCase);
 
-        // Precompute which IMG_k refs exist in each chunk
         var refsPerChunk = chunks.Select(ch =>
             Regex.Matches(ch, @"\bIMG_(\d+)\b", RegexOptions.IgnoreCase)
                 .Select(m => $"IMG_{m.Groups[1].Value}")
@@ -1013,7 +1035,6 @@ public sealed class ReviewerExportService
                 .ToList())
             .ToList();
 
-        // Map caption Figure N -> PdfEmbeddedImage
         var byFigNum = new Dictionary<int, PdfEmbeddedImage>();
         foreach (var img in pdfImages)
         {
@@ -1027,7 +1048,6 @@ public sealed class ReviewerExportService
         var attached = new List<ReviewerFigureImage>[sections.Count];
         for (var i = 0; i < sections.Count; i++) attached[i] = new List<ReviewerFigureImage>();
 
-        // Pass 1: Explicit Figure N mentions OR explicit AI imageRefs in that section's own chunk
         for (var sIdx = 0; sIdx < sections.Count; sIdx++)
         {
             var sec = sections[sIdx];
@@ -1036,7 +1056,6 @@ public sealed class ReviewerExportService
 
             var secText = $"{sec.Topic}\n{sec.Summary}\n{string.Join("\n", sec.KeyPoints.Select(k => $"{k.Term} {k.Detail}"))}";
 
-            // 1a. Check explicit "Figure N" mentions in section text
             foreach (Match fm in Regex.Matches(secText, @"(?:Figure|Figures|Fig\.?)\s*(\d+)(?:\s*(?:and|&|-|to)\s*(\d+))?", RegexOptions.IgnoreCase))
             {
                 if (int.TryParse(fm.Groups[1].Value, out var f1) && byFigNum.TryGetValue(f1, out var img1))
@@ -1051,7 +1070,6 @@ public sealed class ReviewerExportService
                 }
             }
 
-            // 1b. Check AI-supplied imageRefs ONLY if that ref actually belongs to this chunk (prevents cross-chunk mismatch)
             if (sec.Figures is { Count: > 0 })
             {
                 foreach (var ph in sec.Figures)
@@ -1064,7 +1082,6 @@ public sealed class ReviewerExportService
             }
         }
 
-        // Pass 2: Any unattached image gets placed in the best matching section of ITS OWN chunk (never an unrelated chunk!)
         foreach (var img in pdfImages)
         {
             if (usedGlobalRefs.Contains(img.RefId)) continue;
@@ -1078,7 +1095,7 @@ public sealed class ReviewerExportService
                 candidateIndices = Enumerable.Range(0, sections.Count).ToList();
 
             var imgWords = ExtractMatchTokens(img.Caption ?? "");
-            var bestIdx = candidateIndices[^1]; // default to last section of its own chunk
+            var bestIdx = candidateIndices[^1];
             var bestScore = -1;
 
             foreach (var si in candidateIndices)
@@ -1152,11 +1169,19 @@ public sealed class ReviewerExportService
             if (string.IsNullOrWhiteSpace(sec.Topic) || IsReferencesTopic(sec.Topic))
                 continue;
 
+            var cleanKps = (sec.KeyPoints ?? new())
+                .Where(k => !IsGarbagePlaceholder(k.Detail) && !IsCitationBullet(k.Term, k.Detail))
+                .ToList();
+
             var realFigs = sec.Figures?
                 .Where(f => !string.IsNullOrWhiteSpace(f.Base64Data))
                 .ToList();
 
-            var cur = sec with { Figures = realFigs is { Count: > 0 } ? realFigs : null };
+            var cur = sec with
+            {
+                KeyPoints = cleanKps,
+                Figures = realFigs is { Count: > 0 } ? realFigs : null
+            };
             var normKey = NormalizeTopicKey(cur.Topic);
 
             var existingIdx = cleaned.FindIndex(x => NormalizeTopicKey(x.Topic) == normKey);
@@ -1223,7 +1248,6 @@ public sealed class ReviewerExportService
         if (string.IsNullOrWhiteSpace(text)) return "";
         var s = text.Trim();
 
-        // Remove raw internal image markers like "See image reference IMG_4."
         s = Regex.Replace(s, @"(?:See\s+)?(?:image\s+reference\s*)?\bIMG_\d+\b\.?", "", RegexOptions.IgnoreCase);
         s = Regex.Replace(s, @"\[/?(?:ImageRef|FIGURE_TEXT|FIGURE_VISUAL|FIGURE)[^\]]*\]", "", RegexOptions.IgnoreCase);
         s = Regex.Replace(s, @"\s*\*?(?:Table\s+content\s+not\s+provided\s+in\s+source|not\s+included\s+in\s+the\s+provided\s+excerpt)\*?\.", "", RegexOptions.IgnoreCase);
@@ -1241,10 +1265,23 @@ public sealed class ReviewerExportService
                lower.Contains("see image reference", StringComparison.Ordinal);
     }
 
+    private static bool IsCitationBullet(string? term, string? detail)
+    {
+        var t = (term ?? "").Trim().ToLowerInvariant();
+        var d = (detail ?? "").Trim();
+        if (t is "citation" or "citations" or "reference" or "references" or "source citation" or "bibliography")
+            return true;
+        return string.IsNullOrWhiteSpace(t) && Regex.IsMatch(d, @"^\([A-Z][A-Za-z-]+,\s*\d{4}\)$");
+    }
+
     private static bool IsReferencesTopic(string topic)
     {
         var t = StripLeadingSectionNum(topic).Trim().ToLowerInvariant();
-        return t is "references" or "reference" or "bibliography" or "works cited" or "mga sanggunian" or "sources";
+        return t is "references" or "reference" or "reference list" or "course references"
+            or "bibliography" or "works cited" or "mga sanggunian" or "sources"
+            or "further reading" or "cited works" or "reference materials"
+            || t.StartsWith("references ", StringComparison.Ordinal)
+            || t.StartsWith("bibliography ", StringComparison.Ordinal);
     }
 
     private static string StripLeadingSectionNum(string topic) =>
@@ -1265,9 +1302,9 @@ public sealed class ReviewerExportService
     {
         var match = Regex.Match(
             text,
-            @"(?im)^\s*(?:REFERENCES|BIBLIOGRAPHY|WORKS CITED|MGA SANGGUNIAN)\s*:?\s*$",
+            @"(?im)^\s*(?:REFERENCES?|REFERENCE\s+LIST|BIBLIOGRAPHY|WORKS\s+CITED|FURTHER\s+READING|MGA\s+SANGGUNIAN)\s*:?\s*$",
             RegexOptions.Multiline);
-        if (!match.Success || match.Index < text.Length * 0.45)
+        if (!match.Success || match.Index < text.Length * 0.35)
             return text;
         return text[..match.Index].Trim();
     }
@@ -1339,7 +1376,6 @@ public sealed class ReviewerExportService
             if (splitAt <= pos)
                 splitAt = endLimit;
 
-            // Never split inside an open [FIGURE_TEXT] ... [/FIGURE] block
             var openFig = text.LastIndexOf("[FIGURE_", splitAt, Math.Min(splitAt - pos, 2000), StringComparison.Ordinal);
             var closeFig = openFig >= 0
                 ? text.IndexOf("[/FIGURE]", openFig, Math.Min(text.Length - openFig, 2500), StringComparison.Ordinal)
@@ -1451,14 +1487,23 @@ public sealed class ReviewerExportService
         if (string.IsNullOrWhiteSpace(json)) return new();
         try
         {
-            return JsonSerializer.Deserialize<List<ReviewerSection>>(json, JsonOpts) ?? new();
+            var list = JsonSerializer.Deserialize<List<ReviewerSection>>(json, JsonOpts) ?? new();
+            return list
+                .Where(s => !string.IsNullOrWhiteSpace(s.Topic) && !IsReferencesTopic(s.Topic))
+                .Select(s =>
+                {
+                    var kps = (s.KeyPoints ?? new())
+                        .Where(k => !IsGarbagePlaceholder(k.Detail) && !IsCitationBullet(k.Term, k.Detail))
+                        .ToList();
+                    return s with { KeyPoints = kps };
+                })
+                .ToList();
         }
         catch
         {
             return new();
         }
     }
-
     // -----------------------------------------------------------------------
     // 1:1 TaraQuiz Preview Card PDF 1.4 Generator + Bordered Tables + Real Figures
     // -----------------------------------------------------------------------
@@ -2209,7 +2254,6 @@ public sealed class ReviewerExportService
     {
         if (raw.Length < 24) return null;
 
-        // 1) JPEG (/DCTDecode)
         if (raw[0] == 0xFF && raw[1] == 0xD8 && raw[2] == 0xFF)
         {
             var pos = 2;
@@ -2244,7 +2288,6 @@ public sealed class ReviewerExportService
             return null;
         }
 
-        // 2) PNG (8-bit RGB / RGBA / Grayscale -> RGB FlateDecode)
         if (raw.Length > 33 && raw[0] == 0x89 && raw[1] == 0x50 && raw[2] == 0x4E && raw[3] == 0x47)
         {
             try
@@ -2526,16 +2569,43 @@ public sealed class ReviewerExportService
 
     private static string ToPdfSafeText(string s)
     {
+        if (string.IsNullOrEmpty(s)) return "";
+
+        // Translate common LaTeX math helpers cleanly if any slipped through
+        if (s.Contains('\\'))
+        {
+            s = Regex.Replace(s, @"\\frac\{([^{}]+)\}\{([^{}]+)\}", "($1)/($2)");
+            s = Regex.Replace(s, @"\\sqrt\{([^{}]+)\}", "sqrt($1)");
+            s = Regex.Replace(s, @"\\(?:times|cdot|leq|le|geq|ge|neq|ne|approx|infty|pm|div|pi|theta|alpha|beta|gamma|delta|Delta|epsilon|lambda|mu|sigma|Sigma|phi|omega|Omega)\b",
+                m => m.Value switch
+                {
+                    "\\times" => " x ",
+                    "\\cdot" => " * ",
+                    "\\div" => " / ",
+                    "\\pm" => "+/-",
+                    "\\leq" or "\\le" => "<=",
+                    "\\geq" or "\\ge" => ">=",
+                    "\\neq" or "\\ne" => "!=",
+                    "\\approx" => "~=",
+                    "\\infty" => "infinity",
+                    _ => m.Value[1..]
+                });
+        }
+
+        if (s.Contains('\u221A'))
+            s = Regex.Replace(s, @"\u221A([A-Za-z0-9]+)", "sqrt($1)");
+
         var sb = new StringBuilder(s.Length);
         foreach (var ch in s)
         {
             switch (ch)
             {
-                case '\u2018' or '\u2019': sb.Append('\''); break;
-                case '\u201C' or '\u201D': sb.Append('"'); break;
+                case '\u2018' or '\u2019' or '\u2032': sb.Append('\''); break;
+                case '\u201C' or '\u201D' or '\u2033': sb.Append('"'); break;
                 case '\u2010' or '\u2011' or '\u2012' or '\u2013' or '\u2014' or '\u2015' or '\u2212': sb.Append('-'); break;
                 case '\u00AD': break;
                 case '\u2022' or '\u00B7': sb.Append('-'); break;
+                case '\u22C5' or '\u2219': sb.Append(" * "); break;
                 case '\u2192': sb.Append("->"); break;
                 case '\u2190': sb.Append("<-"); break;
                 case '\u2194': sb.Append("<->"); break;
@@ -2544,9 +2614,94 @@ public sealed class ReviewerExportService
                 case '\u2265': sb.Append(">="); break;
                 case '\u2260': sb.Append("!="); break;
                 case '\u2248': sb.Append("~="); break;
+                case '\u2261': sb.Append("==="); break;
+                case '\u221D': sb.Append("~"); break;
                 case '\u00B1': sb.Append("+/-"); break;
                 case '\u00D7': sb.Append('x'); break;
                 case '\u00F7': sb.Append('/'); break;
+                case '\u221A': sb.Append("sqrt"); break;
+                case '\u221E': sb.Append("infinity"); break;
+                case '\u2211': sb.Append("sum "); break;
+                case '\u220F': sb.Append("prod "); break;
+                case '\u222B': sb.Append("integral "); break;
+                case '\u2202': sb.Append('d'); break;
+                case '\u2207': sb.Append("grad "); break;
+                case '\u2208': sb.Append(" in "); break;
+                case '\u2209': sb.Append(" not in "); break;
+                case '\u2282': sb.Append(" subset "); break;
+                case '\u2286': sb.Append(" subseteq "); break;
+                case '\u222A': sb.Append(" U "); break;
+                case '\u2229': sb.Append(" intersect "); break;
+                case '\u2205': sb.Append("{}"); break;
+                case '\u2200': sb.Append("for all "); break;
+                case '\u2203': sb.Append("exists "); break;
+                case '\u2234': sb.Append("therefore "); break;
+                case '\u2235': sb.Append("because "); break;
+
+                // Superscripts & subscripts -> ASCII math exponents / indices
+                case '\u2070': sb.Append("^0"); break;
+                case '\u00B9': sb.Append("^1"); break;
+                case '\u00B2': sb.Append("^2"); break;
+                case '\u00B3': sb.Append("^3"); break;
+                case '\u2074': sb.Append("^4"); break;
+                case '\u2075': sb.Append("^5"); break;
+                case '\u2076': sb.Append("^6"); break;
+                case '\u2077': sb.Append("^7"); break;
+                case '\u2078': sb.Append("^8"); break;
+                case '\u2079': sb.Append("^9"); break;
+                case '\u207A': sb.Append("^+"); break;
+                case '\u207B': sb.Append("^-"); break;
+                case '\u2080': sb.Append("_0"); break;
+                case '\u2081': sb.Append("_1"); break;
+                case '\u2082': sb.Append("_2"); break;
+                case '\u2083': sb.Append("_3"); break;
+                case '\u2084': sb.Append("_4"); break;
+                case '\u2085': sb.Append("_5"); break;
+                case '\u2086': sb.Append("_6"); break;
+                case '\u2087': sb.Append("_7"); break;
+                case '\u2088': sb.Append("_8"); break;
+                case '\u2089': sb.Append("_9"); break;
+                case '\u208A': sb.Append("_+"); break;
+                case '\u208B': sb.Append("_-"); break;
+
+                // Common Unicode fractions
+                case '\u00BC': sb.Append("1/4"); break;
+                case '\u00BD': sb.Append("1/2"); break;
+                case '\u00BE': sb.Append("3/4"); break;
+                case '\u2153': sb.Append("1/3"); break;
+                case '\u2154': sb.Append("2/3"); break;
+
+                // Greek letters
+                case '\u03B1': sb.Append("alpha"); break;
+                case '\u03B2': sb.Append("beta"); break;
+                case '\u03B3': sb.Append("gamma"); break;
+                case '\u03B4': sb.Append("delta"); break;
+                case '\u0394': sb.Append("Delta"); break;
+                case '\u03B5': sb.Append("epsilon"); break;
+                case '\u03B6': sb.Append("zeta"); break;
+                case '\u03B7': sb.Append("eta"); break;
+                case '\u03B8': sb.Append("theta"); break;
+                case '\u0398': sb.Append("Theta"); break;
+                case '\u03BB': sb.Append("lambda"); break;
+                case '\u03BC' or '\u00B5': sb.Append("mu"); break;
+                case '\u03BD': sb.Append("nu"); break;
+                case '\u03C0': sb.Append("pi"); break;
+                case '\u03A0': sb.Append("Pi"); break;
+                case '\u03C1': sb.Append("rho"); break;
+                case '\u03C3': sb.Append("sigma"); break;
+                case '\u03A3': sb.Append("Sigma"); break;
+                case '\u03C4': sb.Append("tau"); break;
+                case '\u03C6' or '\u03D5': sb.Append("phi"); break;
+                case '\u03A6': sb.Append("Phi"); break;
+                case '\u03C7': sb.Append("chi"); break;
+                case '\u03C8': sb.Append("psi"); break;
+                case '\u03C9': sb.Append("omega"); break;
+                case '\u03A9': sb.Append("Omega"); break;
+
+                // Checkmarks / bullets
+                case '\u2713' or '\u2714': sb.Append("[v]"); break;
+                case '\u2717' or '\u2718': sb.Append("[x]"); break;
+
                 default:
                     if (ch == '\n' || (ch >= 32 && ch <= 126) || (ch >= 160 && ch <= 255))
                         sb.Append(ch);

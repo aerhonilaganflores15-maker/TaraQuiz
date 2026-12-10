@@ -252,8 +252,11 @@
         }
         else if (_tab == "pdf")
         {
-            <div class="tq-file-row"
-                     onchange="var t=event.target;if(t){if(t.type==='file'){if(!t.files||t.files.length===0){var c=this.querySelector('[data-clear-pdf]');if(c){c.click();}}}}">
+            <div class="qz-field">
+                <span>@(IsPh ? $"Pumili ng PDF file (max {PdfTextExtractor.MaxPdfPages} pages, {_maxUploadMb} MB)" : $"Choose a PDF file (max {PdfTextExtractor.MaxPdfPages} pages, {_maxUploadMb} MB)")</span>
+                <div class="tq-file-row"
+                     onchange="var t=event.target;if(t&&t.type==='file'&&(!t.files||t.files.length===0)){var c=this.querySelector('[data-clear-pdf]');if(c){c.click();}}"
+                     oncancel="var t=event.target;if(t&&t.type==='file'&&(!t.files||t.files.length===0)){var c=this.querySelector('[data-clear-pdf]');if(c){c.click();}}">
                     <InputFile @key="_fileInputKey"
                                OnChange="OnFileSelected"
                                accept=".pdf,application/pdf"
@@ -843,6 +846,8 @@ else if (_createdReviewer is not null)
 
     private void SwitchTab(string tab)
     {
+        if (_tab == "pdf" && tab != "pdf" && !_generating)
+            ClearSelectedPdf();
         _tab = tab;
         _error = null;
         _subjectDropOpen = false;
