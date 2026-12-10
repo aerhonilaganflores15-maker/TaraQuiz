@@ -54,7 +54,7 @@ builder.Services.AddScoped<ProgressService>();
 
 // AI quiz generation & multi-provider fallback (Batch 4A)
 builder.Services.Configure<AiSettings>(builder.Configuration.GetSection("Ai"));
-builder.Services.AddHttpClient("AiProvider", c => c.Timeout = TimeSpan.FromSeconds(25));
+builder.Services.AddHttpClient("AiProvider", c => c.Timeout = TimeSpan.FromSeconds(90));
 builder.Services.AddSingleton<AiProviderRouter>();
 builder.Services.AddScoped<AiQuizGeneratorService>();
 builder.Services.AddScoped<StudyChatSession>();
@@ -62,7 +62,8 @@ builder.Services.AddScoped<StudyChatService>();
 
 // Live Multiplayer Duel coordinator (Batch 6)
 builder.Services.AddSingleton<DuelService>();
-
+// Auto-purge idle (>24h) Guest accounts (Batch 8D)
+builder.Services.AddHostedService<GuestCleanupService>();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.

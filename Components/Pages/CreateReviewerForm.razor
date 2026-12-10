@@ -1,10 +1,15 @@
+@using System.Net
 @using System.Security.Claims
+@using System.Text.RegularExpressions
 @using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Routing
 @using global::TaraQuiz.Services
 @inject ReviewerExportService ReviewerExporter
+@inject AiProviderRouter Router
 @inject QuizService Quizzes
 @inject AuthenticationStateProvider Auth
-@inject NavigationManager Nav
+
+<NavigationLock ConfirmExternalNavigation="@_generating" OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
 
 <style>
     .cr-rev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -30,7 +35,36 @@
     }
     .cr-combo-opt:hover { background: #f0fdfa; color: #0f766e; }
 
-    /* TaraOwl Flying Loading Overlay + Reviewer Reader Floating Page with Morph to Full Screen */
+    .cr-preflight {
+        margin: -2px 0 14px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: #fff7ed;
+        border: 1px solid #fed7aa;
+        color: #7c2d12;
+        font-size: 0.87rem;
+        font-weight: 600;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+    .cr-preflight.ok {
+        background: #f0fdfa;
+        border-color: #99f6e4;
+        color: #134e4a;
+    }
+    .cr-char-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-top: 6px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #475569;
+    }
+    .cr-char-bar.over { color: #b91c1c; }
+
     .cr-modal-bg {
         position: fixed; inset: 0; z-index: 9400;
         background: rgba(16, 42, 42, 0.48); backdrop-filter: blur(4px);
@@ -38,10 +72,7 @@
         transition: padding 0.34s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.28s ease;
         animation: crFadeIn .18s ease-out;
     }
-    .cr-modal-bg.fs {
-        padding: 0;
-        background: #f8fafc;
-    }
+    .cr-modal-bg.fs { padding: 0; background: #f8fafc; }
     .cr-modal-card {
         width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto;
         background: #fff; border: 1px solid #dcebe7; border-radius: 26px;
@@ -52,27 +83,12 @@
     .cr-modal-card.reader {
         width: min(820px, calc(100vw - 32px));
         height: min(86vh, 840px);
-        max-width: 100vw;
-        max-height: 100vh;
-        border-radius: 26px;
-        padding: 0;
-        overflow: hidden;
-        text-align: left;
-        align-items: stretch;
-        gap: 0;
-        transition:
-            width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-            height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-            border-radius 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-            box-shadow 0.34s ease,
-            border-color 0.26s ease;
+        max-width: 100vw; max-height: 100vh;
+        padding: 0; overflow: hidden; text-align: left; align-items: stretch; gap: 0;
+        transition: width 0.34s cubic-bezier(0.22, 1, 0.36, 1), height 0.34s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.34s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .cr-modal-card.reader.fs {
-        width: 100vw;
-        height: 100vh;
-        border-radius: 0;
-        border-color: transparent;
-        box-shadow: none;
+        width: 100vw; height: 100vh; border-radius: 0; border-color: transparent; box-shadow: none;
     }
     .cr-fly-runner { animation: crOwlFlight 2s ease-in-out infinite; }
     .cr-fly-bar { width: 240px; height: 10px; border-radius: 99px; background: #dcebe7; overflow: hidden; }
@@ -92,37 +108,36 @@
     .cr-reader-title-wrap h2 { margin: 0; font-size: 1.22rem; font-weight: 900; color: #102a2a; overflow-wrap: anywhere; }
     .cr-reader-title-wrap small { display: block; margin-top: 2px; color: #0f766e; font-weight: 700; font-size: 0.82rem; }
     .cr-head-btns { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .cr-modal-close {
+    .cr-modal-icon {
         width: 34px; height: 34px; border-radius: 50%; border: 1px solid #e2e8f0;
         background: #f8fafc; font-weight: 800; cursor: pointer; color: #475569; flex-shrink: 0;
         display: grid; place-items: center; transition: all .14s ease;
     }
-    .cr-modal-close:hover { background: #f0fdfa; border-color: #0f766e; color: #0f766e; transform: translateY(-1px); }
-    .cr-reader-body {
-        flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; background: #f8fafc;
-    }
-    .cr-reader-inner {
-        width: 100%; max-width: 900px; margin: 0 auto;
-        display: flex; flex-direction: column; gap: 16px;
-    }
+    .cr-modal-icon:hover { background: #f0fdfa; border-color: #0f766e; color: #0f766e; }
+
+    .cr-reader-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; background: #f8fafc; }
+    .cr-reader-inner { width: 100%; max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
     .cr-reader-overview {
         background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 16px;
-        padding: 14px 16px; color: #134e4a; font-size: 0.95rem; line-height: 1.6; font-weight: 500;
+        padding: 14px 16px; color: #134e4a; font-size: 0.94rem; line-height: 1.55; font-weight: 500;
     }
     .cr-exp-sec {
         background: #fff; border: 1px solid #dcebe7; border-radius: 18px;
         padding: 18px 20px; box-shadow: 0 3px 10px rgba(16, 42, 42, 0.03);
     }
-    .cr-exp-sec h4 { margin: 0 0 8px; color: #0f766e; font-size: 1.06rem; font-weight: 800; }
-    .cr-exp-sec p { margin: 0 0 10px; color: #334155; font-size: 0.93rem; line-height: 1.6; }
-    .cr-exp-sec ul { margin: 0; padding-left: 18px; color: #1e293b; font-size: 0.92rem; line-height: 1.55; }
+    .cr-exp-sec h4 { margin: 0 0 8px; color: #0f766e; font-size: 1.05rem; font-weight: 800; }
+    .cr-exp-sec p { margin: 0 0 10px; color: #334155; font-size: 0.92rem; line-height: 1.55; }
+    .cr-exp-sec ul { margin: 0; padding-left: 18px; color: #1e293b; font-size: 0.9rem; line-height: 1.5; }
     .cr-exp-sec li { margin-bottom: 6px; }
     .cr-takeaways {
         margin-top: 10px; padding: 10px 14px; border-radius: 12px;
         background: #fff7ed; border: 1px solid #fed7aa;
     }
     .cr-takeaways b { display: block; font-size: 0.82rem; color: #c2410c; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
-    .cr-takeaways ul { margin: 0; padding-left: 18px; font-size: 0.87rem; color: #7c2d12; }
+    .cr-takeaways ul { margin: 0; padding-left: 18px; font-size: 0.86rem; color: #7c2d12; }
+    .tq-inline-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; background: #f1f5f9; color: #0f172a; padding: 1px 6px; border-radius: 6px; font-size: 0.88em; border: 1px solid #e2e8f0; }
+    .tq-code-block { margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; background: #f1f5f9; border: 1px solid #cbd5e1; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.84rem; line-height: 1.45; color: #0f172a; white-space: pre-wrap; }
+
     .cr-reader-foot {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
         padding: 14px 24px; border-top: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
@@ -135,7 +150,6 @@
         text-decoration: none !important; color: #fff !important; transition: transform .15s ease;
     }
     .cr-dl-btn.pdf { background: #0f766e; }
-    .cr-dl-btn.docx { background: #2563eb; }
     .cr-dl-btn.lib { background: #f97316; }
     .cr-dl-btn:hover { transform: translateY(-2px); }
 
@@ -149,7 +163,6 @@
         0%   { transform: translateX(-80%); }
         100% { transform: translateX(240%); }
     }
-
     @@media (max-width: 600px) {
         .cr-rev-grid { grid-template-columns: 1fr; }
         .cr-reader-top, .cr-reader-body, .cr-reader-foot { padding: 14px 16px; }
@@ -187,6 +200,13 @@
     </div>
 
     <div class="qz-card">
+        @if (_usedToday >= _dailyLimit)
+        {
+            <div class="qz-alert error" role="alert" style="margin-bottom:14px;">
+                🦉 @ExhaustedBannerText
+            </div>
+        }
+
         @if (_tab == "subject")
         {
             @if (_subjectOptions.Count == 0)
@@ -208,17 +228,61 @@
                         }
                     </select>
                 </label>
+                <div class="cr-preflight ok">
+                    <span>
+                        🦉 @(IsPh
+                            ? $"Gagamit ng 1+ AI call(s) para sa napiling subject ({RemainingCalls} natitira ngayon)"
+                            : $"Uses 1+ AI call(s) depending on quiz count ({RemainingCalls} remaining today)")
+                    </span>
+                </div>
             }
         }
         else if (_tab == "pdf")
         {
             <label class="qz-field">
-                <span>@Tr("ai.pdf.label")</span>
+                <span>@(IsPh ? $"Pumili ng PDF file (max {_maxUploadMb} MB)" : $"Choose a PDF file (max {_maxUploadMb} MB)")</span>
                 <InputFile OnChange="OnFileSelected" accept=".pdf,application/pdf" class="qz-input" />
             </label>
-            @if (!string.IsNullOrEmpty(_fileName))
+
+            @if (_pdfInfo is not null)
             {
-                <p class="qz-muted" style="margin:-6px 0 12px;">📄 @_fileName</p>
+                <div class="cr-preflight @(_pdfInfo.SkippedImagePages > 0 || OverCharCap ? "" : "ok")">
+                    <div>
+                        📄 <b>@_fileName</b> · @_pdfInfo.ReadablePages / @_pdfInfo.TotalPages @(IsPh ? "pages nabasa" : "pages read") · @_pdfInfo.Text.Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars
+                    </div>
+                    @if ((_pdfInfo.Images?.Count ?? 0) > 0)
+                    {
+                        <div>
+                            🖼️ @(_pdfInfo.Images!.Count) @(IsPh
+                                ? "embedded figure/code image(s) nakita — isasama lahat sa reviewer pag-generate!"
+                                : "embedded figure/code image(s) detected — all will be transcribed and included on generate!")
+                        </div>
+                    }
+                    @if (_pdfInfo.SkippedImagePages > 0)
+                    {
+                        <div>
+                            ⚠️ @_pdfInfo.SkippedImagePages @(IsPh
+                                ? "page(s) ang walang mabasang text/image at na-skip."
+                                : "page(s) had no extractable text or images and were skipped.")
+                        </div>
+                    }
+                    @if (OverCharCap)
+                    {
+                        <div style="color:#b91c1c;">
+                            ⚠️ @(IsPh
+                                ? $"Lumagpas sa {_maxNoteChars:N0} character limit (~20 pages). Bawasan o hatiin muna."
+                                : $"Exceeds the {_maxNoteChars:N0}-character limit (~20 pages). Please split into smaller PDFs.")
+                        </div>
+                    }
+                    else
+                    {
+                        <div>
+                            🦉 @(IsPh
+                                ? $"Gagamit ng ~{EstimatedCalls} AI call(s) para sa zero-loss extraction ({RemainingCalls} natitira ngayon)"
+                                : $"Requires ~{EstimatedCalls} AI call(s) for zero-loss organization ({RemainingCalls} remaining today)")
+                        </div>
+                    }
+                </div>
             }
         }
         else
@@ -226,7 +290,18 @@
             <label class="qz-field">
                 <span>@Tr("ai.paste.label")</span>
                 <textarea class="qz-input" rows="8" @bind="_pastedText" @bind:event="oninput"
-                          placeholder="@(IsPh ? "I-paste dito ang lecture notes o handout mo (walang limit sa paksa, gagawing organized handout ni TaraOwl)…" : "Paste your lecture notes or handout here — TaraOwl will turn it into an organized study guide…")"></textarea>
+                          placeholder="@(IsPh ? "I-paste dito ang lecture notes o handout mo — iaayos ni TaraOwl nang walang nawawalang detalye…" : "Paste your lecture notes or handout here — TaraOwl will organize 100% of your content cleanly…")"></textarea>
+                <div class="cr-char-bar @(OverCharCap ? "over" : "")">
+                    <span>@_pastedText.Trim().Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars</span>
+                    @if (_pastedText.Trim().Length >= 80 && !OverCharCap)
+                    {
+                        <span>
+                            🦉 @(IsPh
+                                ? $"Gagamit ng ~{EstimatedCalls} AI call(s) ({RemainingCalls} natitira ngayon)"
+                                : $"Requires ~{EstimatedCalls} AI call(s) ({RemainingCalls} remaining today)")
+                        </span>
+                    }
+                </div>
             </label>
         }
 
@@ -280,10 +355,10 @@
             </label>
 
             <label class="qz-field">
-                <span>@(IsPh ? "Laliman ng Paliwanag" : "Detail Level")</span>
+                <span>@(IsPh ? "Estilo ng Reviewer" : "Study Style")</span>
                 <select class="qz-input" @bind="_revDetail">
-                    <option value="concise">Concise Key Points</option>
                     <option value="detailed">Detailed Study Guide</option>
+                    <option value="concise">Concise Key Points</option>
                 </select>
             </label>
         </div>
@@ -291,11 +366,11 @@
         <p class="cr-rev-hint">
             @(_revDetail == "detailed"
                 ? (IsPh
-                    ? "💡 Detailed Study Guide: Mas kumpletong paliwanag, comparisons, at examples para sa malalim na pag-aaral."
-                    : "💡 Detailed Study Guide: Deeper explanations, concept comparisons, and examples for thorough studying.")
+                    ? "💡 Detailed Study Guide: Kumpletong paliwanag, code examples, tables, at walkthroughs — walang content loss."
+                    : "💡 Detailed Study Guide: Full explanations, exact code examples, tables, and walkthroughs with zero content loss.")
                 : (IsPh
-                    ? "💡 Concise Key Points: Maikli at direct-to-the-point bullets — swak pang-mabilisang recap bago mag-quiz."
-                    : "💡 Concise Key Points: Crisp, scannable bullets & core definitions — ideal for fast pre-exam recaps."))
+                    ? "💡 Concise Key Points: Mas maayos at scannable na bullets — nandoon pa rin lahat ng concepts, code, at formulas."
+                    : "💡 Concise Key Points: Clean, scannable bullets while still keeping all concepts, code, tables, and formulas."))
         </p>
 
         @if (!string.IsNullOrEmpty(_error))
@@ -330,8 +405,8 @@
             </h2>
             <p class="cr-fly-sub">
                 @(IsPh
-                    ? "Ginagawang malinis na study handout at ise-save na sa Reviewers page mo."
-                    : "Turning your study material into organized key points and saving it to your Reviewers.")
+                    ? "Pinapanatili lahat ng detalye, code, at tables mula sa material mo at ise-save sa Reviewers…"
+                    : "Preserving 100% of your topics, code, and tables into a clean study handout…")
             </p>
         </div>
     </div>
@@ -347,13 +422,13 @@ else if (_createdReviewer is not null)
                 </div>
                 <div class="cr-head-btns">
                     <button type="button"
-                            class="cr-modal-close"
-                            title="@(_isFullscreen ? (IsPh ? "Ibalik sa floating" : "Restore size") : (IsPh ? "I-fullscreen" : "Expand full screen"))"
+                            class="cr-modal-icon"
+                            title="@(_isFullscreen ? (IsPh ? "Ibalik sa window" : "Exit full screen") : (IsPh ? "Palakihin (Full screen)" : "Expand full screen"))"
                             aria-label="Toggle full screen"
                             @onclick="() => _isFullscreen = !_isFullscreen">
                         @if (_isFullscreen)
                         {
-                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="4 14 10 14 10 20" />
                                 <polyline points="20 10 14 10 14 4" />
                                 <line x1="14" y1="10" x2="21" y2="3" />
@@ -362,7 +437,7 @@ else if (_createdReviewer is not null)
                         }
                         else
                         {
-                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="15 3 21 3 21 9" />
                                 <polyline points="9 21 3 21 3 15" />
                                 <line x1="21" y1="3" x2="14" y2="10" />
@@ -370,7 +445,7 @@ else if (_createdReviewer is not null)
                             </svg>
                         }
                     </button>
-                    <button type="button" class="cr-modal-close" @onclick="CloseCreatedReader" aria-label="Close">✕</button>
+                    <button type="button" class="cr-modal-icon" @onclick="CloseCreatedReader" aria-label="Close">✕</button>
                 </div>
             </div>
 
@@ -378,7 +453,7 @@ else if (_createdReviewer is not null)
                 <div class="cr-reader-inner">
                     @if (!string.IsNullOrWhiteSpace(_createdReviewer.Overview))
                     {
-                        <div class="cr-reader-overview">@_createdReviewer.Overview</div>
+                        <div class="cr-reader-overview">@((MarkupString)FormatRichText(_createdReviewer.Overview))</div>
                     }
                     @for (var i = 0; i < _createdReviewer.Sections.Count; i++)
                     {
@@ -387,7 +462,7 @@ else if (_createdReviewer is not null)
                             <h4>@(i + 1). @sec.Topic</h4>
                             @if (!string.IsNullOrWhiteSpace(sec.Summary))
                             {
-                                <p>@sec.Summary</p>
+                                <p>@((MarkupString)FormatRichText(sec.Summary))</p>
                             }
                             @if (sec.KeyPoints.Count > 0)
                             {
@@ -397,9 +472,9 @@ else if (_createdReviewer is not null)
                                         <li>
                                             @if (!string.IsNullOrWhiteSpace(kp.Term))
                                             {
-                                                <b>@kp.Term@(string.IsNullOrWhiteSpace(kp.Detail) ? "" : ": ")</b>
+                                                <b>@((MarkupString)FormatRichText(kp.Term))@(string.IsNullOrWhiteSpace(kp.Detail) ? "" : ": ")</b>
                                             }
-                                            @kp.Detail
+                                            @((MarkupString)FormatRichText(kp.Detail))
                                         </li>
                                     }
                                 </ul>
@@ -411,7 +486,7 @@ else if (_createdReviewer is not null)
                                     <ul>
                                         @foreach (var t in sec.Takeaways)
                                         {
-                                            <li>@t</li>
+                                            <li>@((MarkupString)FormatRichText(t))</li>
                                         }
                                     </ul>
                                 </div>
@@ -426,9 +501,6 @@ else if (_createdReviewer is not null)
                 <div class="cr-dl-row">
                     <a class="cr-dl-btn pdf" href="@($"/reviewers/export/{_createdReviewer.Id}?format=pdf")" download data-enhance-nav="false">
                         @Tr("rev.dl.pdf")
-                    </a>
-                    <a class="cr-dl-btn docx" href="@($"/reviewers/export/{_createdReviewer.Id}?format=docx")" download data-enhance-nav="false">
-                        @Tr("rev.dl.docx")
                     </a>
                     <a class="cr-dl-btn lib" href="/reviewers">
                         📖 @(IsPh ? "Tingnan sa Reviewers" : "Go to Reviewers")
@@ -456,14 +528,19 @@ else if (_createdReviewer is not null)
     private bool _subjectDropOpen;
     private string _customTitle = "";
     private string _revLang = "en";
-    private string _revDetail = "concise";
+    private string _revDetail = "detailed";
 
     private string _fileName = "";
     private byte[]? _pdfBytes;
+    private PdfExtractResult? _pdfInfo;
     private string _pastedText = "";
 
     private int _usedToday;
-    private int _dailyLimit = 8;
+    private int _dailyLimit = 40;
+    private bool _isGuest;
+    private TimeSpan _untilReset;
+    private int _maxUploadMb = 10;
+    private int _maxNoteChars = 40000;
     private int _savedCount;
     private int? _savedLimit;
 
@@ -472,22 +549,66 @@ else if (_createdReviewer is not null)
     private SavedReviewerDetail? _createdReviewer;
     private bool _isFullscreen;
 
+    private int CurrentCharCount => _tab switch
+    {
+        "pdf" => _pdfInfo?.Text.Length ?? 0,
+        "paste" => _pastedText.Trim().Length,
+        _ => 0
+    };
+
+    private int CurrentImageCount => _tab == "pdf" ? (_pdfInfo?.Images?.Count ?? 0) : 0;
+    private bool OverCharCap => _tab != "subject" && CurrentCharCount > _maxNoteChars;
+    private int EstimatedCalls => _tab == "subject" ? 1 : Router.EstimateReviewerCalls(Math.Max(1, CurrentCharCount), CurrentImageCount);
+    private int RemainingCalls => Math.Max(0, _dailyLimit - _usedToday);
+
     private bool AtGuestCap => _savedLimit is int gl && _savedCount >= gl;
     private bool IsGenerateDisabled =>
-        _generating || _usedToday >= _dailyLimit || AtGuestCap || (_tab == "subject" && _subjectOptions.Count == 0);
+        _generating || _usedToday >= _dailyLimit || AtGuestCap || OverCharCap || (_tab == "subject" && _subjectOptions.Count == 0);
+
+    private string ExhaustedBannerText
+    {
+        get
+        {
+            var hrs = (int)_untilReset.TotalHours;
+            var mins = _untilReset.Minutes;
+            var countdown = _untilReset > TimeSpan.Zero
+                ? (IsPh ? $"Magre-reset sa loob ng {hrs}h {mins}m (12:00 AM Manila time)." : $"Resets in {hrs}h {mins}m (12:00 AM Manila time).")
+                : (IsPh ? "Babalik bukas ng 12:00 AM Manila time." : "Resets at 12:00 AM Manila time.");
+
+            return _isGuest
+                ? (IsPh
+                    ? $"Naubos na ang Guest AI calls mo ngayon ({_dailyLimit}/{_dailyLimit}). {countdown} Mag-sign up nang libre para sa 40/araw!"
+                    : $"You've reached today's Guest AI limit ({_dailyLimit}/{_dailyLimit}). {countdown} Sign up free for 40/day!")
+                : (IsPh
+                    ? $"Naubos na ang AI calls mo ngayon ({_dailyLimit}/{_dailyLimit}). {countdown}"
+                    : $"AI calls exhausted for today ({_dailyLimit}/{_dailyLimit}). {countdown}");
+        }
+    }
 
     private string Tr(string key) => Strings.Get(key, Lang);
     private string F(string key, params object[] args) => string.Format(Tr(key), args);
 
+    private static string FormatRichText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        var encoded = WebUtility.HtmlEncode(text);
+        encoded = Regex.Replace(encoded, @"```[a-zA-Z0-9_+#-]*\r?\n?([\s\S]*?)```",
+            m => $"<pre class=\"tq-code-block\"><code>{m.Groups[1].Value.Trim()}</code></pre>");
+        return Regex.Replace(encoded, @"`([^`\r\n]+)`", "<code class=\"tq-inline-code\">$1</code>");
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        _maxUploadMb = Router.GetMaxUploadMb();
+        _maxNoteChars = Router.GetMaxNoteChars();
+
         var state = await Auth.GetAuthenticationStateAsync();
         _userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
         _revLang = IsPh ? "ph" : "en";
 
         if (string.IsNullOrEmpty(_userId)) return;
 
-        (_usedToday, _dailyLimit, _) = await ReviewerExporter.GetDailyUsageAsync(_userId);
+        await RefreshUsageAsync();
         (_savedCount, _savedLimit) = await ReviewerExporter.GetReviewerQuotaAsync(_userId);
 
         var lib = await Quizzes.GetLibraryAsync(_userId);
@@ -518,6 +639,18 @@ else if (_createdReviewer is not null)
             .ToList();
     }
 
+    private async Task RefreshUsageAsync()
+    {
+        (_usedToday, _dailyLimit, _isGuest, _untilReset) = await Router.GetDailyAiCallStatusAsync(_userId);
+    }
+
+    private Task OnBeforeInternalNavigation(LocationChangingContext context)
+    {
+        if (_generating)
+            context.PreventNavigation();
+        return Task.CompletedTask;
+    }
+
     private void SwitchTab(string tab)
     {
         _tab = tab;
@@ -534,18 +667,30 @@ else if (_createdReviewer is not null)
     private async Task OnFileSelected(InputFileChangeEventArgs e)
     {
         _error = null;
+        _pdfInfo = null;
         var file = e.File;
-        const long maxBytes = 10 * 1024 * 1024;
+        long maxBytes = (long)_maxUploadMb * 1024 * 1024;
         if (file.Size > maxBytes)
         {
-            _error = Tr("ai.err.toobig");
+            _error = IsPh ? $"Lumagpas sa {_maxUploadMb} MB ang file." : $"File exceeds {_maxUploadMb} MB limit.";
             _pdfBytes = null;
+            _fileName = "";
             return;
         }
         _fileName = file.Name;
         using var ms = new MemoryStream();
         await file.OpenReadStream(maxBytes).CopyToAsync(ms);
         _pdfBytes = ms.ToArray();
+
+        // Local inspection only (0 AI calls)
+        var ext = PdfTextExtractor.Extract(_pdfBytes);
+        if (!ext.Ok)
+        {
+            _error = Tr(ext.ErrorKey!);
+            _pdfInfo = null;
+            return;
+        }
+        _pdfInfo = ext;
     }
 
     private void CloseCreatedReader()
@@ -556,6 +701,7 @@ else if (_createdReviewer is not null)
 
     private async Task GenerateAndSaveAsync()
     {
+        await RefreshUsageAsync();
         if (IsGenerateDisabled || string.IsNullOrEmpty(_userId)) return;
         _error = null;
         _createdReviewer = null;
@@ -563,6 +709,7 @@ else if (_createdReviewer is not null)
 
         string sourceType = "Subject";
         string notesText = "";
+        IReadOnlyList<PdfEmbeddedImage>? pdfImages = null;
 
         if (_tab == "pdf")
         {
@@ -571,7 +718,7 @@ else if (_createdReviewer is not null)
                 _error = Tr("ai.err.emptyfile");
                 return;
             }
-            var ext = PdfTextExtractor.Extract(_pdfBytes);
+            var ext = _pdfInfo ?? PdfTextExtractor.Extract(_pdfBytes);
             if (!ext.Ok)
             {
                 _error = Tr(ext.ErrorKey!);
@@ -579,6 +726,7 @@ else if (_createdReviewer is not null)
             }
             sourceType = "Pdf";
             notesText = ext.Text;
+            pdfImages = ext.Images;
         }
         else if (_tab == "paste")
         {
@@ -602,10 +750,9 @@ else if (_createdReviewer is not null)
                 ? await ReviewerExporter.GenerateFromSubjectAsync(
                     _userId, _selectedSubjectKey, _customTitle, _revLang, _revDetail)
                 : await ReviewerExporter.GenerateFromNotesAsync(
-                    _userId, sourceType, _customTitle, _notesSubject, notesText, _revLang, _revDetail);
+                    _userId, sourceType, _customTitle, _notesSubject, notesText, _revLang, _revDetail, pdfImages);
 
-            _usedToday = res.UsedToday;
-            _dailyLimit = res.DailyLimit;
+            await RefreshUsageAsync();
             (_savedCount, _savedLimit) = await ReviewerExporter.GetReviewerQuotaAsync(_userId);
 
             if (!res.Ok || res.Reviewer is null)

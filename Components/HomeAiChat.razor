@@ -65,12 +65,28 @@ else
                                             @onclick="ChooseBothAsync">@Tr("ai.qmode.both")</button>
                                 </div>
                             }
+                            @if (msg.AskReviewerDepth)
+                            {
+                                <div class="tq-choice-row">
+                                    <button type="button" class="tq-choice-btn" disabled="@_sending"
+                                            @onclick="ChooseConciseAsync">@(IsPh ? "⚡ Concise (Mabilisang Recap)" : "⚡ Concise Key Points")</button>
+                                    <button type="button" class="tq-choice-btn" disabled="@_sending"
+                                            @onclick="ChooseDetailedAsync">@(IsPh ? "📖 Detailed (Kumpletong Guide)" : "📖 Detailed Study Guide")</button>
+                                </div>
+                            }
                             @if (msg.Shortcuts.Count > 0)
                             {
                                 <div class="tq-chat-links">
                                     @foreach (var s in msg.Shortcuts)
                                     {
-                                        <a class="tq-shortcut @s.Kind" href="@s.Href">@s.Label</a>
+                                        @if (s.IsDownload)
+                                        {
+                                            <a class="tq-shortcut @s.Kind" href="@s.Href" download data-enhance-nav="false">@s.Label</a>
+                                        }
+                                        else
+                                        {
+                                            <a class="tq-shortcut @s.Kind" href="@s.Href">@s.Label</a>
+                                        }
                                     }
                                 </div>
                             }
@@ -94,6 +110,16 @@ else
                        placeholder="@(Tr("chat.ask"))" />
                 <button type="submit" class="qz-btn" disabled="@_sending">@Tr("chat.send")</button>
             </form>
+            <div style="margin-top:6px;text-align:center;font-size:0.78rem;font-weight:700;color:@(IsExhausted ? "#b91c1c" : "#64748b");">
+                @if (IsExhausted)
+                {
+                    <span>⛔ @(IsPh ? $"AI calls exhausted ({_used} / {_limit}). Mag-refresh sa 12:00 AM Manila time ({ResetText})." : $"AI calls exhausted ({_used} / {_limit}). Resets at 12:00 AM Manila time (in {ResetText}).")</span>
+                }
+                else
+                {
+                    <span>🦉 @(IsPh ? $"1 AI call bawat reply ni TaraOwl · {Remaining} na lang ngayong araw" : $"Uses 1 AI call per TaraOwl reply · {Remaining} remaining today")</span>
+                }
+            </div>
         </div>
     </section>
 }
@@ -108,9 +134,14 @@ else
     private string _input = "";
     private bool _sending;
     private int _used;
-    private int _limit = 30;
+    private int _limit = 40;
+    private TimeSpan _untilReset = TimeSpan.FromHours(1);
     private bool _shouldScroll = true;
 
+    private bool IsPh => Lang == "ph";
+    private int Remaining => Math.Max(0, _limit - _used);
+    private bool IsExhausted => _used >= _limit;
+    private string ResetText => $"{(int)_untilReset.TotalHours}h {_untilReset.Minutes:D2}m";
     private string OwlPose => _sending ? "think" : "wave";
     private string OwlAnim => _sending ? "think" : "wave";
     private static string MsgPose(StudyChatMessage msg) => msg.Shortcuts.Count > 0 ? "cheer" : "read";
@@ -128,7 +159,7 @@ else
             _shouldScroll = true;
         }
 
-        (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
+        await RefreshUsageAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -144,13 +175,16 @@ else
         }
     }
 
+    private async Task RefreshUsageAsync()
+    {
+        (_used, _limit, _, _untilReset) = await Chat.GetDailyUsageStatusAsync(UserId, IsAuthenticated);
+    }
+
     private void OnSessionChanged() => _ = InvokeAsync(async () =>
     {
+        await RefreshUsageAsync();
         if (Session.IsHomeExpanded)
-        {
-            (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
             _shouldScroll = true;
-        }
         StateHasChanged();
     });
 
@@ -167,6 +201,9 @@ else
     private Task ChooseMcAsync() => ChooseFormatAsync("multiple_choice");
     private Task ChooseIdAsync() => ChooseFormatAsync("identification");
     private Task ChooseBothAsync() => ChooseFormatAsync("both");
+
+    private Task ChooseConciseAsync() => ChooseReviewerDepthAsync("concise");
+    private Task ChooseDetailedAsync() => ChooseReviewerDepthAsync("detailed");
 
     private void ClearChat()
     {
@@ -188,7 +225,7 @@ else
         try
         {
             await Chat.SendMessageAsync(UserId, IsAuthenticated, Lang, q);
-            (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
+            await RefreshUsageAsync();
         }
         finally
         {
@@ -208,7 +245,27 @@ else
         try
         {
             await Chat.SelectQuizFormatAsync(UserId, IsAuthenticated, Lang, mode);
-            (_used, _limit) = await Chat.GetDailyUsageAsync(UserId, IsAuthenticated);
+            await RefreshUsageAsync();
+        }
+        finally
+        {
+            _sending = false;
+            _shouldScroll = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ChooseReviewerDepthAsync(string depth)
+    {
+        if (_sending) return;
+        _sending = true;
+        _shouldScroll = true;
+        StateHasChanged();
+
+        try
+        {
+            await Chat.SelectReviewerDepthAsync(UserId, IsAuthenticated, Lang, depth);
+            await RefreshUsageAsync();
         }
         finally
         {

@@ -1,9 +1,120 @@
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Routing
+@using global::TaraQuiz.Services
 @inject AiQuizGeneratorService Generator
+@inject AiProviderRouter Router
 @inject QuizService Quizzes
 @inject AuthenticationStateProvider Auth
 @implements IDisposable
+
+<NavigationLock ConfirmExternalNavigation="@IsLocked" OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
+
+<style>
+    .ai-preflight {
+        margin: -2px 0 14px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: #fff7ed;
+        border: 1px solid #fed7aa;
+        color: #7c2d12;
+        font-size: 0.87rem;
+        font-weight: 600;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+    .ai-preflight.ok {
+        background: #f0fdfa;
+        border-color: #99f6e4;
+        color: #134e4a;
+    }
+    .ai-char-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-top: 6px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #475569;
+    }
+    .ai-char-bar.over { color: #b91c1c; }
+
+    .qz-gen-modal-bg {
+        position: fixed;
+        inset: 0;
+        z-index: 9400;
+        background: rgba(16, 42, 42, 0.50);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        animation: qzFadeIn .18s ease-out;
+    }
+    .qz-gen-modal-card {
+        width: 100%;
+        max-width: 460px;
+        background: #fff;
+        border: 1px solid #dcebe7;
+        border-radius: 26px;
+        padding: 34px 28px;
+        box-shadow: 0 24px 60px rgba(16, 42, 42, 0.25);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 14px;
+        animation: qzPopIn .22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .qz-fly-runner { animation: qzOwlFlight 2s ease-in-out infinite; }
+    .qz-fly-bar { width: 240px; height: 10px; border-radius: 99px; background: #dcebe7; overflow: hidden; }
+    .qz-fly-fill {
+        width: 45%;
+        height: 100%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #0f766e, #f97316, #0f766e);
+        background-size: 200% 100%;
+        animation: qzBarSlide 1.3s ease-in-out infinite;
+    }
+    .qz-fly-title { margin: 0; font-size: 1.25rem; font-weight: 900; color: #102a2a; }
+    .qz-fly-sub { margin: 0; font-size: 0.92rem; font-weight: 600; color: #64748b; line-height: 1.45; }
+    .qz-fly-pill {
+        padding: 6px 14px;
+        border-radius: 99px;
+        background: #f0fdfa;
+        border: 1px solid #99f6e4;
+        color: #0f766e;
+        font-size: 0.82rem;
+        font-weight: 800;
+    }
+    .qz-fly-lock-note {
+        margin: 0;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #94a3b8;
+    }
+    .qz-done-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        margin-top: 6px;
+    }
+
+    @@keyframes qzFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @@keyframes qzPopIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @@keyframes qzOwlFlight {
+        0%, 100% { transform: translate(-18px, 0px) rotate(-3deg); }
+        50%      { transform: translate(18px, -10px) rotate(4deg); }
+    }
+    @@keyframes qzBarSlide {
+        0%   { transform: translateX(-80%); }
+        100% { transform: translateX(240%); }
+    }
+</style>
 
 <div class="qz-page qz-form">
     <div class="qz-head">
@@ -17,28 +128,72 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             @if (_guestLimit is int gl)
             {
-                <span class="qz-tag">@F("guest.quiz.quota", _quizCount, gl)</span>
+                <span class="qz-tag">Guest Quizzes: @_quizCount / @gl</span>
             }
-            <span class="qz-tag">@F("ai.quota", _usedToday, _dailyLimit)</span>
+            <span class="qz-tag">@F("rev.quota.daily", _usedToday, _dailyLimit)</span>
         </div>
     </div>
 
-    <div class="cr-tabs" role="navigation" aria-label="@HeadingText">
+    <div class="cr-tabs" role="tablist">
         <a class="cr-tab @FileTabClass" href="/create?mode=file"><span class="cr-tab-ico">📄</span><span>@Tr("ai.tab.file")</span></a>
         <a class="cr-tab @PasteTabClass" href="/create?mode=paste"><span class="cr-tab-ico">📋</span><span>@Tr("ai.tab.paste")</span></a>
         <a class="cr-tab" href="/create?mode=manual"><span class="cr-tab-ico">✏️</span><span>@Tr("ai.tab.manual")</span></a>
     </div>
 
     <div class="qz-card">
+        @if (_usedToday >= _dailyLimit)
+        {
+            <div class="qz-alert bad" role="alert" style="margin-bottom:14px;">
+                🦉 @ExhaustedBannerText
+            </div>
+        }
+
         @if (Mode == "file")
         {
             <label class="qz-field">
-                <span>@Tr("ai.pdf.label")</span>
+                <span>@(IsPh ? $"Pumili ng PDF file (max {_maxUploadMb} MB)" : $"Choose a PDF file (max {_maxUploadMb} MB)")</span>
                 <InputFile OnChange="OnFileSelected" accept=".pdf,application/pdf" class="qz-input" />
             </label>
-            @if (!string.IsNullOrEmpty(_fileName))
+
+            @if (_pdfInfo is not null)
             {
-                <p class="qz-muted">📄 @_fileName</p>
+                <div class="ai-preflight @(_pdfInfo.SkippedImagePages > 0 || OverCharCap ? "" : "ok")">
+                    <div>
+                        📄 <b>@_fileName</b> · @_pdfInfo.ReadablePages / @_pdfInfo.TotalPages @(IsPh ? "pages nabasa" : "pages read") · @_pdfInfo.Text.Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars
+                    </div>
+                    @if ((_pdfInfo.Images?.Count ?? 0) > 0)
+                    {
+                        <div>
+                            🖼️ @(_pdfInfo.Images!.Count) @(IsPh
+                                ? "embedded figure/code image(s) nakita — babasahin din ni TaraOwl pag-generate!"
+                                : "embedded figure/code image(s) detected — TaraOwl will read them cleanly on generate!")
+                        </div>
+                    }
+                    @if (_pdfInfo.SkippedImagePages > 0)
+                    {
+                        <div>
+                            ⚠️ @_pdfInfo.SkippedImagePages @(IsPh
+                                ? "page(s) ang walang mabasang text/image at na-skip."
+                                : "page(s) had no extractable text or images and were skipped.")
+                        </div>
+                    }
+                    @if (OverCharCap)
+                    {
+                        <div style="color:#b91c1c;">
+                            ⚠️ @(IsPh
+                                ? $"Lumagpas sa {_maxNoteChars:N0} character limit (~20 pages). Gumamit ng mas maikling PDF."
+                                : $"Exceeds the {_maxNoteChars:N0}-character limit (~20 pages). Please use a shorter PDF.")
+                        </div>
+                    }
+                    else
+                    {
+                        <div>
+                            🦉 @(IsPh
+                                ? $"Gagamit ng ~{EstimatedCalls} AI call(s) para makuha buong content ({RemainingCalls} natitira ngayon)"
+                                : $"Requires ~{EstimatedCalls} AI call(s) for full coverage ({RemainingCalls} remaining today)")
+                        </div>
+                    }
+                </div>
             }
         }
         else
@@ -46,6 +201,17 @@
             <label class="qz-field">
                 <span>@Tr("ai.paste.label")</span>
                 <textarea class="qz-input" rows="8" @bind="_pastedText" @bind:event="oninput"></textarea>
+                <div class="ai-char-bar @(OverCharCap ? "over" : "")">
+                    <span>@_pastedText.Trim().Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars</span>
+                    @if (_pastedText.Trim().Length >= 80 && !OverCharCap)
+                    {
+                        <span>
+                            🦉 @(IsPh
+                                ? $"Gagamit ng ~{EstimatedCalls} AI call(s) ({RemainingCalls} natitira ngayon)"
+                                : $"Est. ~{EstimatedCalls} AI call(s) ({RemainingCalls} remaining today)")
+                        </span>
+                    }
+                </div>
             </label>
         }
 
@@ -67,36 +233,91 @@
         {
             <div class="qz-alert bad" role="alert">@_error</div>
         }
-
-        @if (_job is not null)
+        else if (_job is not null && _job.Status == "failed")
         {
-            <div class="qz-alert @JobAlertClass" role="status">
-                <b>@_job.Status.ToUpperInvariant():</b> @_job.ProgressMessage
-                @if (_job.Status == "completed")
-                {
-                    <div style="margin-top:8px">
-                        <a class="qz-btn accent small" href="/library">@Tr("ai.viewlib") (@_job.CreatedQuizIds.Count)</a>
-                    </div>
-                }
+            <div class="qz-alert bad" role="alert">
+                <b>FAILED:</b> @_job.ProgressMessage
             </div>
         }
 
         <div class="qz-actions">
             <button type="button" class="qz-btn accent" @onclick="SubmitAsync" disabled="@IsGenerateDisabled">
-                @(_submitting ? Tr("ai.generating") : Tr("ai.generate"))
+                @(_submitting || IsRunningJob ? Tr("ai.generating") : Tr("ai.generate"))
             </button>
         </div>
     </div>
 </div>
+
+@if (IsLocked)
+{
+    <div class="qz-gen-modal-bg" role="dialog" aria-modal="true" aria-label="Creating Quizzes">
+        <div class="qz-gen-modal-card">
+            <div class="qz-fly-runner">
+                <TaraOwlMascot Pose="fly" Anim="fly" Size="96" />
+            </div>
+            <div class="qz-fly-bar">
+                <div class="qz-fly-fill"></div>
+            </div>
+            <h2 class="qz-fly-title">
+                @(IsPh ? "Ginagawa na ni TaraOwl ang quizzes mo…" : "TaraOwl is creating your quizzes…")
+            </h2>
+            <p class="qz-fly-sub">
+                @(!string.IsNullOrWhiteSpace(_job?.ProgressMessage)
+                    ? _job!.ProgressMessage
+                    : (IsPh
+                        ? "Kinukuha lahat ng paksa, code, at detalye mula sa notes mo…"
+                        : "Extracting all topics, code, and key details from your material…"))
+            </p>
+            @if (_job is not null && _job.CreatedQuizIds.Count > 0)
+            {
+                <span class="qz-fly-pill">
+                    📦 @_job.CreatedQuizIds.Count @(IsPh ? "quiz ang nagawa na" : "quiz(zes) saved so far")
+                </span>
+            }
+            <p class="qz-fly-lock-note">
+                @(IsPh
+                    ? "Huwag munang umalis sa page na ito habang ginagawa."
+                    : "Please stay on this page until your quizzes finish saving.")
+            </p>
+        </div>
+    </div>
+}
+else if (_showCompletedModal && _job is not null && _job.Status == "completed")
+{
+    <div class="qz-gen-modal-bg" role="dialog" aria-modal="true" aria-label="Quizzes Ready">
+        <div class="qz-gen-modal-card">
+            <TaraOwlMascot Pose="happy" Anim="bounce" Size="84" />
+            <h2 class="qz-fly-title">
+                @(IsPh ? "Handa na ang mga quiz mo!" : "Your quizzes are ready!")
+            </h2>
+            <p class="qz-fly-sub">
+                @_job.ProgressMessage
+            </p>
+            <div class="qz-done-actions">
+                <a class="qz-btn accent" href="/library">
+                    📚 @Tr("ai.viewlib") (@_job.CreatedQuizIds.Count)
+                </a>
+                <button type="button" class="qz-btn ghost" @onclick="ResetAfterComplete">
+                    ➕ @(IsPh ? "Gumawa Ulit" : "Create Another")
+                </button>
+            </div>
+        </div>
+    </div>
+}
 
 @code {
     [Parameter] public string Mode { get; set; } = "file";
     [Parameter] public string? InitialTopic { get; set; }
     [Parameter] public string Lang { get; set; } = "en";
 
+    private bool IsPh => Lang == "ph";
     private string _userId = "";
     private int _usedToday;
-    private int _dailyLimit = 5;
+    private int _dailyLimit = 40;
+    private bool _isGuest;
+    private TimeSpan _untilReset;
+    private int _maxUploadMb = 10;
+    private int _maxNoteChars = 40000;
     private int _quizCount;
     private int? _guestLimit;
     private string _pastedText = "";
@@ -104,8 +325,10 @@
     private string _questionMode = "both";
     private string _fileName = "";
     private byte[]? _pdfBytes;
+    private PdfExtractResult? _pdfInfo;
     private string? _error;
     private bool _submitting;
+    private bool _showCompletedModal;
     private AiJobStatusView? _job;
     private PeriodicTimer? _timer;
     private CancellationTokenSource? _cts;
@@ -114,14 +337,50 @@
     private string FileTabClass => Mode == "file" ? "active" : "";
     private string PasteTabClass => Mode == "paste" ? "active" : "";
     private bool IsRunningJob => _job?.Status is "queued" or "running";
-    private string OwlPose => IsRunningJob ? "fly" : "think";
-    private string OwlAnim => IsRunningJob ? "run" : "think";
+    private bool IsLocked => _submitting || IsRunningJob;
+    private string OwlPose => IsLocked ? "fly" : "think";
+    private string OwlAnim => IsLocked ? "fly" : "think";
     private string BothClass => _questionMode == "both" ? "on" : "";
     private string McClass => _questionMode == "multiple_choice" ? "on" : "";
     private string IdClass => _questionMode == "identification" ? "on" : "";
-    private string JobAlertClass => _job?.Status == "failed" ? "bad" : "ok";
     private bool AtGuestLimit => _guestLimit is int gl && _quizCount >= gl;
-    private bool IsGenerateDisabled => _submitting || _usedToday >= _dailyLimit || AtGuestLimit;
+
+    private int CurrentCharCount => Mode == "file"
+        ? (_pdfInfo?.Text.Length ?? 0)
+        : _pastedText.Trim().Length;
+
+    private int CurrentImageCount => Mode == "file"
+        ? (_pdfInfo?.Images?.Count ?? 0)
+        : 0;
+
+    private bool OverCharCap => CurrentCharCount > _maxNoteChars;
+    private int EstimatedCalls => CurrentCharCount > 0 || CurrentImageCount > 0
+        ? Router.EstimateQuizMaxCalls(CurrentCharCount, CurrentImageCount)
+        : 1;
+    private int RemainingCalls => Math.Max(0, _dailyLimit - _usedToday);
+
+    private bool IsGenerateDisabled =>
+        IsLocked || _usedToday >= _dailyLimit || AtGuestLimit || OverCharCap;
+
+    private string ExhaustedBannerText
+    {
+        get
+        {
+            var hrs = (int)_untilReset.TotalHours;
+            var mins = _untilReset.Minutes;
+            var countdown = _untilReset > TimeSpan.Zero
+                ? (IsPh ? $"Magre-reset sa loob ng {hrs}h {mins}m (12:00 AM Manila time)." : $"Resets in {hrs}h {mins}m (12:00 AM Manila time).")
+                : (IsPh ? "Babalik bukas ng 12:00 AM Manila time." : "Resets at 12:00 AM Manila time.");
+
+            return _isGuest
+                ? (IsPh
+                    ? $"Naubos na ang Guest AI calls mo ngayon ({_dailyLimit}/{_dailyLimit}). {countdown} Mag-sign up nang libre para sa 40/araw!"
+                    : $"You've reached today's Guest AI limit ({_dailyLimit}/{_dailyLimit}). {countdown} Sign up free for 40/day!")
+                : (IsPh
+                    ? $"Naubos na ang AI calls mo ngayon ({_dailyLimit}/{_dailyLimit}). {countdown}"
+                    : $"AI calls exhausted for today ({_dailyLimit}/{_dailyLimit}). {countdown}");
+        }
+    }
 
     private void SelectBoth() => _questionMode = "both";
     private void SelectMc() => _questionMode = "multiple_choice";
@@ -132,6 +391,9 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _maxUploadMb = Router.GetMaxUploadMb();
+        _maxNoteChars = Router.GetMaxNoteChars();
+
         var state = await Auth.GetAuthenticationStateAsync();
         _userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
         if (!string.IsNullOrWhiteSpace(InitialTopic))
@@ -139,7 +401,7 @@
 
         if (!string.IsNullOrEmpty(_userId))
         {
-            (_usedToday, _dailyLimit) = await Generator.GetDailyUsageAsync(_userId);
+            await RefreshUsageAsync();
             (_quizCount, _guestLimit) = await Quizzes.GetQuizQuotaAsync(_userId);
             if (_guestLimit is int gl && _quizCount >= gl)
                 _error = F("ai.err.guestlimit", gl);
@@ -150,40 +412,72 @@
         }
     }
 
+    private async Task RefreshUsageAsync()
+    {
+        (_usedToday, _dailyLimit, _isGuest, _untilReset) = await Router.GetDailyAiCallStatusAsync(_userId);
+    }
+
+    private Task OnBeforeInternalNavigation(LocationChangingContext context)
+    {
+        if (IsLocked)
+            context.PreventNavigation();
+        return Task.CompletedTask;
+    }
+
     private async Task OnFileSelected(InputFileChangeEventArgs e)
     {
         _error = null;
+        _pdfInfo = null;
         var file = e.File;
-        const long maxBytes = 10 * 1024 * 1024;
+        long maxBytes = (long)_maxUploadMb * 1024 * 1024;
         if (file.Size > maxBytes)
         {
-            _error = Tr("ai.err.toobig");
+            _error = IsPh ? $"Lumagpas sa {_maxUploadMb} MB ang file." : $"File exceeds {_maxUploadMb} MB limit.";
             _pdfBytes = null;
+            _fileName = "";
             return;
         }
+
         _fileName = file.Name;
         using var ms = new MemoryStream();
         await file.OpenReadStream(maxBytes).CopyToAsync(ms);
         _pdfBytes = ms.ToArray();
+
+        // Local inspection only (0 AI calls)
+        var ext = PdfTextExtractor.Extract(_pdfBytes);
+        if (!ext.Ok)
+        {
+            _error = Tr(ext.ErrorKey!);
+            _pdfInfo = null;
+            return;
+        }
+        _pdfInfo = ext;
     }
 
     private async Task SubmitAsync()
     {
         _error = null;
-        if (_submitting || string.IsNullOrEmpty(_userId) || AtGuestLimit) return;
+        _showCompletedModal = false;
+        await RefreshUsageAsync();
+        if (IsLocked || string.IsNullOrEmpty(_userId) || AtGuestLimit || _usedToday >= _dailyLimit || OverCharCap)
+            return;
+
         _submitting = true;
+        StateHasChanged();
         try
         {
             string text;
             string name;
             string contentType;
+            IReadOnlyList<PdfEmbeddedImage>? images = null;
 
             if (Mode == "file")
             {
                 if (_pdfBytes is null) { _error = Tr("ai.err.emptyfile"); return; }
-                var ext = PdfTextExtractor.Extract(_pdfBytes);
+                var ext = _pdfInfo ?? PdfTextExtractor.Extract(_pdfBytes);
                 if (!ext.Ok) { _error = Tr(ext.ErrorKey!); return; }
                 text = ext.Text;
+                images = ext.Images;
                 name = _fileName;
                 contentType = "application/pdf";
             }
@@ -194,13 +488,20 @@
                 contentType = "text/plain";
             }
 
-            var res = await Generator.EnqueueFromTextAsync(_userId, name, contentType, text, _instruction, Lang, _questionMode);
+            var res = await Generator.EnqueueFromTextAsync(
+                _userId, name, contentType, text, _instruction, Lang, _questionMode, images);
+
             if (!res.Ok)
             {
-                _error = res.Arg > 0 ? F(res.ErrorKey!, res.Arg) : Tr(res.ErrorKey!);
+                _error = !string.IsNullOrWhiteSpace(res.ErrorMessage)
+                    ? res.ErrorMessage
+                    : (res.Arg > 0 ? F(res.ErrorKey!, res.Arg) : Tr(res.ErrorKey!));
+                await RefreshUsageAsync();
                 return;
             }
-            (_usedToday, _dailyLimit) = await Generator.GetDailyUsageAsync(_userId);
+
+            await RefreshUsageAsync();
+            _job = await Generator.GetJobAsync(_userId, res.JobId);
             StartPolling(res.JobId);
         }
         finally
@@ -214,25 +515,42 @@
         _cts?.Cancel();
         _cts = new CancellationTokenSource();
         _timer?.Dispose();
-        _timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(1.5));
+
         _ = InvokeAsync(async () =>
         {
             var token = _cts.Token;
             while (!token.IsCancellationRequested)
             {
-                _job = await Generator.GetLatestJobAsync(_userId) is { JobId: var latestId } && latestId == jobId
-                    ? await Generator.GetJobAsync(_userId, jobId)
-                    : await Generator.GetJobAsync(_userId, jobId);
+                _job = await Generator.GetJobAsync(_userId, jobId);
+                await RefreshUsageAsync();
                 StateHasChanged();
+
                 if (_job is null || _job.Status is "completed" or "failed")
                 {
                     (_quizCount, _guestLimit) = await Quizzes.GetQuizQuotaAsync(_userId);
+                    await RefreshUsageAsync();
+                    if (_job?.Status == "completed")
+                        _showCompletedModal = true;
                     StateHasChanged();
                     break;
                 }
+
                 if (!await _timer.WaitForNextTickAsync(token)) break;
             }
         });
+    }
+
+    private void ResetAfterComplete()
+    {
+        _showCompletedModal = false;
+        _job = null;
+        _error = null;
+        _fileName = "";
+        _pdfBytes = null;
+        _pdfInfo = null;
+        _pastedText = "";
+        _instruction = "";
     }
 
     public void Dispose()

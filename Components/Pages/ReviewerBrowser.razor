@@ -1,3 +1,5 @@
+@using System.Net
+@using System.Text.RegularExpressions
 @using global::TaraQuiz.Services
 @inject ReviewerExportService ReviewerExporter
 @inject QuizService Quizzes
@@ -69,6 +71,7 @@
     .rv-tag.subj { background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; }
     .rv-tag.pdf { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
     .rv-tag.paste { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+    .rv-tag.chat { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
     .rv-tag.lvl { background: #f8fafc; color: #475569; border: 1px solid #e2e8f0; }
 
     .rv-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
@@ -204,6 +207,9 @@
     }
     .rv-takeaways b { display: block; font-size: 0.82rem; color: #c2410c; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
     .rv-takeaways ul { margin: 0; padding-left: 18px; font-size: 0.87rem; color: #7c2d12; }
+    .tq-inline-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; background: #f1f5f9; color: #0f172a; padding: 1px 6px; border-radius: 6px; font-size: 0.88em; border: 1px solid #e2e8f0; }
+    .tq-code-block { margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; background: #f1f5f9; border: 1px solid #cbd5e1; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.84rem; line-height: 1.45; color: #0f172a; white-space: pre-wrap; }
+    
     .rv-reader-foot {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
         padding: 14px 24px; border-top: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
@@ -217,8 +223,6 @@
     }
     .rv-dl-btn.pdf { background: #0f766e; }
     .rv-dl-btn.pdf:hover { background: #115e59; transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15, 118, 110, 0.25); }
-    .rv-dl-btn.docx { background: #2563eb; }
-    .rv-dl-btn.docx:hover { background: #1d4ed8; transform: translateY(-2px); box-shadow: 0 8px 18px rgba(37, 99, 235, 0.25); }
 
     /* ComboBox inside Rename Modal */
     .rv-combo { position: relative; }
@@ -451,7 +455,7 @@ else
                 <div class="rv-reader-inner">
                     @if (!string.IsNullOrWhiteSpace(_openReviewer.Overview))
                     {
-                        <div class="rv-reader-overview">@_openReviewer.Overview</div>
+                        <div class="rv-reader-overview">@((MarkupString)FormatInlineCode(_openReviewer.Overview))</div>
                     }
 
                     @for (var i = 0; i < _openReviewer.Sections.Count; i++)
@@ -461,7 +465,7 @@ else
                             <h4>@(i + 1). @sec.Topic</h4>
                             @if (!string.IsNullOrWhiteSpace(sec.Summary))
                             {
-                                <p>@sec.Summary</p>
+                                <p>@((MarkupString)FormatInlineCode(sec.Summary))</p>
                             }
                             @if (sec.KeyPoints.Count > 0)
                             {
@@ -471,9 +475,9 @@ else
                                         <li>
                                             @if (!string.IsNullOrWhiteSpace(kp.Term))
                                             {
-                                                <b>@kp.Term@(string.IsNullOrWhiteSpace(kp.Detail) ? "" : ": ")</b>
+                                                <b>@((MarkupString)FormatInlineCode(kp.Term))@(string.IsNullOrWhiteSpace(kp.Detail) ? "" : ": ")</b>
                                             }
-                                            @kp.Detail
+                                            @((MarkupString)FormatInlineCode(kp.Detail))
                                         </li>
                                     }
                                 </ul>
@@ -485,7 +489,7 @@ else
                                     <ul>
                                         @foreach (var t in sec.Takeaways)
                                         {
-                                            <li>@t</li>
+                                            <li>@((MarkupString)FormatInlineCode(t))</li>
                                         }
                                     </ul>
                                 </div>
@@ -497,7 +501,7 @@ else
 
             <div class="rv-reader-foot">
                 <span class="qz-tag">
-                    @(IsPh ? "✅ Naka-save (Libre ang pag-export)" : "✅ Saved (Free unlimited exports)")
+                    @(IsPh ? "✅ Naka-save (Libre ang pag-export)" : "✅ Saved (Free unlimited PDF exports)")
                 </span>
                 <div class="rv-dl-row">
                     <a class="rv-dl-btn pdf"
@@ -505,12 +509,6 @@ else
                        download
                        data-enhance-nav="false">
                         @Tr("rev.dl.pdf")
-                    </a>
-                    <a class="rv-dl-btn docx"
-                       href="@($"/reviewers/export/{_openReviewer.Id}?format=docx")"
-                       download
-                       data-enhance-nav="false">
-                        @Tr("rev.dl.docx")
                     </a>
                 </div>
             </div>
@@ -617,6 +615,15 @@ else
 
     private string Tr(string key) => Strings.Get(key, Lang);
     private string F(string key, params object[] args) => string.Format(Tr(key), args);
+
+    private static string FormatInlineCode(string? text)
+{
+    if (string.IsNullOrWhiteSpace(text)) return "";
+    var encoded = WebUtility.HtmlEncode(text);
+    encoded = Regex.Replace(encoded, @"```[a-zA-Z0-9_+#-]*\r?\n?([\s\S]*?)```",
+        m => $"<pre class=\"tq-code-block\"><code>{m.Groups[1].Value.Trim()}</code></pre>");
+    return Regex.Replace(encoded, @"`([^`\r\n]+)`", "<code class=\"tq-inline-code\">$1</code>");
+}
 
     protected override async Task OnParametersSetAsync()
     {
@@ -788,10 +795,10 @@ else
         _savingEdit = true;
         try
         {
-            var ok = await ReviewerExporter.UpdateMetaAsync(UserId, _editTarget.Id, _editTitle, _editSubject);
+            var (ok, err) = await ReviewerExporter.UpdateMetaAsync(UserId, _editTarget.Id, _editTitle, _editSubject, Lang);
             if (!ok)
             {
-                _editError = IsPh ? "Hindi na-save. I-check ang inilagay na text." : "Could not save changes. Please check your input.";
+                _editError = err ?? (IsPh ? "Hindi na-save. I-check ang inilagay na text." : "Could not save changes. Please check your input.");
                 return;
             }
 
@@ -836,12 +843,14 @@ else
         {
             "Pdf" => "📄 PDF",
             "Paste" => "📋 Notes",
+            "Chat" => "🦉 TaraOwl",
             _ => "📚 Subject"
         };
         var sourceCls = item.SourceType switch
         {
             "Pdf" => "pdf",
             "Paste" => "paste",
+            "Chat" => "chat",
             _ => "subj"
         };
 
@@ -899,9 +908,6 @@ else
                                     </button>
                                     <a class="rv-pop-item" href="@($"/reviewers/export/{item.Id}?format=pdf")" download data-enhance-nav="false">
                                         @Tr("rev.dl.pdf")
-                                    </a>
-                                    <a class="rv-pop-item" href="@($"/reviewers/export/{item.Id}?format=docx")" download data-enhance-nav="false">
-                                        @Tr("rev.dl.docx")
                                     </a>
                                     <button type="button" class="rv-pop-item" @onclick="() => OpenEditModalAsync(item)">
                                         @Tr("rev.edit.meta")
