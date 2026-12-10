@@ -1,21 +1,27 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 
 namespace TaraQuiz.Services;
 
 public sealed record PdfEmbeddedImage(
+    string RefId,
     int PageNumber,
     int IndexOnPage,
     string MimeType,
-    byte[] Bytes);
+    byte[] Bytes,
+    string? Caption = null);
 
 public sealed record PdfImageTranscription(
+    string RefId,
     int PageNumber,
     int IndexOnPage,
-    string Caption,
-    string Transcription);
+    string? Caption,
+    string Transcription,
+    bool HasText = true,
+    string Kind = "code");
 
 public sealed record PdfExtractResult(
     bool Ok,
@@ -24,90 +30,167 @@ public sealed record PdfExtractResult(
     int TotalPages = 0,
     int ReadablePages = 0,
     int SkippedImagePages = 0,
-    IReadOnlyList<PdfEmbeddedImage>? Images = null);
+    IReadOnlyList<PdfEmbeddedImage>? Images = null,
+    string? ErrorMessage = null);
 
 public static class PdfTextExtractor
 {
     public const int MinReadableChars = 80;
-    public const int MaxExtractedImages = 18;
+    public const int MaxPdfPages = 20;
+    public const int MaxExtractedImages = 35;
+
+    private static readonly Regex CaptionRegex = new(
+        @"^(?:Figure|Fig\.?|Table|Diagram|Listing|Illustration)\s*\d+[\.\:\-]?\s*",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex FigureNumRegex = new(
+        @"(?:Figure|Fig\.?)\s*(\d+)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private sealed record VisualLine(double Bottom, double Top, string Text);
 
     private sealed record CandidateImage(
         int PageNumber,
         int IndexOnPage,
         string MimeType,
         byte[] Bytes,
-        string Hash);
+        string Hash,
+        double Left,
+        double Bottom,
+        double Top,
+        string? Caption);
 
     public static PdfExtractResult Extract(byte[] pdfBytes)
     {
-        if (pdfBytes.Length == 0)
+        if (pdfBytes is null || pdfBytes.Length == 0)
             return new(false, "", "ai.err.emptyfile");
 
         try
         {
             using var doc = PdfDocument.Open(pdfBytes);
-            var totalPages = 0;
-            var pageTexts = new List<(int PageNum, string Text, int AlnumCount)>();
-            var candidates = new List<CandidateImage>();
-            var hashCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            var totalPages = doc.NumberOfPages;
+            if (totalPages <= 0)
+                return new(false, "", "ai.err.emptyfile");
+
+            if (totalPages > MaxPdfPages)
+            {
+                return new(
+                    false,
+                    "",
+                    "ai.err.badpdf",
+                    totalPages,
+                    0,
+                    0,
+                    null,
+                    $"This PDF has {totalPages} pages. Please upload a PDF with up to {MaxPdfPages} pages.");
+            }
+
+            var pageLines = new List<(int PageNum, List<VisualLine> Lines, int AlnumCount)>();
+            var allCandidates = new List<CandidateImage>();
 
             foreach (var page in doc.GetPages())
             {
-                totalPages++;
-                var layoutText = ExtractLayoutText(page);
-                var alnum = layoutText.Count(char.IsLetterOrDigit);
-                var readable = alnum >= 25 && !LooksGarbledText(layoutText);
-                pageTexts.Add((totalPages, readable ? layoutText : "", readable ? alnum : 0));
+                var lines = ExtractVisualLines(page);
+                var alnum = lines.Sum(l => l.Text.Count(char.IsLetterOrDigit));
+                pageLines.Add((page.Number, lines, alnum));
 
-                var imgIdx = 0;
-                foreach (var img in page.GetImages())
+                var rawImgs = page.GetImages()?.ToList();
+                if (rawImgs is null || rawImgs.Count == 0) continue;
+
+                // Sort strictly TOP-TO-BOTTOM on page (PDF Y increases upward), then left-to-right
+                var orderedImgs = rawImgs
+                    .Where(i => i.BoundingBox.Width >= 55 && i.BoundingBox.Height >= 25)
+                    .OrderByDescending(i => i.BoundingBox.Top)
+                    .ThenBy(i => i.BoundingBox.Left)
+                    .ToList();
+
+                var usedCaptionIndices = new HashSet<int>();
+                var idx = 0;
+
+                foreach (var img in orderedImgs)
                 {
-                    // Skip tiny decorative icons (email/bullet icons, tiny badges)
-                    if (img.WidthInSamples < 85 || img.HeightInSamples < 45)
-                        continue;
-
                     if (!TryDecodeImageBytes(img, out var mime, out var bytes))
                         continue;
 
-                    imgIdx++;
+                    idx++;
                     var hash = Convert.ToHexString(SHA256.HashData(bytes));
-                    hashCounts[hash] = hashCounts.GetValueOrDefault(hash) + 1;
-                    candidates.Add(new CandidateImage(totalPages, imgIdx, mime, bytes, hash));
+                    var caption = FindBestCaptionForImage(lines, img.BoundingBox.Bottom, img.BoundingBox.Top, usedCaptionIndices);
+
+                    allCandidates.Add(new CandidateImage(
+                        page.Number,
+                        idx,
+                        mime,
+                        bytes,
+                        hash,
+                        img.BoundingBox.Left,
+                        img.BoundingBox.Bottom,
+                        img.BoundingBox.Top,
+                        caption));
                 }
             }
 
-            // Drop logos/headers repeated verbatim across 2+ pages (e.g. school logo on every page)
-            var uniqueImages = candidates
-                .Where(c => totalPages < 2 || hashCounts.GetValueOrDefault(c.Hash) == 1)
-                .Take(MaxExtractedImages)
-                .Select(c => new PdfEmbeddedImage(c.PageNumber, c.IndexOnPage, c.MimeType, c.Bytes))
+            // Drop repeated header/footer logos (same hash on 2+ pages)
+            var hashCounts = allCandidates
+                .GroupBy(c => c.Hash)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.PageNumber).Distinct().Count());
+
+            var filtered = allCandidates
+                .Where(c => hashCounts[c.Hash] == 1)
                 .ToList();
 
-            // If all images were repeated? Keep 1 copy only if no selectable text exists
-            var imagesByPage = uniqueImages
-                .GroupBy(i => i.PageNumber)
-                .ToDictionary(g => g.Key, g => g.Count());
+            if (filtered.Count == 0 && allCandidates.Count > 0 && pageLines.Sum(p => p.AlnumCount) < MinReadableChars)
+            {
+                filtered = allCandidates
+                    .GroupBy(c => c.Hash)
+                    .Select(g => g.First())
+                    .ToList();
+            }
+
+            var keptCandidates = filtered
+                .OrderBy(c => c.PageNumber)
+                .ThenByDescending(c => c.Top)
+                .ThenBy(c => c.Left)
+                .Take(MaxExtractedImages)
+                .ToList();
+
+            var uniqueImages = new List<PdfEmbeddedImage>(keptCandidates.Count);
+            var candidateToRef = new Dictionary<CandidateImage, PdfEmbeddedImage>();
+
+            for (var i = 0; i < keptCandidates.Count; i++)
+            {
+                var c = keptCandidates[i];
+                var refId = $"IMG_{i + 1}";
+                var cap = string.IsNullOrWhiteSpace(c.Caption)
+                    ? $"Figure/Diagram on Page {c.PageNumber} (#{c.IndexOnPage})"
+                    : c.Caption;
+
+                var embedded = new PdfEmbeddedImage(refId, c.PageNumber, c.IndexOnPage, c.MimeType, c.Bytes, cap);
+                uniqueImages.Add(embedded);
+                candidateToRef[c] = embedded;
+            }
+
+            var imagesByPage = keptCandidates
+                .GroupBy(c => c.PageNumber)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.OrderByDescending(c => c.Top).ThenBy(c => c.Left).ToList());
 
             var sb = new StringBuilder();
             var readablePages = 0;
             var skippedImagePages = 0;
             var totalAlnum = 0;
 
-            foreach (var (pageNum, text, alnum) in pageTexts)
+            foreach (var (pageNum, lines, alnum) in pageLines)
             {
-                var hasImg = imagesByPage.ContainsKey(pageNum);
-                if (alnum > 0)
+                imagesByPage.TryGetValue(pageNum, out var pageCands);
+                var hasImg = pageCands is { Count: > 0 };
+
+                if (alnum > 0 || hasImg)
                 {
-                    readablePages++;
-                    totalAlnum += alnum;
-                    sb.AppendLine($"[Page {pageNum}]");
-                    sb.AppendLine(text);
-                    sb.AppendLine();
-                }
-                else if (hasImg)
-                {
+                    if (alnum > 0) totalAlnum += alnum;
                     readablePages++;
                     sb.AppendLine($"[Page {pageNum}]");
+                    AppendPageWithInlineImageAnchors(sb, lines, pageCands, candidateToRef);
                     sb.AppendLine();
                 }
                 else
@@ -117,7 +200,6 @@ public static class PdfTextExtractor
             }
 
             var full = sb.ToString().Trim();
-
             if (totalAlnum < MinReadableChars && uniqueImages.Count == 0)
                 return new(false, "", "ai.err.scanned", totalPages, readablePages, skippedImagePages, uniqueImages);
 
@@ -136,103 +218,77 @@ public static class PdfTextExtractor
         if (transcriptions.Count == 0)
             return extractedText;
 
-        var byPage = transcriptions
+        var byRef = transcriptions
             .Where(t => !string.IsNullOrWhiteSpace(t.Transcription))
-            .GroupBy(t => t.PageNumber)
-            .OrderBy(g => g.Key)
-            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.IndexOnPage).ToList());
+            .GroupBy(t => t.RefId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-        if (byPage.Count == 0)
+        if (byRef.Count == 0)
             return extractedText;
 
-        if (string.IsNullOrWhiteSpace(extractedText))
-        {
-            var sbAll = new StringBuilder();
-            foreach (var kv in byPage)
+        var usedRefs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // Replace each inline [ImageRef: IMG_k | ...] marker with [ImageRef: ...] + its transcribed content right in-place
+        var merged = Regex.Replace(
+            extractedText ?? "",
+            @"\[ImageRef:\s*(IMG_\d+)\s*\|\s*([^\|\]]*)\|\s*Page\s*(\d+)\s*\]",
+            m =>
             {
-                sbAll.AppendLine($"[Page {kv.Key}]");
-                foreach (var item in kv.Value)
-                {
-                    var label = string.IsNullOrWhiteSpace(item.Caption)
-                        ? $"Figure/Image {item.IndexOnPage}"
-                        : item.Caption.Trim();
-                    sbAll.AppendLine($"[{label}]");
-                    sbAll.AppendLine(item.Transcription.Trim());
-                    sbAll.AppendLine();
-                }
-            }
-            return sbAll.ToString().Trim();
-        }
+                var refId = m.Groups[1].Value.Trim();
+                var markerLine = m.Value;
+                if (!byRef.TryGetValue(refId, out var t))
+                    return markerLine;
 
-        var result = new StringBuilder(extractedText.Length + 2048);
-        var normalized = extractedText.Replace("\r\n", "\n");
-        var lines = normalized.Split('\n');
-        var injectedPages = new HashSet<int>();
-        int? currentPage = null;
+                usedRefs.Add(refId);
+                return BuildAnnotatedBlock(markerLine, t);
+            },
+            RegexOptions.IgnoreCase);
 
-        void FlushPageImages(int pageNum)
+        // Fallback: if any transcription wasn't matched inline, append by page order
+        var remaining = transcriptions
+            .Where(t => !string.IsNullOrWhiteSpace(t.Transcription) && !usedRefs.Contains(t.RefId))
+            .OrderBy(t => t.PageNumber)
+            .ThenBy(t => t.IndexOnPage)
+            .ToList();
+
+        if (remaining.Count > 0)
         {
-            if (!injectedPages.Add(pageNum) || !byPage.TryGetValue(pageNum, out var imgs))
-                return;
-
-            result.AppendLine();
-            foreach (var item in imgs)
+            var sb = new StringBuilder(merged.TrimEnd());
+            foreach (var item in remaining)
             {
-                var label = string.IsNullOrWhiteSpace(item.Caption)
-                    ? $"Figure/Image {item.IndexOnPage}"
+                var cap = string.IsNullOrWhiteSpace(item.Caption)
+                    ? $"Figure/Diagram on Page {item.PageNumber}"
                     : item.Caption.Trim();
-                result.AppendLine($"[Extracted {label} — Page {pageNum}]");
-                result.AppendLine(item.Transcription.Trim());
-                result.AppendLine();
+                var markerLine = $"[ImageRef: {item.RefId} | {cap} | Page {item.PageNumber}]";
+                sb.AppendLine();
+                sb.AppendLine(BuildAnnotatedBlock(markerLine, item));
             }
+            merged = sb.ToString();
         }
 
-        foreach (var line in lines)
-        {
-            var trimmed = line.Trim();
-            if (trimmed.StartsWith("[Page ", StringComparison.Ordinal) && trimmed.EndsWith("]", StringComparison.Ordinal))
-            {
-                if (currentPage is int prevPage)
-                    FlushPageImages(prevPage);
+        return merged.Trim();
+    }
 
-                if (int.TryParse(trimmed[6..^1].Trim(), out var parsedPage))
-                    currentPage = parsedPage;
-                else
-                    currentPage = null;
-            }
-            result.AppendLine(line);
-        }
+    private static string BuildAnnotatedBlock(string markerLine, PdfImageTranscription t)
+    {
+        var cap = string.IsNullOrWhiteSpace(t.Caption)
+            ? $"Figure on Page {t.PageNumber}"
+            : t.Caption.Trim();
 
-        if (currentPage is int lastPage)
-            FlushPageImages(lastPage);
+        var tag = t.HasText
+            ? $"[FIGURE_TEXT {t.RefId} ({cap}) | kind={t.Kind}]"
+            : $"[FIGURE_VISUAL {t.RefId} ({cap}) | kind={t.Kind}]";
 
-        // Append any remaining pages that had no [Page X] header
-        foreach (var kv in byPage)
-        {
-            if (injectedPages.Contains(kv.Key)) continue;
-            result.AppendLine();
-            result.AppendLine($"[Page {kv.Key}]");
-            foreach (var item in kv.Value)
-            {
-                var label = string.IsNullOrWhiteSpace(item.Caption)
-                    ? $"Figure/Image {item.IndexOnPage}"
-                    : item.Caption.Trim();
-                result.AppendLine($"[Extracted {label} — Page {kv.Key}]");
-                result.AppendLine(item.Transcription.Trim());
-                result.AppendLine();
-            }
-        }
-
-        return result.ToString().Trim();
+        return $"{markerLine}\n{tag}\n{t.Transcription.Trim()}\n[/FIGURE]";
     }
 
     public static bool LooksGarbledText(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return false;
-
         var nonWs = 0;
         var validLetters = 0;
         var weird = 0;
+
         foreach (var ch in text)
         {
             if (char.IsWhiteSpace(ch)) continue;
@@ -248,42 +304,48 @@ public static class PdfTextExtractor
         return validLetters < nonWs * 0.45;
     }
 
-    private static string ExtractLayoutText(Page page)
+    private static List<VisualLine> ExtractVisualLines(Page page)
     {
         var words = page.GetWords()?.ToList();
         if (words is null || words.Count == 0)
-            return page.Text?.Trim() ?? "";
+        {
+            var raw = (page.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(raw)) return new List<VisualLine>();
+            return raw.Split('\n')
+                .Select((line, i) => new VisualLine(1000 - i * 12, 1010 - i * 12, line.Trim()))
+                .Where(l => l.Text.Length > 0)
+                .ToList();
+        }
 
-        // Group words top-to-bottom (PDF Y grows upward), then left-to-right per visual row
         var sorted = words
             .OrderByDescending(w => Math.Round(w.BoundingBox.Bottom, 1))
             .ThenBy(w => w.BoundingBox.Left)
             .ToList();
 
-        var lines = new List<List<Word>>();
-        var currentLine = new List<Word>();
+        var rows = new List<List<Word>>();
+        var current = new List<Word>();
         var currentY = sorted[0].BoundingBox.Bottom;
 
         foreach (var w in sorted)
         {
             if (Math.Abs(w.BoundingBox.Bottom - currentY) <= 4.2)
             {
-                currentLine.Add(w);
+                current.Add(w);
             }
             else
             {
-                lines.Add(currentLine);
-                currentLine = new List<Word> { w };
+                rows.Add(current);
+                current = new List<Word> { w };
                 currentY = w.BoundingBox.Bottom;
             }
         }
-        if (currentLine.Count > 0)
-            lines.Add(currentLine);
+        if (current.Count > 0) rows.Add(current);
 
-        var sb = new StringBuilder();
-        foreach (var line in lines)
+        var result = new List<VisualLine>(rows.Count);
+        foreach (var row in rows)
         {
-            var ordered = line.OrderBy(w => w.BoundingBox.Left).ToList();
+            var ordered = row.OrderBy(w => w.BoundingBox.Left).ToList();
+            var sb = new StringBuilder();
             for (var i = 0; i < ordered.Count; i++)
             {
                 if (i > 0)
@@ -292,32 +354,138 @@ public static class PdfTextExtractor
                     var curr = ordered[i];
                     var gap = curr.BoundingBox.Left - prev.BoundingBox.Right;
                     var colGap = Math.Max(18.0, curr.BoundingBox.Height * 1.9);
-                    sb.Append(gap > colGap ? "  |  " : " ");
+                    sb.Append(gap > colGap ? " | " : " ");
                 }
                 sb.Append(ordered[i].Text);
             }
-            sb.AppendLine();
+
+            var text = sb.ToString().Trim();
+            if (text.Length == 0) continue;
+
+            var minBottom = ordered.Min(w => w.BoundingBox.Bottom);
+            var maxTop = ordered.Max(w => w.BoundingBox.Top);
+            result.Add(new VisualLine(minBottom, maxTop, text));
         }
 
-        return sb.ToString().Trim();
+        return result;
+    }
+
+    private static void AppendPageWithInlineImageAnchors(
+        StringBuilder sb,
+        List<VisualLine> lines,
+        List<CandidateImage>? pageCands,
+        Dictionary<CandidateImage, PdfEmbeddedImage> candidateToRef)
+    {
+        if (pageCands is null || pageCands.Count == 0)
+        {
+            foreach (var l in lines)
+                sb.AppendLine(l.Text);
+            return;
+        }
+
+        var remainingImgs = new Queue<CandidateImage>(pageCands);
+
+        foreach (var line in lines)
+        {
+            // Flush images whose bottom edge sits above this text line (meaning the image comes before this line visually)
+            while (remainingImgs.Count > 0 && remainingImgs.Peek().Bottom >= line.Top - 2)
+            {
+                var cand = remainingImgs.Dequeue();
+                if (candidateToRef.TryGetValue(cand, out var emb))
+                    sb.AppendLine($"[ImageRef: {emb.RefId} | {emb.Caption} | Page {emb.PageNumber}]");
+            }
+
+            sb.AppendLine(line.Text);
+        }
+
+        while (remainingImgs.Count > 0)
+        {
+            var cand = remainingImgs.Dequeue();
+            if (candidateToRef.TryGetValue(cand, out var emb))
+                sb.AppendLine($"[ImageRef: {emb.RefId} | {emb.Caption} | Page {emb.PageNumber}]");
+        }
+    }
+
+    private static string? FindBestCaptionForImage(
+        List<VisualLine> lines,
+        double imgBottom,
+        double imgTop,
+        HashSet<int> usedIndices)
+    {
+        // Pass 1: Look strictly BELOW the image (standard academic "Figure N. Title" sits right below image)
+        var bestBelowIdx = -1;
+        var bestBelowDist = double.MaxValue;
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (usedIndices.Contains(i)) continue;
+            var l = lines[i];
+            if (!CaptionRegex.IsMatch(l.Text)) continue;
+
+            // Caption sits below image: l.Top <= imgBottom + 8 and within 65pt below
+            if (l.Top <= imgBottom + 8 && imgBottom - l.Top <= 65)
+            {
+                var dist = Math.Abs(imgBottom - l.Top);
+                if (dist < bestBelowDist)
+                {
+                    bestBelowDist = dist;
+                    bestBelowIdx = i;
+                }
+            }
+        }
+
+        if (bestBelowIdx >= 0)
+        {
+            usedIndices.Add(bestBelowIdx);
+            return lines[bestBelowIdx].Text;
+        }
+
+        // Pass 2: Look right ABOVE the image if caption is placed above
+        var bestAboveIdx = -1;
+        var bestAboveDist = double.MaxValue;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (usedIndices.Contains(i)) continue;
+            var l = lines[i];
+            if (!CaptionRegex.IsMatch(l.Text)) continue;
+
+            if (l.Bottom >= imgTop - 8 && l.Bottom - imgTop <= 55)
+            {
+                var dist = Math.Abs(l.Bottom - imgTop);
+                if (dist < bestAboveDist)
+                {
+                    bestAboveDist = dist;
+                    bestAboveIdx = i;
+                }
+            }
+        }
+
+        if (bestAboveIdx >= 0)
+        {
+            usedIndices.Add(bestAboveIdx);
+            return lines[bestAboveIdx].Text;
+        }
+
+        return null;
     }
 
     private static bool TryDecodeImageBytes(IPdfImage img, out string mimeType, out byte[] bytes)
     {
         try
         {
-            if (img.TryGetPng(out var pngBytes) && pngBytes.Length > 256)
-            {
-                mimeType = "image/png";
-                bytes = pngBytes;
-                return true;
-            }
-
+            // Fast path: prefer raw JPEG stream if embedded as /DCTDecode (0 re-encoding!)
             var raw = img.RawMemory.ToArray();
             if (raw.Length > 256 && raw[0] == 0xFF && raw[1] == 0xD8 && raw[2] == 0xFF)
             {
                 mimeType = "image/jpeg";
                 bytes = raw;
+                return true;
+            }
+
+            if (img.TryGetPng(out var pngBytes) && pngBytes.Length > 256)
+            {
+                mimeType = "image/png";
+                bytes = pngBytes;
                 return true;
             }
         }

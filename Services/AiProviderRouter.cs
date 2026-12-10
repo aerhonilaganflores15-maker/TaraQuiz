@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
@@ -14,16 +13,16 @@ namespace TaraQuiz.Services;
 public sealed class AiSettings
 {
     public int MaxUploadMb { get; set; } = 10;
-    public int MaxNoteChars { get; set; } = 40000;
+    public int MaxNoteChars { get; set; } = 150000;
     public int DailyAiCallLimit { get; set; } = 40;
     public int GuestDailyAiCallLimit { get; set; } = 10;
     public int DailyUploadLimit { get; set; } = 15;
     public int DailyChatLimit { get; set; } = 30;
     public int DailyReviewerExportLimit { get; set; } = 10;
     public int GuestDailyReviewerExportLimit { get; set; } = 5;
-    public int MaxBatchesPerUpload { get; set; } = 8;
+    public int MaxBatchesPerUpload { get; set; } = 28;
     public int MinQuestionsPerBatch { get; set; } = 10;
-    public int MaxQuestionsPerBatch { get; set; } = 18;
+    public int MaxQuestionsPerBatch { get; set; } = 20;
     public int CooldownMinutes { get; set; } = 5;
     public List<AiProviderConfig> Providers { get; set; } = new();
 }
@@ -42,106 +41,129 @@ public sealed record AiCallResult(bool Ok, string Json, string Provider, string 
 
 public sealed class AiProviderRouter
 {
+    private const int VisionBatchSize = 5;
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    private readonly IHttpClientFactory _httpFactory;
-    private readonly IOptionsMonitor<AiSettings> _options;
-    private readonly IServiceScopeFactory _scopes;
-    private readonly ConcurrentDictionary<string, DateTime> _cooldowns = new();
+    private static readonly string[] TimeProbeUrls =
+    {
+        "https://www.google.com/generate_204",
+        "https://www.cloudflare.com/cdn-cgi/trace"
+    };
 
-    // Monotonic anchor synced to real online UTC so changing local Windows clock cannot bypass 12:00 AM Manila reset
-    private readonly SemaphoreSlim _clockLock = new(1, 1);
-    private DateTime _anchoredOnlineUtc;
-    private long _anchoredStopwatchTicks;
-    private long _lastClockSyncTicks;
-    private bool _hasOnlineClockAnchor;
+    private readonly IHttpClientFactory _httpFactory;
+    private readonly IServiceScopeFactory _scopes;
+    private readonly IOptionsMonitor<AiSettings> _options;
+    private readonly ConcurrentDictionary<string, DateTime> _cooldowns = new(StringComparer.OrdinalIgnoreCase);
+
+    private long _lastSyncTicks;
+    private TimeSpan _serverUtcOffset = TimeSpan.Zero;
+    private int _hasOnlineTime;
 
     public AiProviderRouter(
         IHttpClientFactory httpFactory,
-        IOptionsMonitor<AiSettings> options,
-        IServiceScopeFactory scopes)
+        IServiceScopeFactory scopes,
+        IOptionsMonitor<AiSettings> options)
     {
         _httpFactory = httpFactory;
-        _options = options;
         _scopes = scopes;
+        _options = options;
     }
 
     public int GetMaxUploadMb() => Math.Clamp(_options.CurrentValue.MaxUploadMb, 1, 25);
-    public int GetMaxNoteChars() => Math.Clamp(_options.CurrentValue.MaxNoteChars, 5000, 100000);
+    public int GetMaxNoteChars() => Math.Clamp(_options.CurrentValue.MaxNoteChars > 0 ? _options.CurrentValue.MaxNoteChars : 150000, 10000, 150000);
 
     public int EstimateReviewerCalls(int charCount, int imageCount = 0)
     {
-        var textCalls = Math.Clamp((int)Math.Ceiling(Math.Max(1, charCount) / 4500.0), 1, 8);
-        var visionCalls = imageCount > 0 ? Math.Min(3, (imageCount + 5) / 6) : 0;
-        return textCalls + visionCalls;
+        var visionCalls = imageCount > 0
+            ? (int)Math.Ceiling(Math.Min(imageCount, PdfTextExtractor.MaxExtractedImages) / (double)VisionBatchSize)
+            : 0;
+        var textChunks = Math.Clamp((int)Math.Ceiling(Math.Max(1, charCount) / 7000.0), 1, 14);
+        return Math.Max(1, visionCalls + textChunks);
     }
 
     public int EstimateQuizMaxCalls(int charCount, int imageCount = 0)
     {
+        var visionCalls = imageCount > 0
+            ? (int)Math.Ceiling(Math.Min(imageCount, PdfTextExtractor.MaxExtractedImages) / (double)VisionBatchSize)
+            : 0;
         var cfg = _options.CurrentValue;
-        var maxBatches = Math.Clamp(cfg.MaxBatchesPerUpload, 1, 12);
-        var batchCalls = Math.Clamp((int)Math.Ceiling(Math.Max(1, charCount) / 4500.0), 1, maxBatches);
-        var visionCalls = imageCount > 0 ? Math.Min(3, (imageCount + 5) / 6) : 0;
-        return batchCalls + visionCalls;
+        var maxBatches = Math.Clamp(cfg.MaxBatchesPerUpload > 0 ? cfg.MaxBatchesPerUpload : 28, 1, 30);
+        var chunks = Math.Clamp((int)Math.Ceiling(Math.Max(1, charCount) / 5500.0), 1, maxBatches);
+        return Math.Max(1, visionCalls + chunks);
     }
 
     // -----------------------------------------------------------------------
-    // Online Manila Time (UTC+8) & Daily AI Call Quota
+    // Authoritative Online Time -> Asia/Manila (UTC+8) 12:00 AM Reset
     // -----------------------------------------------------------------------
-
     public async Task<DateTime> GetOnlineUtcNowAsync(CancellationToken ct = default)
     {
-        var nowTicks = Stopwatch.GetTimestamp();
-        if (_hasOnlineClockAnchor)
+        var lastTicks = Interlocked.Read(ref _lastSyncTicks);
+        var elapsed = new TimeSpan(DateTime.UtcNow.Ticks - lastTicks);
+
+        if (Volatile.Read(ref _hasOnlineTime) == 1 && elapsed >= TimeSpan.Zero && elapsed < TimeSpan.FromMinutes(15))
+            return DateTime.UtcNow + _serverUtcOffset;
+
+        var fetched = await FetchOnlineUtcAsync(ct);
+        if (fetched.HasValue)
         {
-            var ageSeconds = (nowTicks - _lastClockSyncTicks) / (double)Stopwatch.Frequency;
-            if (ageSeconds is >= 0 and < 600)
+            var localNow = DateTime.UtcNow;
+            _serverUtcOffset = fetched.Value - localNow;
+            Interlocked.Exchange(ref _lastSyncTicks, localNow.Ticks);
+            Volatile.Write(ref _hasOnlineTime, 1);
+            return fetched.Value;
+        }
+
+        if (Volatile.Read(ref _hasOnlineTime) == 1)
+            return DateTime.UtcNow + _serverUtcOffset;
+
+        return DateTime.UtcNow;
+    }
+
+    private async Task<DateTime?> FetchOnlineUtcAsync(CancellationToken ct)
+    {
+        var client = _httpFactory.CreateClient("AiProvider");
+
+        foreach (var url in TimeProbeUrls)
+        {
+            try
             {
-                var elapsedSinceAnchor = (nowTicks - _anchoredStopwatchTicks) / (double)Stopwatch.Frequency;
-                return _anchoredOnlineUtc.AddSeconds(Math.Max(0, elapsedSinceAnchor));
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(3));
+                using var req = new HttpRequestMessage(HttpMethod.Head, url);
+                using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token);
+                if (res.Headers.Date is DateTimeOffset serverDate)
+                    return serverDate.UtcDateTime;
+            }
+            catch
+            {
+                // Try next source
             }
         }
 
-        await _clockLock.WaitAsync(ct);
         try
         {
-            nowTicks = Stopwatch.GetTimestamp();
-            if (_hasOnlineClockAnchor)
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(3));
+            var raw = await client.GetStringAsync("https://1.1.1.1/cdn-cgi/trace", timeoutCts.Token);
+            foreach (var line in raw.Split('\n'))
             {
-                var ageSeconds = (nowTicks - _lastClockSyncTicks) / (double)Stopwatch.Frequency;
-                if (ageSeconds is >= 0 and < 600)
+                if (line.StartsWith("ts=", StringComparison.OrdinalIgnoreCase) &&
+                    double.TryParse(line[3..].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var unixSec))
                 {
-                    var elapsedSinceAnchor = (nowTicks - _anchoredStopwatchTicks) / (double)Stopwatch.Frequency;
-                    return _anchoredOnlineUtc.AddSeconds(Math.Max(0, elapsedSinceAnchor));
+                    return DateTimeOffset.FromUnixTimeMilliseconds((long)(unixSec * 1000.0)).UtcDateTime;
                 }
             }
-
-            var fetched = await FetchOnlineUtcAsync(ct);
-            if (fetched is DateTime onlineUtc)
-            {
-                _anchoredOnlineUtc = onlineUtc;
-                _anchoredStopwatchTicks = Stopwatch.GetTimestamp();
-                _lastClockSyncTicks = _anchoredStopwatchTicks;
-                _hasOnlineClockAnchor = true;
-                return onlineUtc;
-            }
-
-            if (_hasOnlineClockAnchor)
-            {
-                _lastClockSyncTicks = Stopwatch.GetTimestamp();
-                var elapsedSinceAnchor = (_lastClockSyncTicks - _anchoredStopwatchTicks) / (double)Stopwatch.Frequency;
-                return _anchoredOnlineUtc.AddSeconds(Math.Max(0, elapsedSinceAnchor));
-            }
-
-            return DateTime.UtcNow;
         }
-        finally
+        catch
         {
-            _clockLock.Release();
+            // Caller handles fallback
         }
+
+        return null;
     }
 
     public async Task<(DateTime StartUtc, DateTime EndUtc, TimeSpan UntilReset)> GetManilaTodayWindowAsync(CancellationToken ct = default)
@@ -187,7 +209,6 @@ public sealed class AiProviderRouter
     // -----------------------------------------------------------------------
     // AI Text / JSON Calls
     // -----------------------------------------------------------------------
-
     public Task<AiCallResult> CompleteJsonAsync(
         string? userId,
         string systemPrompt,
@@ -215,9 +236,11 @@ public sealed class AiProviderRouter
         var active = configured
             .Where(p => !_cooldowns.TryGetValue(p.Name, out var until) || until <= now)
             .ToList();
+
         if (active.Count == 0) active = configured;
 
         var errors = new List<string>();
+
         foreach (var provider in active)
         {
             try
@@ -245,66 +268,183 @@ public sealed class AiProviderRouter
     }
 
     // -----------------------------------------------------------------------
-    // Gemini Multimodal Vision OCR for PDF Embedded Code/Diagram Images
+    // Parallel Multimodal Vision OCR + Text-vs-Photo Detection for PDF Images
     // -----------------------------------------------------------------------
-
     public async Task<List<PdfImageTranscription>> TranscribePdfImagesAsync(
         string? userId,
         IReadOnlyList<PdfEmbeddedImage> images,
         string lang = "en",
         CancellationToken ct = default)
     {
-        var results = new List<PdfImageTranscription>();
-        if (images.Count == 0) return results;
+        if (images.Count == 0) return new List<PdfImageTranscription>();
 
         var cfg = _options.CurrentValue;
-        var geminiProviders = cfg.Providers
-            .Where(p => p.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase) &&
-                        !string.IsNullOrWhiteSpace(p.ApiKey) &&
-                        !string.IsNullOrWhiteSpace(p.Model))
-            .ToList();
+        var visionProviders = BuildVisionProviders(cfg);
+        if (visionProviders.Count == 0) return new List<PdfImageTranscription>();
 
-        if (geminiProviders.Count == 0)
-            return results;
+        var capped = images.Take(PdfTextExtractor.MaxExtractedImages).ToList();
+        var batches = new List<List<PdfEmbeddedImage>>();
+        for (var i = 0; i < capped.Count; i += VisionBatchSize)
+            batches.Add(capped.Skip(i).Take(VisionBatchSize).ToList());
 
-        const int batchSize = 6;
-        for (var offset = 0; offset < images.Count && offset < 18; offset += batchSize)
+        var gate = new SemaphoreSlim(3, 3);
+        var tasks = batches.Select(async batch =>
         {
-            var batch = images.Skip(offset).Take(batchSize).ToList();
-            var parsedBatch = await TranscribeVisionBatchAsync(userId, geminiProviders, batch, cfg.CooldownMinutes, ct);
-            if (parsedBatch.Count > 0)
-                results.AddRange(parsedBatch);
+            await gate.WaitAsync(ct);
+            try
+            {
+                return await TranscribeVisionBatchAsync(userId, visionProviders, batch, cfg.CooldownMinutes, ct);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }).ToList();
+
+        var batchResults = await Task.WhenAll(tasks);
+        return batchResults
+            .SelectMany(x => x)
+            .OrderBy(x => x.PageNumber)
+            .ThenBy(x => x.IndexOnPage)
+            .ToList();
+    }
+
+    private static List<AiProviderConfig> BuildVisionProviders(AiSettings cfg)
+    {
+        var list = new List<AiProviderConfig>();
+
+        foreach (var p in cfg.Providers.Where(p => !string.IsNullOrWhiteSpace(p.ApiKey) && !string.IsNullOrWhiteSpace(p.Model)))
+        {
+            if (p.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase))
+            {
+                // If alias is gemini-flash-latest, prefer concrete fast vision models first
+                if (p.Model.Equals("gemini-flash-latest", StringComparison.OrdinalIgnoreCase))
+                {
+                    list.Add(new AiProviderConfig { Name = p.Name, Kind = p.Kind, Endpoint = p.Endpoint, Model = "gemini-2.5-flash", ApiKey = p.ApiKey });
+                    list.Add(new AiProviderConfig { Name = p.Name + "-2.0", Kind = p.Kind, Endpoint = p.Endpoint, Model = "gemini-2.0-flash", ApiKey = p.ApiKey });
+                }
+                else
+                {
+                    list.Add(p);
+                }
+            }
+            else if (p.Name.Contains("Groq", StringComparison.OrdinalIgnoreCase))
+            {
+                list.Add(new AiProviderConfig
+                {
+                    Name = p.Name + "-vision",
+                    Kind = p.Kind,
+                    Endpoint = p.Endpoint,
+                    Model = "meta-llama/llama-4-scout-17b-16e-instruct",
+                    ApiKey = p.ApiKey
+                });
+            }
+            else if (p.Name.Contains("Mistral", StringComparison.OrdinalIgnoreCase) ||
+                     p.Name.Contains("OpenRouter", StringComparison.OrdinalIgnoreCase) ||
+                     p.Model.Contains("vision", StringComparison.OrdinalIgnoreCase) ||
+                     p.Model.Contains("pixtral", StringComparison.OrdinalIgnoreCase) ||
+                     p.Model.Contains("gemini", StringComparison.OrdinalIgnoreCase))
+            {
+                list.Add(p);
+            }
         }
 
-        return results;
+        return list;
     }
 
     private async Task<List<PdfImageTranscription>> TranscribeVisionBatchAsync(
         string? userId,
-        List<AiProviderConfig> geminiProviders,
+        List<AiProviderConfig> providers,
         List<PdfEmbeddedImage> batch,
         int cooldownMinutes,
         CancellationToken ct)
     {
-        var parts = new List<object>();
         var manifest = new StringBuilder();
-        manifest.AppendLine("Transcribe EVERY attached PDF figure/image COMPLETELY and VERBATIM.");
-        manifest.AppendLine("CRITICAL RULES:");
-        manifest.AppendLine("- Preserve ALL source code lines, keywords, class/method/variable names, brackets, indentation, symbols, math formulas, table cells, and diagram labels verbatim.");
-        manifest.AppendLine("- Wrap multi-line source code inside triple backticks (``` ... ```) so exact formatting is kept.");
-        manifest.AppendLine("- Do NOT summarize, skip lines, or paraphrase.");
-        manifest.AppendLine("- Return STRICT JSON only:");
-        manifest.AppendLine("""{ "items": [ { "index": 0, "caption": "Figure title/file name if visible", "transcription": "verbatim text/code/table" } ] }""");
+        manifest.AppendLine("Analyze EVERY attached PDF image carefully and return STRICT JSON.");
+        manifest.AppendLine("STEP 1 — CLASSIFY EACH IMAGE:");
+        manifest.AppendLine("- Determine \"hasText\": true if the image shows source code, a table, formulas, labeled diagram, UI screenshot with text, or scanned text; false if it is purely a decorative/illustrative photo or artwork with NO meaningful study text.");
+        manifest.AppendLine("- Set \"kind\": \"code\" | \"table\" | \"diagram\" | \"photo\".");
+        manifest.AppendLine("STEP 2 — EXTRACT VERBATIM CONTENT:");
+        manifest.AppendLine("- If hasText=true: set \"transcription\" to ALL verbatim code lines, class/method/variable names, operators, table rows, formulas, or diagram labels visible inside the image (wrap code inside ```csharp ... ``` or ``` ... ```). Also summarize briefly in 1 sentence what it shows if helpful.");
+        manifest.AppendLine("- If hasText=false (pure photo/illustration): set \"transcription\" to a crisp 1-sentence description of what the image depicts visually; do NOT invent code or words.");
+        manifest.AppendLine("""Return STRICT JSON only: { "items": [ { "refId": "IMG_1", "hasText": true, "kind": "code", "caption": "title inside image or null", "transcription": "..." } ] }""");
         manifest.AppendLine();
-        manifest.AppendLine("IMAGE MANIFEST:");
-
+        manifest.AppendLine("IMAGE MANIFEST (in exact attachment order):");
         for (var i = 0; i < batch.Count; i++)
         {
             var img = batch[i];
-            manifest.AppendLine($"- index {i}: Page {img.PageNumber}, Image #{img.IndexOnPage}");
+            manifest.AppendLine($"- #{i}: refId={img.RefId}, Page {img.PageNumber}, KnownCaption=\"{img.Caption}\"");
         }
 
-        parts.Add(new { text = manifest.ToString() });
+        const string sysPrompt =
+            "You are a high-precision OCR, code/table transcriber, and visual classifier. Always distinguish images containing readable text/code/diagrams from plain visual photos. Return valid JSON only.";
+
+        var now = DateTime.UtcNow;
+        var active = providers
+            .Where(p => !_cooldowns.TryGetValue("vis:" + p.Name, out var until) || until <= now)
+            .ToList();
+        if (active.Count == 0) active = providers;
+
+        foreach (var provider in active)
+        {
+            try
+            {
+                var (rawText, tokens) = provider.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
+                    ? await CallGeminiVisionAsync(provider, sysPrompt, manifest.ToString(), batch, ct)
+                    : await CallOpenAiVisionAsync(provider, sysPrompt, manifest.ToString(), batch, ct);
+
+                var cleaned = StripMarkdownFences(rawText);
+                var parsed = JsonSerializer.Deserialize<VisionResponseJson>(cleaned, JsonOpts);
+                if (parsed?.Items is null || parsed.Items.Count == 0)
+                    continue;
+
+                await LogUsageAsync(userId, provider.Name, ClampModel($"[vision] {provider.Model}"), tokens);
+
+                var mapped = new List<PdfImageTranscription>();
+                for (var i = 0; i < parsed.Items.Count; i++)
+                {
+                    var item = parsed.Items[i];
+                    var src = batch.FirstOrDefault(b => b.RefId.Equals(item.RefId, StringComparison.OrdinalIgnoreCase))
+                              ?? (item.Index >= 0 && item.Index < batch.Count ? batch[item.Index] : (i < batch.Count ? batch[i] : null));
+
+                    if (src is null || string.IsNullOrWhiteSpace(item.Transcription))
+                        continue;
+
+                    var caption = !string.IsNullOrWhiteSpace(src.Caption) && !src.Caption.StartsWith("Figure/Diagram on Page", StringComparison.OrdinalIgnoreCase)
+                        ? src.Caption
+                        : item.Caption?.Trim();
+
+                    var kind = string.IsNullOrWhiteSpace(item.Kind) ? "code" : item.Kind.Trim().ToLowerInvariant();
+                    mapped.Add(new PdfImageTranscription(
+                        src.RefId,
+                        src.PageNumber,
+                        src.IndexOnPage,
+                        caption ?? src.Caption,
+                        item.Transcription.Trim(),
+                        item.HasText,
+                        kind));
+                }
+
+                if (mapped.Count > 0)
+                    return mapped;
+            }
+            catch (Exception ex) when (ex is ProviderCallException or TaskCanceledException or HttpRequestException or JsonException)
+            {
+                _cooldowns["vis:" + provider.Name] = DateTime.UtcNow.AddMinutes(Math.Max(1, cooldownMinutes));
+            }
+        }
+
+        return new List<PdfImageTranscription>();
+    }
+
+    private async Task<(string Text, int Tokens)> CallGeminiVisionAsync(
+        AiProviderConfig provider,
+        string sysPrompt,
+        string manifest,
+        List<PdfEmbeddedImage> batch,
+        CancellationToken ct)
+    {
+        var parts = new List<object> { new { text = manifest } };
         foreach (var img in batch)
         {
             parts.Add(new
@@ -317,152 +457,102 @@ public sealed class AiProviderRouter
             });
         }
 
-        const string sysPrompt =
-            "You are a high-precision OCR & code/diagram transcriber. Output exact verbatim text, code, tables, and equations from images in strict JSON.";
-
-        foreach (var provider in geminiProviders)
-        {
-            try
-            {
-                var client = _httpFactory.CreateClient("AiProvider");
-                var url = $"{provider.Endpoint.TrimEnd('/')}/models/{provider.Model}:generateContent?key={provider.ApiKey}";
-                var body = new
-                {
-                    systemInstruction = new { parts = new[] { new { text = sysPrompt } } },
-                    contents = new[] { new { role = "user", parts } },
-                    generationConfig = new
-                    {
-                        temperature = 0.1,
-                        maxOutputTokens = 8192,
-                        responseMimeType = "application/json"
-                    }
-                };
-
-                using var req = new HttpRequestMessage(HttpMethod.Post, url)
-                {
-                    Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
-                };
-                using var res = await client.SendAsync(req, ct);
-                var raw = await res.Content.ReadAsStringAsync(ct);
-                if (!res.IsSuccessStatusCode)
-                    throw new ProviderCallException($"HTTP {(int)res.StatusCode}: {Shorten(raw)}");
-
-                using var doc = JsonDocument.Parse(raw);
-                var jsonText = doc.RootElement
-                    .GetProperty("candidates")[0]
-                    .GetProperty("content")
-                    .GetProperty("parts")[0]
-                    .GetProperty("text")
-                    .GetString() ?? "";
-
-                var tokens = 0;
-                if (doc.RootElement.TryGetProperty("usageMetadata", out var usage) &&
-                    usage.TryGetProperty("totalTokenCount", out var total))
-                    tokens = total.GetInt32();
-
-                var cleaned = StripMarkdownFences(jsonText);
-                var parsed = ParseVisionJson(cleaned);
-                if (parsed is null || parsed.Items.Count == 0)
-                    continue;
-
-                await LogUsageAsync(userId, provider.Name, ClampModel($"[vision] {provider.Model}"), tokens);
-
-                var mapped = new List<PdfImageTranscription>();
-                foreach (var item in parsed.Items)
-                {
-                    if (item.Index < 0 || item.Index >= batch.Count) continue;
-                    if (string.IsNullOrWhiteSpace(item.Transcription)) continue;
-                    var src = batch[item.Index];
-                    mapped.Add(new PdfImageTranscription(
-                        src.PageNumber,
-                        src.IndexOnPage,
-                        (item.Caption ?? "").Trim(),
-                        item.Transcription.Trim()));
-                }
-                return mapped;
-            }
-            catch (Exception ex) when (ex is ProviderCallException or TaskCanceledException or HttpRequestException or JsonException)
-            {
-                _cooldowns[provider.Name] = DateTime.UtcNow.AddMinutes(Math.Max(1, cooldownMinutes));
-            }
-        }
-
-        return new List<PdfImageTranscription>();
-    }
-
-    private static VisionResponseJson? ParseVisionJson(string json)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<VisionResponseJson>(json, JsonOpts);
-        }
-        catch
-        {
-            var start = json.IndexOf('{');
-            var end = json.LastIndexOf('}');
-            if (start >= 0 && end > start)
-            {
-                try
-                {
-                    return JsonSerializer.Deserialize<VisionResponseJson>(json[start..(end + 1)], JsonOpts);
-                }
-                catch { }
-            }
-            return null;
-        }
-    }
-
-    // -----------------------------------------------------------------------
-    // Provider Implementations & Logging
-    // -----------------------------------------------------------------------
-
-    private async Task<DateTime?> FetchOnlineUtcAsync(CancellationToken ct)
-    {
         var client = _httpFactory.CreateClient("AiProvider");
-
-        string[] urls =
+        var url = $"{provider.Endpoint.TrimEnd('/')}/models/{provider.Model}:generateContent?key={provider.ApiKey}";
+        var body = new
         {
-            "https://www.google.com/generate_204",
-            "https://1.1.1.1/cdn-cgi/trace"
+            systemInstruction = new { parts = new[] { new { text = sysPrompt } } },
+            contents = new[] { new { role = "user", parts } },
+            generationConfig = new
+            {
+                temperature = 0.1,
+                maxOutputTokens = 8192,
+                responseMimeType = "application/json"
+            }
         };
 
-        foreach (var url in urls)
+        using var req = new HttpRequestMessage(HttpMethod.Post, url)
         {
-            try
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+        };
+
+        using var res = await client.SendAsync(req, ct);
+        var raw = await res.Content.ReadAsStringAsync(ct);
+        if (!res.IsSuccessStatusCode)
+            throw new ProviderCallException($"HTTP {(int)res.StatusCode}: {Shorten(raw)}");
+
+        using var doc = JsonDocument.Parse(raw);
+        var text = doc.RootElement
+            .GetProperty("candidates")[0]
+            .GetProperty("content")
+            .GetProperty("parts")[0]
+            .GetProperty("text")
+            .GetString() ?? "";
+
+        var tokens = 0;
+        if (doc.RootElement.TryGetProperty("usageMetadata", out var usage) &&
+            usage.TryGetProperty("totalTokenCount", out var total))
+            tokens = total.GetInt32();
+
+        return (text, tokens);
+    }
+
+    private async Task<(string Text, int Tokens)> CallOpenAiVisionAsync(
+        AiProviderConfig provider,
+        string sysPrompt,
+        string manifest,
+        List<PdfEmbeddedImage> batch,
+        CancellationToken ct)
+    {
+        var contentParts = new List<object> { new { type = "text", text = manifest } };
+        foreach (var img in batch)
+        {
+            var dataUrl = $"data:{img.MimeType};base64,{Convert.ToBase64String(img.Bytes)}";
+            contentParts.Add(new
             {
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeoutCts.CancelAfter(TimeSpan.FromSeconds(3));
-                using var req = new HttpRequestMessage(HttpMethod.Head, url);
-                using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token);
-                if (res.Headers.Date is DateTimeOffset serverDate)
-                    return serverDate.UtcDateTime;
-            }
-            catch
-            {
-                // Fallback to next time source
-            }
+                type = "image_url",
+                image_url = new { url = dataUrl }
+            });
         }
 
-        try
+        var client = _httpFactory.CreateClient("AiProvider");
+        var body = new
         {
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(3));
-            var raw = await client.GetStringAsync("https://1.1.1.1/cdn-cgi/trace", timeoutCts.Token);
-            foreach (var line in raw.Split('\n'))
+            model = provider.Model,
+            temperature = 0.1,
+            max_tokens = 8192,
+            response_format = new { type = "json_object" },
+            messages = new object[]
             {
-                if (line.StartsWith("ts=", StringComparison.OrdinalIgnoreCase) &&
-                    double.TryParse(line[3..].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var unixSec))
-                {
-                    return DateTimeOffset.FromUnixTimeMilliseconds((long)(unixSec * 1000.0)).UtcDateTime;
-                }
+                new { role = "system", content = sysPrompt },
+                new { role = "user", content = contentParts }
             }
-        }
-        catch
-        {
-            // Offline fallback handled by caller
-        }
+        };
 
-        return null;
+        using var req = new HttpRequestMessage(HttpMethod.Post, provider.Endpoint)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+        };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", provider.ApiKey);
+
+        using var res = await client.SendAsync(req, ct);
+        var raw = await res.Content.ReadAsStringAsync(ct);
+        if (!res.IsSuccessStatusCode)
+            throw new ProviderCallException($"HTTP {(int)res.StatusCode}: {Shorten(raw)}");
+
+        using var doc = JsonDocument.Parse(raw);
+        var text = doc.RootElement
+            .GetProperty("choices")[0]
+            .GetProperty("message")
+            .GetProperty("content")
+            .GetString() ?? "";
+
+        var tokens = 0;
+        if (doc.RootElement.TryGetProperty("usage", out var usage) &&
+            usage.TryGetProperty("total_tokens", out var total))
+            tokens = total.GetInt32();
+
+        return (text, tokens);
     }
 
     private async Task<(string Text, int Tokens)> CallGeminiAsync(
@@ -498,9 +588,9 @@ public sealed class AiProviderRouter
         {
             Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
         };
+
         using var res = await client.SendAsync(req, ct);
         var raw = await res.Content.ReadAsStringAsync(ct);
-
         if (!res.IsSuccessStatusCode)
             throw new ProviderCallException($"HTTP {(int)res.StatusCode}: {Shorten(raw)}");
 
@@ -556,6 +646,7 @@ public sealed class AiProviderRouter
         {
             new { role = "system", content = systemPrompt }
         };
+
         foreach (var h in history)
         {
             messages.Add(new
@@ -567,6 +658,7 @@ public sealed class AiProviderRouter
         messages.Add(new { role = "user", content = userPrompt });
 
         var temp = history.Count > 0 ? 0.45 : 0.2;
+
         object body = (useJsonMode, includeMaxTokens) switch
         {
             (true, true) => new { model = p.Model, temperature = temp, max_tokens = 8192, response_format = new { type = "json_object" }, messages },
@@ -591,6 +683,7 @@ public sealed class AiProviderRouter
         var onlineNow = await GetOnlineUtcNowAsync();
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
         db.AiUsageLogs.Add(new AiUsageLog
         {
             UserId = userId,
@@ -643,7 +736,10 @@ public sealed class AiProviderRouter
 
     private sealed class VisionItemJson
     {
+        public string? RefId { get; set; }
         public int Index { get; set; }
+        public bool HasText { get; set; } = true;
+        public string? Kind { get; set; }
         public string? Caption { get; set; }
         public string? Transcription { get; set; }
     }

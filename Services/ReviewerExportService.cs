@@ -1,44 +1,34 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using TaraQuiz.Data;
+using TaraQuiz.Models;
 
 namespace TaraQuiz.Services;
 
 public sealed class ReviewerExportService
 {
     public const int GuestMaxSavedReviewers = 3;
-    private const int MaxCharsPerCall = 4500;
-    private const int MaxChunksPerReviewer = 8;
-    private const int MinNotesChars = 80;
+    private const int MaxCharsPerCall = 7200;
+    private const int MaxChunksPerReviewer = 12;
 
+    private static readonly ConcurrentDictionary<string, CachedReviewerDoc> Cache = new();
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    private static readonly ConcurrentDictionary<string, CachedReviewerDoc> Cache = new();
-
     private readonly IServiceScopeFactory _scopes;
     private readonly AiProviderRouter _router;
-    private readonly IOptionsMonitor<AiSettings> _options;
 
-    public ReviewerExportService(
-        IServiceScopeFactory scopes,
-        AiProviderRouter router,
-        IOptionsMonitor<AiSettings> options)
+    public ReviewerExportService(IServiceScopeFactory scopes, AiProviderRouter router)
     {
         _scopes = scopes;
         _router = router;
-        _options = options;
     }
-
-    // -----------------------------------------------------------------------
-    // Synced Daily AI Call Quota & Guest Storage Cap
-    // -----------------------------------------------------------------------
 
     public Task<(int UsedToday, int Limit, bool IsGuest)> GetDailyUsageAsync(string userId)
         => _router.GetDailyAiCallQuotaAsync(userId);
@@ -53,16 +43,13 @@ public sealed class ReviewerExportService
             .Select(u => u.IsGuestAccount)
             .FirstOrDefaultAsync();
 
-        var count = await db.StudyReviewers.AsNoTracking()
-            .CountAsync(r => r.UserId == userId);
-
+        var count = await db.StudyReviewers.CountAsync(r => r.UserId == userId);
         return (count, isGuest ? GuestMaxSavedReviewers : null);
     }
 
     // -----------------------------------------------------------------------
-    // Saved Reviewers CRUD (Zero AI Calls)
+    // Saved Reviewers Hub CRUD
     // -----------------------------------------------------------------------
-
     public async Task<List<SavedReviewerSummary>> GetAllAsync(string userId)
     {
         using var scope = _scopes.CreateScope();
@@ -71,33 +58,23 @@ public sealed class ReviewerExportService
         var rows = await db.StudyReviewers.AsNoTracking()
             .Where(r => r.UserId == userId)
             .OrderByDescending(r => r.UpdatedAt)
-            .ThenByDescending(r => r.Id)
-            .Select(r => new
-            {
+            .ToListAsync();
+
+        return rows.Select(r =>
+        {
+            var secs = ParseSections(r.SectionsJson);
+            return new SavedReviewerSummary(
                 r.Id,
                 r.Title,
                 r.SubjectName,
-                r.SubjectColor,
+                string.IsNullOrWhiteSpace(r.SubjectColor) ? "#0f766e" : r.SubjectColor,
                 r.SourceType,
                 r.Language,
                 r.DetailLevel,
-                r.SectionsJson,
+                secs.Count,
                 r.CreatedAt,
-                r.UpdatedAt
-            })
-            .ToListAsync();
-
-        return rows.Select(r => new SavedReviewerSummary(
-            r.Id,
-            r.Title,
-            r.SubjectName,
-            string.IsNullOrWhiteSpace(r.SubjectColor) ? "#0f766e" : r.SubjectColor,
-            r.SourceType,
-            r.Language,
-            r.DetailLevel,
-            ParseSections(r.SectionsJson).Count,
-            r.CreatedAt,
-            r.UpdatedAt)).ToList();
+                r.UpdatedAt);
+        }).ToList();
     }
 
     public async Task<SavedReviewerDetail?> GetByIdAsync(string userId, int reviewerId)
@@ -168,11 +145,73 @@ public sealed class ReviewerExportService
         await db.SaveChangesAsync();
         return true;
     }
+    public async Task<ReviewerGenerateResult> GenerateTopicReviewerFromChatAsync(
+        string userId,
+        string topic,
+        string? subject,
+        string? customTitle,
+        string lang,
+        string detailLevel,
+        CancellationToken ct = default)
+    {
+        var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
+        var cleanTopic = (topic ?? "").Trim();
+        if (cleanTopic.Length < 2)
+        {
+            return new(false, null, null, 0, 1,
+                isPh ? "Pakisabi ang paksa para sa reviewer." : "Please specify a topic for the reviewer.");
+        }
+
+        if (ContentSafetyFilter.CheckInput(cleanTopic) != SafetyOutcome.Safe ||
+            (!string.IsNullOrWhiteSpace(subject) && ContentSafetyFilter.CheckInput(subject) != SafetyOutcome.Safe) ||
+            (!string.IsNullOrWhiteSpace(customTitle) && ContentSafetyFilter.CheckInput(customTitle) != SafetyOutcome.Safe))
+        {
+            return new(false, null, null, 0, 1, Strings.Get("chat.safety.blocked", isPh ? "ph" : "en"));
+        }
+
+        var (savedCount, savedLimit) = await GetReviewerQuotaAsync(userId);
+        if (savedLimit is int gl && savedCount >= gl)
+            return new(false, null, null, 0, gl, "GUEST_REVIEWER_LIMIT");
+
+        var cleanSubject = (subject ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(cleanSubject))
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var existingSubjects = await db.QuestionSets.AsNoTracking()
+                .Where(q => q.CreatedByUserId == userId && q.Topic != null && q.Topic.Subject != null)
+                .Select(q => q.Topic!.Subject!.Name)
+                .Concat(db.StudyReviewers.AsNoTracking().Where(r => r.UserId == userId).Select(r => r.SubjectName))
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct()
+                .ToListAsync(ct);
+
+            cleanSubject = existingSubjects.FirstOrDefault(s =>
+                cleanTopic.Contains(s, StringComparison.OrdinalIgnoreCase)) ?? "";
+        }
+
+        var topicPrompt = $"""
+            TOPIC REQUEST: {cleanTopic}
+            {(string.IsNullOrWhiteSpace(customTitle) ? "" : $"REQUESTED TITLE: {customTitle.Trim()}")}
+            {(string.IsNullOrWhiteSpace(cleanSubject) ? "" : $"SUBJECT: {cleanSubject}")}
+
+            Create a comprehensive, student-friendly, well-structured study reviewer handout covering all essential concepts, clear definitions, step-by-step explanations, rules, comparisons, formulas or syntax (if applicable), and quick takeaways for this topic. Do NOT include a References or Bibliography section.
+            """;
+
+        return await GenerateFromNotesAsync(
+            userId,
+            "Chat",
+            customTitle ?? "",
+            cleanSubject,
+            topicPrompt,
+            lang,
+            detailLevel,
+            null);
+    }
 
     // -----------------------------------------------------------------------
-    // 1) Generate & Save Zero-Loss Reviewer from Existing Subject Quizzes
+    // 1) Generate & Save Reviewer from Library Subject Quizzes
     // -----------------------------------------------------------------------
-
     public async Task<ReviewerGenerateResult> GenerateFromSubjectAsync(
         string userId,
         string? subjectKey,
@@ -183,11 +222,13 @@ public sealed class ReviewerExportService
     {
         var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
 
-        if (!string.IsNullOrWhiteSpace(customTitle) &&
-            ContentSafetyFilter.CheckInput(customTitle) != SafetyOutcome.Safe)
+        var (savedCount, savedLimit) = await GetReviewerQuotaAsync(userId);
+        if (savedLimit is int sl && savedCount >= sl)
         {
             return new(false, null, null, 0, 1,
-                isPh ? "Hindi pinapayagan ang ganyang pamagat." : "Please use an appropriate reviewer title.");
+                isPh
+                    ? $"Hanggang {sl} saved reviewers lang ang puwede sa Guest account. Mag-sign up nang libre para sa unlimited storage!"
+                    : $"Guest accounts can save up to {sl} reviewers. Sign up free for unlimited storage!");
         }
 
         var (used, limit, isGuest) = await _router.GetDailyAiCallQuotaAsync(userId);
@@ -197,33 +238,23 @@ public sealed class ReviewerExportService
             return new(false, null, null, used, limit, msg);
         }
 
-        var (savedCount, savedLimit) = await GetReviewerQuotaAsync(userId);
-        if (savedLimit is int gl && savedCount >= gl)
-        {
-            return new(false, null, null, used, limit,
-                isPh
-                    ? $"Hanggang {gl} saved reviewers lang ang puwede sa Guest account. Mag-bura ng luma o mag-sign up nang libre!"
-                    : $"Guest accounts can save up to {gl} reviewers. Delete one or sign up free for unlimited storage!");
-        }
-
-        var targetSubject = (subjectKey ?? "").Trim();
         string resolvedSubjectName;
-        string resolvedColor;
+        string resolvedColor = "#0f766e";
         List<string> sourceChunks;
 
         using (var scope = _scopes.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var targetSubject = string.IsNullOrWhiteSpace(subjectKey) ? null : subjectKey.Trim();
 
             var query = db.QuestionSets
                 .AsNoTracking()
                 .Where(qs => qs.CreatedByUserId == userId);
 
-            if (string.IsNullOrEmpty(targetSubject))
+            if (targetSubject is null)
             {
-                query = query.Where(qs => qs.Topic == null || qs.Topic.Subject == null || string.IsNullOrWhiteSpace(qs.Topic.Subject.Name));
-                resolvedSubjectName = isPh ? "Walang Subject" : "Uncategorized";
-                resolvedColor = "#0f766e";
+                query = query.Where(qs => qs.Topic == null || qs.Topic.Subject == null);
+                resolvedSubjectName = Strings.Get("library.nosubject", lang);
             }
             else
             {
@@ -258,40 +289,53 @@ public sealed class ReviewerExportService
             return new(false, null, null, used, limit, msg);
         }
 
+        var chunkResults = new (bool Ok, string Title, string Overview, List<ReviewerSection> Sections, string? Error)[sourceChunks.Count];
+        var gate = new SemaphoreSlim(3, 3);
+
+        var tasks = Enumerable.Range(0, sourceChunks.Count).Select(async i =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var prefix = i == 0 ? "[reviewer] " : "[reviewer-chunk] ";
+                chunkResults[i] = await CallReviewerAiAsync(
+                    userId, sourceChunks[i], resolvedSubjectName, isSubjectSource: true,
+                    lang, detailLevel, prefix, Array.Empty<string>(), i, sourceChunks.Count, ct);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }).ToList();
+
+        await Task.WhenAll(tasks);
+
         var allSections = new List<ReviewerSection>();
         var finalTitle = "";
         var finalOverview = "";
-        var coveredTopics = new List<string>();
 
-        for (var i = 0; i < sourceChunks.Count; i++)
+        for (var i = 0; i < chunkResults.Length; i++)
         {
-            var prefix = i == 0 ? "[reviewer] " : "[reviewer-chunk] ";
-            var chunkLabel = sourceChunks.Count > 1
-                ? $"{resolvedSubjectName} (Part {i + 1} of {sourceChunks.Count})"
-                : resolvedSubjectName;
-
-            var (ok, t, ov, secs, err) = await CallReviewerAiAsync(
-                userId, sourceChunks[i], chunkLabel, isSubjectSource: true,
-                lang, detailLevel, prefix, coveredTopics, i, sourceChunks.Count, ct);
-
-            if (!ok)
+            var r = chunkResults[i];
+            if (!r.Ok)
             {
-                if (i == 0)
+                if (i == 0 && allSections.Count == 0)
                 {
                     var (curUsed, curLimit, _) = await _router.GetDailyAiCallQuotaAsync(userId);
-                    return new(false, null, null, curUsed, curLimit, err);
+                    return new(false, null, null, curUsed, curLimit, r.Error);
                 }
-                break;
+                continue;
             }
 
-            if (i == 0)
-            {
-                finalTitle = t;
-                finalOverview = ov;
-            }
-            allSections.AddRange(secs);
-            coveredTopics.AddRange(secs.Select(s => s.Topic));
+            if (string.IsNullOrWhiteSpace(finalTitle) && !string.IsNullOrWhiteSpace(r.Title))
+                finalTitle = r.Title;
+            if (string.IsNullOrWhiteSpace(finalOverview) && !string.IsNullOrWhiteSpace(r.Overview))
+                finalOverview = r.Overview;
+
+            allSections.AddRange(r.Sections);
         }
+
+        allSections = MergeAndCleanSections(allSections);
 
         if (allSections.Count == 0)
         {
@@ -302,12 +346,9 @@ public sealed class ReviewerExportService
 
         if (!string.IsNullOrWhiteSpace(customTitle))
             finalTitle = customTitle.Trim();
-        if (string.IsNullOrWhiteSpace(finalTitle))
-            finalTitle = $"{resolvedSubjectName} — Study Reviewer";
-        if (finalTitle.Length > 180) finalTitle = finalTitle[..180];
+        finalTitle = CleanReviewerTitle(finalTitle, resolvedSubjectName);
 
         var onlineNow = await _router.GetOnlineUtcNowAsync(ct);
-
         SavedReviewerDetail saved;
         using (var scope = _scopes.CreateScope())
         {
@@ -321,7 +362,7 @@ public sealed class ReviewerExportService
                 SourceType = "Subject",
                 Language = isPh ? "ph" : "en",
                 DetailLevel = string.Equals(detailLevel, "detailed", StringComparison.OrdinalIgnoreCase) ? "detailed" : "concise",
-                Overview = finalOverview,
+                Overview = CleanReviewerProse(finalOverview),
                 SectionsJson = JsonSerializer.Serialize(allSections),
                 CreatedAt = onlineNow,
                 UpdatedAt = onlineNow
@@ -336,9 +377,8 @@ public sealed class ReviewerExportService
     }
 
     // -----------------------------------------------------------------------
-    // 2) Generate & Save Zero-Loss Reviewer from PDF or Pasted Notes (+ Vision OCR)
+    // 2) Generate & Save Zero-Loss Reviewer from PDF or Pasted Notes (+ Vision OCR & Embedded Figures)
     // -----------------------------------------------------------------------
-
     public Task<ReviewerGenerateResult> GenerateFromNotesAsync(
         string userId,
         string sourceType,
@@ -378,55 +418,47 @@ public sealed class ReviewerExportService
         {
             return new(false, null, null, 0, 1,
                 isPh
-                    ? "Mukhang garbled o sirang encoding ang teksto ng file na ito."
-                    : "The extracted text looks garbled or uses unsupported font encoding.");
+                    ? "Mukhang garbled o sirang encoding ang teksto ng PDF na ito."
+                    : "The extracted PDF text looks garbled or uses unsupported font encoding.");
         }
 
-        if (!hasImages && trimmedRaw.Count(char.IsLetterOrDigit) < MinNotesChars)
+        if (!hasImages && trimmedRaw.Count(char.IsLetterOrDigit) < PdfTextExtractor.MinReadableChars)
         {
             return new(false, null, null, 0, 1,
                 isPh
-                    ? "Masyadong maikli ang notes o PDF text. Maglagay ng mas kumpletong aralin (kahit 2-3 pangungusap)."
-                    : "The notes or PDF text are too short. Please provide more study material (at least a few sentences).");
+                    ? "Masyadong maikli o walang mabasang teksto sa notes mo."
+                    : "Your notes don't have enough readable study text.");
         }
 
         if (!string.IsNullOrWhiteSpace(trimmedRaw))
         {
             var safety = ContentSafetyFilter.CheckInput(trimmedRaw);
             if (safety == SafetyOutcome.SupportiveAdultHelp)
-                return new(false, null, null, 0, 1, Strings.Get("chat.safety.support", isPh ? "ph" : "en"));
+                return new(false, null, null, 0, 1, Strings.Get("chat.safety.support", lang));
             if (safety == SafetyOutcome.Blocked)
                 return new(false, null, null, 0, 1,
-                    isPh ? "May hindi angkop na salita o utos sa inilagay na text." : "Please remove inappropriate words or unsafe instructions from your notes.");
-        }
-
-        if ((!string.IsNullOrWhiteSpace(customTitle) && ContentSafetyFilter.CheckInput(customTitle) != SafetyOutcome.Safe) ||
-            (!string.IsNullOrWhiteSpace(subjectInput) && ContentSafetyFilter.CheckInput(subjectInput) != SafetyOutcome.Safe))
-        {
-            return new(false, null, null, 0, 1,
-                isPh ? "May hindi angkop na salita sa pamagat o subject." : "Please remove inappropriate words from your title or subject.");
+                    isPh ? "May hindi angkop na salita sa inilagay na notes." : "Please remove inappropriate words or unsafe instructions.");
         }
 
         var (savedCount, savedLimit) = await GetReviewerQuotaAsync(userId);
-        if (savedLimit is int gl && savedCount >= gl)
+        if (savedLimit is int sl && savedCount >= sl)
         {
-            var (curUsed, curLimit, _) = await _router.GetDailyAiCallQuotaAsync(userId);
-            return new(false, null, null, curUsed, curLimit,
+            return new(false, null, null, 0, 1,
                 isPh
-                    ? $"Hanggang {gl} saved reviewers lang ang puwede sa Guest account. Mag-bura ng luma o mag-sign up nang libre!"
-                    : $"Guest accounts can save up to {gl} reviewers. Delete one or sign up free for unlimited storage!");
+                    ? $"Hanggang {sl} saved reviewers lang ang puwede sa Guest account. Mag-sign up nang libre para sa unlimited storage!"
+                    : $"Guest accounts can save up to {sl} reviewers. Sign up free for unlimited storage!");
         }
 
         var (used, limit, isGuest) = await _router.GetDailyAiCallQuotaAsync(userId);
         var estimatedNeeded = _router.EstimateReviewerCalls(trimmedRaw.Length, pdfImages?.Count ?? 0);
         var remaining = Math.Max(0, limit - used);
-        if (remaining < 1 || (remaining < estimatedNeeded && remaining < 2))
+
+        if (remaining <= 0)
         {
-            var msg = BuildQuotaMessage(isPh, isGuest, limit, estimatedNeeded, remaining);
+            var msg = BuildQuotaMessage(isPh, isGuest, limit, estimatedNeeded, 0);
             return new(false, null, null, used, limit, msg);
         }
 
-        // Step A: Transcribe embedded PDF figure/code/table images via Gemini Vision when present
         var combinedRaw = trimmedRaw;
         if (hasImages)
         {
@@ -435,89 +467,100 @@ public sealed class ReviewerExportService
                 combinedRaw = PdfTextExtractor.MergeVisionTranscriptions(trimmedRaw, visionItems);
         }
 
-        var cleanText = NormalizeNotes(combinedRaw, maxLen: 60000);
-        if (cleanText.Count(char.IsLetterOrDigit) < MinNotesChars)
+        // Remove trailing References / Bibliography before chunking (user requested NO References section)
+        combinedRaw = StripTrailingReferencesBlock(combinedRaw);
+
+        var notes = NormalizeNotes(combinedRaw, maxChars + 50000);
+        if (notes.Count(char.IsLetterOrDigit) < PdfTextExtractor.MinReadableChars)
         {
-            var (curUsed, curLimit, _) = await _router.GetDailyAiCallQuotaAsync(userId);
-            return new(false, null, null, curUsed, curLimit,
+            return new(false, null, null, used, limit,
                 isPh
-                    ? "Hindi makakuha ng sapat na teksto mula sa PDF o images na ito."
-                    : "Could not extract enough readable study text from this file.");
+                    ? "Walang sapat na teksto o malinaw na larawan na makuha mula sa file."
+                    : "Not enough readable study text or clear figures could be extracted from this file.");
         }
 
-        var chunks = SplitIntoChunks(cleanText, MaxChunksPerReviewer);
+        var chunks = SplitIntoChunks(notes, MaxChunksPerReviewer);
+        var (curUsedAfterVis, curLimitAfterVis, curIsGuest) = await _router.GetDailyAiCallQuotaAsync(userId);
+        var curRem = Math.Max(0, curLimitAfterVis - curUsedAfterVis);
 
-        var (usedAfterVision, limitAfterVision, _) = await _router.GetDailyAiCallQuotaAsync(userId);
-        var remainingForChunks = Math.Max(0, limitAfterVision - usedAfterVision);
-        if (remainingForChunks < chunks.Count)
+        if (curRem < chunks.Count)
         {
-            var msg = BuildQuotaMessage(isPh, isGuest, limitAfterVision, chunks.Count, remainingForChunks);
-            return new(false, null, null, usedAfterVision, limitAfterVision, msg);
+            var msg = BuildQuotaMessage(isPh, curIsGuest, curLimitAfterVis, chunks.Count, curRem);
+            return new(false, null, null, curUsedAfterVis, curLimitAfterVis, msg);
         }
 
-        var cleanSubject = (subjectInput ?? "").Trim();
-        if (cleanSubject.Length == 0)
-            cleanSubject = isPh ? "Pangkalahatang Aralin" : "General Study";
+        var cleanSubject = string.IsNullOrWhiteSpace(subjectInput)
+            ? (isPh ? "Pangkalahatang Aralin" : "General Study")
+            : subjectInput.Trim();
         if (cleanSubject.Length > 120) cleanSubject = cleanSubject[..120];
 
+        var chunkResults = new (bool Ok, string Title, string Overview, List<ReviewerSection> Sections, string? Error)[chunks.Count];
+        var gate = new SemaphoreSlim(3, 3);
+
+        var tasks = Enumerable.Range(0, chunks.Count).Select(async i =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var prefix = i == 0 ? "[reviewer] " : "[reviewer-chunk] ";
+                chunkResults[i] = await CallReviewerAiAsync(
+                    userId, chunks[i], cleanSubject, isSubjectSource: false,
+                    lang, detailLevel, prefix, Array.Empty<string>(), i, chunks.Count, ct);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }).ToList();
+
+        await Task.WhenAll(tasks);
+
         var allSections = new List<ReviewerSection>();
+        var sectionChunkIndices = new List<int>();
         var finalTitle = "";
         var finalOverview = "";
-        var coveredTopics = new List<string>();
+        string? firstErr = null;
 
-        for (var i = 0; i < chunks.Count; i++)
+        for (var i = 0; i < chunkResults.Length; i++)
         {
-            var prefix = i == 0 ? "[reviewer] " : "[reviewer-chunk] ";
-            var chunkLabel = chunks.Count > 1
-                ? $"{cleanSubject} (Part {i + 1} of {chunks.Count})"
-                : cleanSubject;
-
-            var (ok, t, ov, secs, err) = await CallReviewerAiAsync(
-                userId, chunks[i], chunkLabel, isSubjectSource: false,
-                lang, detailLevel, prefix, coveredTopics, i, chunks.Count, ct);
-
-            if (!ok)
+            var r = chunkResults[i];
+            if (!r.Ok)
             {
-                if (i == 0)
-                {
-                    var (curUsed, curLimit, _) = await _router.GetDailyAiCallQuotaAsync(userId);
-                    return new(false, null, null, curUsed, curLimit,
-                        err ?? (isPh ? "Hindi ma-generate ang reviewer ngayon. Pakisubukan ulit." : "Could not generate the reviewer right now. Please try again."));
-                }
-                break;
+                firstErr ??= r.Error;
+                continue;
             }
 
-            if (i == 0)
+            if (string.IsNullOrWhiteSpace(finalTitle) && !string.IsNullOrWhiteSpace(r.Title))
+                finalTitle = r.Title;
+            if (string.IsNullOrWhiteSpace(finalOverview) && !string.IsNullOrWhiteSpace(r.Overview))
+                finalOverview = r.Overview;
+
+            foreach (var sec in r.Sections)
             {
-                finalTitle = t;
-                finalOverview = ov;
+                allSections.Add(sec);
+                sectionChunkIndices.Add(i);
             }
-            allSections.AddRange(secs);
-            coveredTopics.AddRange(secs.Select(s => s.Topic));
         }
 
         if (allSections.Count == 0)
         {
             var (curUsed, curLimit, _) = await _router.GetDailyAiCallQuotaAsync(userId);
             return new(false, null, null, curUsed, curLimit,
-                isPh ? "Walang nabuong sections mula sa notes. Pakisubukan ulit." : "Could not organize sections from those notes. Please try again.");
+                firstErr ?? (isPh ? "Walang nabuong sections. Pakisubukan ulit." : "Could not generate reviewer sections. Please try again."));
         }
+
+        // Attach actual embedded PDF figure images cleanly (1 copy max, numeric order)
+        if (hasImages)
+            allSections = AttachFiguresToSections(allSections, sectionChunkIndices, chunks, pdfImages!);
+
+        // Clean leaked IMG_x / placeholder strings & merge split duplicate headings
+        allSections = MergeAndCleanSections(allSections);
 
         if (!string.IsNullOrWhiteSpace(customTitle))
             finalTitle = customTitle.Trim();
-        if (string.IsNullOrWhiteSpace(finalTitle))
-            finalTitle = $"{cleanSubject} — Study Reviewer";
-        if (finalTitle.Length > 180) finalTitle = finalTitle[..180];
-
-        var normalizedSource = sourceType?.ToLowerInvariant() switch
-        {
-            "pdf" => "Pdf",
-            "chat" => "Chat",
-            _ => "Paste"
-        };
+        finalTitle = CleanReviewerTitle(finalTitle, cleanSubject);
 
         var onlineNow = await _router.GetOnlineUtcNowAsync(ct);
-
         SavedReviewerDetail saved;
         using (var scope = _scopes.CreateScope())
         {
@@ -529,10 +572,10 @@ public sealed class ReviewerExportService
                 Title = finalTitle,
                 SubjectName = cleanSubject,
                 SubjectColor = color,
-                SourceType = normalizedSource,
+                SourceType = sourceType.Equals("Pdf", StringComparison.OrdinalIgnoreCase) ? "Pdf" : "Paste",
                 Language = isPh ? "ph" : "en",
                 DetailLevel = string.Equals(detailLevel, "detailed", StringComparison.OrdinalIgnoreCase) ? "detailed" : "concise",
-                Overview = finalOverview,
+                Overview = CleanReviewerProse(finalOverview),
                 SectionsJson = JsonSerializer.Serialize(allSections),
                 CreatedAt = onlineNow,
                 UpdatedAt = onlineNow
@@ -547,32 +590,25 @@ public sealed class ReviewerExportService
     }
 
     // -----------------------------------------------------------------------
-    // 3) Create Reviewer from Topic via TaraOwl Chat
+    // 3) Generate & Save Reviewer Directly from TaraOwl AI Chat
     // -----------------------------------------------------------------------
-
     public async Task<ReviewerGenerateResult> GenerateTopicReviewerFromChatAsync(
         string userId,
         string topic,
-        string? subject,
-        string? customTitle,
+        string? preferredSubject,
         string lang,
         string detailLevel,
         CancellationToken ct = default)
     {
         var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
-        var cleanTopic = (topic ?? "").Trim();
 
-        if (cleanTopic.Length < 2)
+        var (savedCount, savedLimit) = await GetReviewerQuotaAsync(userId);
+        if (savedLimit is int sl && savedCount >= sl)
         {
             return new(false, null, null, 0, 1,
-                isPh ? "Pakisabi ang paksa para sa reviewer." : "Please specify a topic for the reviewer.");
-        }
-
-        if (ContentSafetyFilter.CheckInput(cleanTopic) != SafetyOutcome.Safe ||
-            (!string.IsNullOrWhiteSpace(subject) && ContentSafetyFilter.CheckInput(subject) != SafetyOutcome.Safe) ||
-            (!string.IsNullOrWhiteSpace(customTitle) && ContentSafetyFilter.CheckInput(customTitle) != SafetyOutcome.Safe))
-        {
-            return new(false, null, null, 0, 1, Strings.Get("chat.safety.blocked", isPh ? "ph" : "en"));
+                isPh
+                    ? $"Hanggang {sl} saved reviewers lang ang puwede sa Guest account. Mag-sign up nang libre para sa unlimited storage!"
+                    : $"Guest accounts can save up to {sl} reviewers. Sign up free for unlimited storage!");
         }
 
         var (used, limit, isGuest) = await _router.GetDailyAiCallQuotaAsync(userId);
@@ -582,59 +618,27 @@ public sealed class ReviewerExportService
             return new(false, null, null, used, limit, msg);
         }
 
-        var (savedCount, savedLimit) = await GetReviewerQuotaAsync(userId);
-        if (savedLimit is int gl && savedCount >= gl)
-            return new(false, null, null, used, limit, "GUEST_REVIEWER_LIMIT");
+        var finalSubject = string.IsNullOrWhiteSpace(preferredSubject)
+            ? (isPh ? "Pangkalahatang Aralin" : "General Study")
+            : preferredSubject.Trim();
+        if (finalSubject.Length > 120) finalSubject = finalSubject[..120];
 
-        var cleanSubject = (subject ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(cleanSubject))
-        {
-            using var scope = _scopes.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var existingSubjects = await db.QuestionSets.AsNoTracking()
-                .Where(q => q.CreatedByUserId == userId && q.Topic != null && q.Topic.Subject != null)
-                .Select(q => q.Topic!.Subject!.Name)
-                .Concat(db.StudyReviewers.AsNoTracking().Where(r => r.UserId == userId).Select(r => r.SubjectName))
-                .Where(s => !string.IsNullOrWhiteSpace(s))
-                .Distinct()
-                .ToListAsync(ct);
-
-            cleanSubject = existingSubjects.FirstOrDefault(s =>
-                cleanTopic.Contains(s, StringComparison.OrdinalIgnoreCase)) ?? "";
-        }
-
-        var topicPrompt = $"""
-            TOPIC REQUEST: {cleanTopic}
-            {(string.IsNullOrWhiteSpace(customTitle) ? "" : $"REQUESTED TITLE: {customTitle.Trim()}")}
-            {(string.IsNullOrWhiteSpace(cleanSubject) ? "" : $"SUBJECT: {cleanSubject}")}
-
-            Create a comprehensive, well-structured study reviewer handout covering all essential concepts, definitions, historical/scientific/technical details, formulas or syntax (if applicable), comparisons, and exam takeaways for this topic.
-            """;
-
-        var label = string.IsNullOrWhiteSpace(cleanSubject) ? cleanTopic : cleanSubject;
-        var (ok, aiTitle, overview, sections, err) = await CallReviewerAiAsync(
-            userId, topicPrompt, label, isSubjectSource: false,
-            lang, detailLevel, "[chat-reviewer] ", Array.Empty<string>(), 0, 1, ct);
+        var promptText = $"STUDENT REQUESTED STUDY REVIEWER TOPIC:\n{topic}\n\nProvide a complete, clear, student-friendly, accurate study reviewer covering definitions, rules, examples, formulas/code (if applicable), and quick takeaways.";
+        var (ok, title, overview, sections, err) = await CallReviewerAiAsync(
+            userId, promptText, finalSubject, isSubjectSource: false,
+            lang, detailLevel, "[reviewer-chat] ", Array.Empty<string>(), 0, 1, ct);
 
         if (!ok || sections.Count == 0)
         {
             var (curUsed, curLimit, _) = await _router.GetDailyAiCallQuotaAsync(userId);
             return new(false, null, null, curUsed, curLimit,
-                err ?? (isPh ? "Hindi nagawa ang reviewer ngayon. Pakisubukan ulit." : "Could not create the reviewer right now."));
+                err ?? (isPh ? "Hindi nagawa ang reviewer ngayon. Pakisubukan ulit." : "Could not generate reviewer right now. Please try again."));
         }
 
-        var finalTitle = !string.IsNullOrWhiteSpace(customTitle)
-            ? customTitle.Trim()
-            : (!string.IsNullOrWhiteSpace(aiTitle) ? aiTitle : cleanTopic);
-        if (finalTitle.Length > 180) finalTitle = finalTitle[..180];
-
-        var finalSubject = string.IsNullOrWhiteSpace(cleanSubject)
-            ? (isPh ? "Pangkalahatang Aralin" : "General Study")
-            : cleanSubject;
-        if (finalSubject.Length > 120) finalSubject = finalSubject[..120];
+        sections = MergeAndCleanSections(sections);
+        var finalTitle = CleanReviewerTitle(title, topic);
 
         var onlineNow = await _router.GetOnlineUtcNowAsync(ct);
-
         SavedReviewerDetail saved;
         using (var scope = _scopes.CreateScope())
         {
@@ -649,7 +653,7 @@ public sealed class ReviewerExportService
                 SourceType = "Chat",
                 Language = isPh ? "ph" : "en",
                 DetailLevel = string.Equals(detailLevel, "detailed", StringComparison.OrdinalIgnoreCase) ? "detailed" : "concise",
-                Overview = overview,
+                Overview = CleanReviewerProse(overview),
                 SectionsJson = JsonSerializer.Serialize(sections),
                 CreatedAt = onlineNow,
                 UpdatedAt = onlineNow
@@ -664,9 +668,8 @@ public sealed class ReviewerExportService
     }
 
     // -----------------------------------------------------------------------
-    // 4) Append / Merge Additional Content into an Existing Reviewer (TaraOwl Chat)
+    // 4) Append / Merge Additional Content Into an Existing Saved Reviewer
     // -----------------------------------------------------------------------
-
     public Task<ReviewerGenerateResult> AppendToExistingReviewerFromChatAsync(
         string userId,
         int reviewerId,
@@ -734,59 +737,17 @@ public sealed class ReviewerExportService
         }
 
         foreach (var ns in newSections)
-        {
-            var matchIdx = currentSections.FindIndex(s =>
-                s.Topic.Equals(ns.Topic, StringComparison.OrdinalIgnoreCase));
+            currentSections.Add(ns);
 
-            if (matchIdx >= 0)
-            {
-                var cur = currentSections[matchIdx];
-                var mergedPoints = new List<ReviewerKeyPoint>(cur.KeyPoints);
-                foreach (var kp in ns.KeyPoints)
-                {
-                    if (!mergedPoints.Any(m =>
-                            m.Term.Equals(kp.Term, StringComparison.OrdinalIgnoreCase) &&
-                            m.Detail.Equals(kp.Detail, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        mergedPoints.Add(kp);
-                    }
-                }
-
-                var mergedTips = new List<string>(cur.Takeaways);
-                foreach (var tip in ns.Takeaways)
-                {
-                    if (!mergedTips.Any(m => m.Equals(tip, StringComparison.OrdinalIgnoreCase)))
-                        mergedTips.Add(tip);
-                }
-
-                var mergedSummary = string.IsNullOrWhiteSpace(cur.Summary)
-                    ? ns.Summary
-                    : (string.IsNullOrWhiteSpace(ns.Summary) || cur.Summary.Contains(ns.Summary, StringComparison.OrdinalIgnoreCase)
-                        ? cur.Summary
-                        : $"{cur.Summary} {ns.Summary}");
-
-                currentSections[matchIdx] = cur with
-                {
-                    Summary = mergedSummary,
-                    KeyPoints = mergedPoints,
-                    Takeaways = mergedTips
-                };
-            }
-            else
-            {
-                currentSections.Add(ns);
-            }
-        }
+        currentSections = MergeAndCleanSections(currentSections);
 
         var onlineNow = await _router.GetOnlineUtcNowAsync(ct);
-
         SavedReviewerDetail saved;
         using (var scope = _scopes.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var tracked = await db.StudyReviewers
                 .FirstOrDefaultAsync(r => r.Id == reviewerId && r.UserId == userId, ct);
-
             if (tracked is null)
             {
                 var (curUsed, curLimit, _) = await _router.GetDailyAiCallQuotaAsync(userId);
@@ -794,10 +755,10 @@ public sealed class ReviewerExportService
             }
 
             if (string.IsNullOrWhiteSpace(tracked.Overview) && !string.IsNullOrWhiteSpace(newOverview))
-                tracked.Overview = newOverview;
-
+                tracked.Overview = CleanReviewerProse(newOverview);
             tracked.SectionsJson = JsonSerializer.Serialize(currentSections);
             tracked.UpdatedAt = onlineNow;
+
             await db.SaveChangesAsync(ct);
             saved = ToDetail(tracked);
         }
@@ -809,7 +770,6 @@ public sealed class ReviewerExportService
     // -----------------------------------------------------------------------
     // Permanent PDF-Only Export (ZERO AI Calls)
     // -----------------------------------------------------------------------
-
     public async Task<(byte[] Bytes, string ContentType, string FileName)?> BuildSavedDownloadFileAsync(
         string userId, int reviewerId, string format = "pdf")
     {
@@ -867,82 +827,91 @@ public sealed class ReviewerExportService
     }
 
     // -----------------------------------------------------------------------
-    // Zero-Loss AI Prompt & Parsing
+    // Student-Friendly, Zero-Loss AI Prompt & Parsing (Detailed & Concise)
     // -----------------------------------------------------------------------
-
     private async Task<(bool Ok, string Title, string Overview, List<ReviewerSection> Sections, string? Error)> CallReviewerAiAsync(
         string userId,
-        string sourceMaterial,
+        string chunkText,
         string subjectLabel,
         bool isSubjectSource,
         string lang,
         string detailLevel,
         string logPrefix,
-        IReadOnlyList<string> previousTopics,
+        IReadOnlyList<string> alreadyCoveredTopics,
         int chunkIndex,
         int totalChunks,
         CancellationToken ct)
     {
         var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
-        var isDetailed = string.Equals(detailLevel, "detailed", StringComparison.OrdinalIgnoreCase);
-
         var langRule = isPh
-            ? "Write explanations clearly in natural, student-friendly Filipino / Taglish while keeping exact English technical terms, code syntax, formulas, and citations intact."
-            : "Write in clear, crisp, student-friendly English while keeping all technical terms, code syntax, formulas, and citations intact.";
+            ? "Write clear, encouraging, student-friendly explanations in Filipino/Taglish (keep technical/programming terms, keywords, code, and table values exact)."
+            : "Write clear, encouraging, student-friendly explanations in English that are easy to understand and enjoyable to study.";
 
+        var isDetailed = string.Equals(detailLevel, "detailed", StringComparison.OrdinalIgnoreCase);
         var depthRule = isDetailed
-            ? "DETAILED STUDY GUIDE MODE (ZERO COMPRESSION): Organize EVERY paragraph, definition, rule, code snippet, table comparison, walkthrough explanation, example, citation (e.g. '(Harwani, 2015)'), and reference entry from the source without omitting or shortening ANYTHING. Explain step-by-step how each code figure works."
-            : "CONCISE KEY POINTS MODE (ZERO OMISSION): Organize EVERY single fact, term, syntax pattern, code listing, formula, table comparison, and rule as crisp, scannable bullets—keep bullets clean and direct, WITHOUT dropping any topic, figure, or table row from the source.";
+            ? """
+              STUDY STYLE — DETAILED STUDY GUIDE:
+              - Reorganize concepts into clean, logical sections following the exact handout flow (never jump around or repeat an earlier section).
+              - Give clear, full, student-friendly explanations of WHY and HOW every concept, syntax rule, table comparison, and Figure works so a student truly understands it without dry copy-pasted boilerplate.
+              - Include ALL code snippets/examples wrapped inside triple backticks (```csharp ... ``` or ``` ... ```), and add a brief plain-English walkthrough bullet for every Figure explaining what classes/methods do.
+              - Every comparison or multi-column table in the notes MUST be converted into a clean Markdown pipe table (`| Col 1 | Col 2 |`) inside `keyPoints` ("term": "Table Name", "detail": "| Col 1 | Col 2 |\n| --- | --- |\n| ... |").
+              """
+            : """
+              STUDY STYLE — CONCISE KEY POINTS (COMPLETE & STUDENT-FRIENDLY):
+              - Keep every point crisp, scannable, and easy to study quickly — DO NOT write long essays, and DO NOT rush or skip ANY topic!
+              - CRITICAL: You MUST include EVERY SINGLE topic, subtopic, table, AND figure present in this excerpt (e.g., if Event Handling, Event Declaration, and Event Accessors appear, create separate clear sections for them — NEVER skip topics or dump later figures into an earlier section!).
+              - Every section MUST have a crisp 1-sentence plain-English `summary`, clear `keyPoints` covering all syntax/rules/examples cleanly, a compact Markdown pipe table if a table appears, AND 1 short bullet explaining each Figure in that section so the student still understands what the Figure image demonstrates!
+              """;
 
-        var continuityNote = chunkIndex > 0 && previousTopics.Count > 0
-            ? $"This is chunk {chunkIndex + 1} of {totalChunks}. Topics already covered in earlier chunks: [{string.Join(", ", previousTopics.TakeLast(8))}]. Do NOT repeat those earlier sections—organize ALL content inside THIS chunk cleanly."
-            : $"This is chunk 1 of {totalChunks}.";
+        var continuityNote = totalChunks > 1
+            ? $"You are organizing Segment {chunkIndex + 1} of {totalChunks} of the document. Cover ALL topics appearing in THIS segment cleanly without inventing a '(Part 1)' suffix on the reviewer title."
+            : "Cover 100% of the topics in the material cleanly. Do NOT add '(Part 1)' to the title.";
 
-        var sysPrompt = $$"""
-            You are TaraOwl, a STRICT ZERO-LOSS academic study-guide organizer.
-            Transform the user's {{(isSubjectSource ? "subject quiz bank" : "study module, handout, topic, or notes")}} into a clean, complete, well-structured STUDY REVIEWER HANDOUT.
+        var coveredHint = alreadyCoveredTopics.Count > 0
+            ? $"Already covered topics (do not duplicate): {string.Join(", ", alreadyCoveredTopics)}"
+            : "";
 
-            CRITICAL ZERO-LOSS RULES:
-            1. DO NOT output quiz questions, Q&A tests, multiple choices, or blanks. Convert everything into declarative study notes, syntax guides, comparisons, code listings, and takeaways.
-            2. NO CONTENT LOSS / NO COMPRESSION: Preserve 100% of every topic, subtopic, definition, rule, step-by-step explanation, author citation (e.g. `(Harwani, 2015)`), code example, syntax pattern, table row, formula, date, and reference list present in the SOURCE MATERIAL.
-            3. KEEP EXACT NAMES & CODE: NEVER invent generic replacement identifiers or rename the source's classes, methods, or variables (e.g. keep `Formula.getSum`, `delegateAddition`, `DisplayOutput<X>`, `ISampleInterface`, `EventClass`, `EventDelegate`, `EventAccessorClass`, `CalculateSumEvent`, `addNumbers`, etc. exactly as written in the source!).
-            4. CODE & MATH FORMATTING:
-               - Wrap short inline code/identifiers/keywords in single backticks: `code`.
-               - Put complete multi-line code examples inside triple backticks with newlines inside `detail`: ```csharp\n...\n``` so line breaks and indentation are preserved!
-               - Keep exact math formulas/operators clearly (`sqrt(x)`, `x^2`, `<=`, `>=`, `!=`, `+=`, `-=`).
-            5. TABLES & FIGURES: If the source has a comparison table (such as Table 1) or code figures (Figure 1, Figure 2, ...), include a clear section/keyPoints preserving EVERY row and EVERY figure's full code and explanation!
-            6. EXHAUSTIVE SECTIONS & KEYPOINTS: Create a separate section for every heading/subtopic in this chunk, and include AS MANY `keyPoints` (e.g. 5 to 20+) as required so ZERO facts or lines are left out.
+        var sourceKindNote = isSubjectSource
+            ? "The input is verified quiz items & explanations. Synthesize into cohesive study sections."
+            : "The input is student study material (notes + inline `[ImageRef: IMG_k | caption | Page N]` + `[FIGURE_TEXT IMG_k ...]` or `[FIGURE_VISUAL ...]`).";
+
+        var sys = $$"""
+            You are TaraOwl, TaraQuiz's friendly expert study-guide architect.
+            {{sourceKindNote}}
+
+            CRITICAL QUALITY & COMPLETENESS RULES:
+            1. ZERO TOPIC LOSS: Organize 100% of the topics, rules, syntax, code blocks, comparison tables, and figures present in the material in natural logical order.
+            2. DO NOT INCLUDE REFERENCES: Strictly EXCLUDE any bibliography / "REFERENCES:" / book-list section (e.g., Deitel, Doyle, Gaddis, Harwani, Miles). Do NOT create a References section.
+            3. TABLES: Whenever the material contains a comparison/data table (like Table 1), ALWAYS include the FULL table as a valid Markdown pipe table (`| Header A | Header B |\n| --- | --- |\n| ... | ... |`). NEVER write "not included in excerpt" or "not provided in source".
+            4. FIGURES & `[ImageRef: IMG_k ...]`: Attach the matching `IMG_k` IDs in `"imageRefs": ["IMG_1"]` ONLY to the section where that figure belongs! NEVER write raw `"See image reference IMG_k"` text inside `summary` or `detail` — instead write a clear explanation of what Figure N shows.
+            5. {{depthRule}}
+            6. {{langRule}}
             7. {{continuityNote}}
-            8. {{langRule}}
-            9. {{depthRule}}
-
-            Return STRICT JSON only:
+            {{coveredHint}}
+            8. Output STRICT JSON only:
             {
-              "title": "Clean Descriptive Reviewer Title",
-              "overview": "2-4 sentence overview summarizing all topics in the material.",
+              "title": "Clean concise study guide title (NO '(Part 1)')",
+              "overview": "2-sentence student-friendly overview of what this guide covers",
               "sections": [
                 {
-                  "topic": "Exact Topic or Subtopic Heading",
-                  "summary": "Clear summary of this topic preserving key context and citations.",
+                  "topic": "Clear Topic Heading (no leading number)",
+                  "summary": "Clear, student-friendly explanation of the core idea",
                   "keyPoints": [
-                    { "term": "Concept, Syntax, Figure, or Comparison Row", "detail": "Complete explanation, rule, or ```code block```" }
+                    { "term": "Subtopic / Syntax / Figure / Table Name", "detail": "Clear explanation, `inline code`, ```code block```, or Markdown pipe table" }
                   ],
-                  "takeaways": [
-                    "Key exam rule, distinction, or must-remember takeaway"
-                  ]
+                  "imageRefs": ["IMG_1"],
+                  "takeaways": ["Memorable exam tip or key takeaway"]
                 }
               ]
             }
             """;
 
-        var userPrompt = $"Subject / Label: {subjectLabel}\n\nSOURCE MATERIAL:\n{sourceMaterial}";
-        var ai = await _router.CompleteChatJsonAsync(userId, sysPrompt, Array.Empty<ChatTurn>(), userPrompt, logPrefix, ct);
-        if (!ai.Ok)
-            return (false, "", "", new(), isPh
-                ? "Hindi ma-contact ang AI ngayon. Pakisubukan ulit mamaya."
-                : $"Could not generate reviewer right now ({ai.Error}).");
+        var user = $"SUBJECT: {subjectLabel}\n\nSTUDY MATERIAL:\n{chunkText}";
+        var res = await _router.CompleteChatJsonAsync(userId, sys, Array.Empty<ChatTurn>(), user, logPrefix, ct);
+        if (!res.Ok)
+            return (false, "", "", new(), res.Error ?? "AI provider error.");
 
-        var parsed = ParseAiReviewer(ai.Json);
+        var parsed = TryParseAiJson(res.Json);
         if (parsed is null || parsed.Sections.Count == 0)
             return (false, "", "", new(), isPh
                 ? "Hindi maayos ang format ng nabuong reviewer. Pakisubukan ulit."
@@ -953,20 +922,44 @@ public sealed class ReviewerExportService
             : parsed.Title.Trim();
         var cleanOverview = (parsed.Overview ?? "").Trim();
 
-        var sections = parsed.Sections
-            .Where(s => !string.IsNullOrWhiteSpace(s.Topic))
-            .Select(s => new ReviewerSection(
-                s.Topic.Trim(),
-                (s.Summary ?? "").Trim(),
-                (s.KeyPoints ?? new())
-                    .Where(k => !string.IsNullOrWhiteSpace(k.Term) || !string.IsNullOrWhiteSpace(k.Detail))
-                    .Select(k => new ReviewerKeyPoint((k.Term ?? "").Trim(), (k.Detail ?? "").Trim()))
-                    .ToList(),
-                (s.Takeaways ?? new())
-                    .Where(t => !string.IsNullOrWhiteSpace(t))
-                    .Select(t => t.Trim())
-                    .ToList()))
-            .ToList();
+        var sections = new List<ReviewerSection>();
+        foreach (var s in parsed.Sections)
+        {
+            if (string.IsNullOrWhiteSpace(s.Topic) || IsReferencesTopic(s.Topic))
+                continue;
+
+            var kps = (s.KeyPoints ?? new())
+                .Where(k => !string.IsNullOrWhiteSpace(k.Term) || !string.IsNullOrWhiteSpace(k.Detail))
+                .Select(k => new ReviewerKeyPoint(CleanReviewerProse(k.Term), CleanReviewerProse(k.Detail)))
+                .Where(k => !IsGarbagePlaceholder(k.Detail))
+                .ToList();
+
+            var tips = (s.Takeaways ?? new())
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Select(CleanReviewerProse)
+                .Where(t => !string.IsNullOrWhiteSpace(t) && !IsGarbagePlaceholder(t))
+                .ToList();
+
+            var summary = CleanReviewerProse(s.Summary);
+            if (IsGarbagePlaceholder(summary)) summary = "";
+
+            // Encode requested imageRefs temporarily in Takeaways sentinel? Better: match directly via helper below!
+            // Store normalized refs cleanly using a lightweight prefix in internal dictionary via caller or attach via summary?
+            // Even cleaner: return raw imageRefs on ReviewerSection.Figures placeholder Refs (MimeType="") and resolve bytes in AttachFiguresToSections!
+            var placeholderFigs = (s.ImageRefs ?? new())
+                .Where(r => !string.IsNullOrWhiteSpace(r))
+                .Select(r => r.Trim().ToUpperInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(r => new ReviewerFigureImage(r, "", "", ""))
+                .ToList();
+
+            sections.Add(new ReviewerSection(
+                StripLeadingSectionNum(s.Topic.Trim()),
+                summary,
+                kps,
+                tips,
+                placeholderFigs.Count > 0 ? placeholderFigs : null));
+        }
 
         if (sections.Count == 0)
             return (false, "", "", new(), isPh
@@ -976,10 +969,312 @@ public sealed class ReviewerExportService
         return (true, cleanTitle, cleanOverview, sections, null);
     }
 
+    private static AiReviewerJson? TryParseAiJson(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<AiReviewerJson>(json, JsonOpts);
+        }
+        catch
+        {
+            var start = json.IndexOf('{');
+            var end = json.LastIndexOf('}');
+            if (start >= 0 && end > start)
+            {
+                try
+                {
+                    return JsonSerializer.Deserialize<AiReviewerJson>(json[start..(end + 1)], JsonOpts);
+                }
+                catch { }
+            }
+            return null;
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Figure Attachment (100% Deduplicated + Numeric Figure Order)
+    // -----------------------------------------------------------------------
+    private static List<ReviewerSection> AttachFiguresToSections(
+        List<ReviewerSection> sections,
+        List<int> sectionChunkIndices,
+        List<string> chunks,
+        IReadOnlyList<PdfEmbeddedImage> pdfImages)
+    {
+        if (sections.Count == 0 || pdfImages.Count == 0)
+            return sections;
+
+        var byRef = pdfImages.ToDictionary(i => i.RefId, StringComparer.OrdinalIgnoreCase);
+
+        // Precompute which IMG_k refs exist in each chunk
+        var refsPerChunk = chunks.Select(ch =>
+            Regex.Matches(ch, @"\bIMG_(\d+)\b", RegexOptions.IgnoreCase)
+                .Select(m => $"IMG_{m.Groups[1].Value}")
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList())
+            .ToList();
+
+        // Map caption Figure N -> PdfEmbeddedImage
+        var byFigNum = new Dictionary<int, PdfEmbeddedImage>();
+        foreach (var img in pdfImages)
+        {
+            if (string.IsNullOrWhiteSpace(img.Caption)) continue;
+            var fm = Regex.Match(img.Caption, @"(?:Figure|Fig\.?)\s*(\d+)", RegexOptions.IgnoreCase);
+            if (fm.Success && int.TryParse(fm.Groups[1].Value, out var fnum) && !byFigNum.ContainsKey(fnum))
+                byFigNum[fnum] = img;
+        }
+
+        var usedGlobalRefs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var attached = new List<ReviewerFigureImage>[sections.Count];
+        for (var i = 0; i < sections.Count; i++) attached[i] = new List<ReviewerFigureImage>();
+
+        // Pass 1: Explicit Figure N mentions OR explicit AI imageRefs in that section's own chunk
+        for (var sIdx = 0; sIdx < sections.Count; sIdx++)
+        {
+            var sec = sections[sIdx];
+            var chunkIdx = sIdx < sectionChunkIndices.Count ? sectionChunkIndices[sIdx] : 0;
+            var chunkRefs = chunkIdx >= 0 && chunkIdx < refsPerChunk.Count ? refsPerChunk[chunkIdx] : new List<string>();
+
+            var secText = $"{sec.Topic}\n{sec.Summary}\n{string.Join("\n", sec.KeyPoints.Select(k => $"{k.Term} {k.Detail}"))}";
+
+            // 1a. Check explicit "Figure N" mentions in section text
+            foreach (Match fm in Regex.Matches(secText, @"(?:Figure|Figures|Fig\.?)\s*(\d+)(?:\s*(?:and|&|-|to)\s*(\d+))?", RegexOptions.IgnoreCase))
+            {
+                if (int.TryParse(fm.Groups[1].Value, out var f1) && byFigNum.TryGetValue(f1, out var img1))
+                {
+                    if (usedGlobalRefs.Add(img1.RefId))
+                        attached[sIdx].Add(ToReviewerFigure(img1));
+                }
+                if (fm.Groups[2].Success && int.TryParse(fm.Groups[2].Value, out var f2) && byFigNum.TryGetValue(f2, out var img2))
+                {
+                    if (usedGlobalRefs.Add(img2.RefId))
+                        attached[sIdx].Add(ToReviewerFigure(img2));
+                }
+            }
+
+            // 1b. Check AI-supplied imageRefs ONLY if that ref actually belongs to this chunk (prevents cross-chunk mismatch)
+            if (sec.Figures is { Count: > 0 })
+            {
+                foreach (var ph in sec.Figures)
+                {
+                    if (!byRef.TryGetValue(ph.RefId, out var img)) continue;
+                    if (chunkRefs.Count > 0 && !chunkRefs.Contains(img.RefId, StringComparer.OrdinalIgnoreCase)) continue;
+                    if (usedGlobalRefs.Add(img.RefId))
+                        attached[sIdx].Add(ToReviewerFigure(img));
+                }
+            }
+        }
+
+        // Pass 2: Any unattached image gets placed in the best matching section of ITS OWN chunk (never an unrelated chunk!)
+        foreach (var img in pdfImages)
+        {
+            if (usedGlobalRefs.Contains(img.RefId)) continue;
+
+            var ownerChunkIdx = refsPerChunk.FindIndex(list => list.Contains(img.RefId, StringComparer.OrdinalIgnoreCase));
+            var candidateIndices = Enumerable.Range(0, sections.Count)
+                .Where(si => ownerChunkIdx < 0 || (si < sectionChunkIndices.Count && sectionChunkIndices[si] == ownerChunkIdx))
+                .ToList();
+
+            if (candidateIndices.Count == 0)
+                candidateIndices = Enumerable.Range(0, sections.Count).ToList();
+
+            var imgWords = ExtractMatchTokens(img.Caption ?? "");
+            var bestIdx = candidateIndices[^1]; // default to last section of its own chunk
+            var bestScore = -1;
+
+            foreach (var si in candidateIndices)
+            {
+                var sec = sections[si];
+                var secText = $"{sec.Topic} {sec.Summary} {string.Join(" ", sec.KeyPoints.Select(k => $"{k.Term} {k.Detail}"))}".ToLowerInvariant();
+                var score = imgWords.Count(w => secText.Contains(w, StringComparison.Ordinal));
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestIdx = si;
+                }
+            }
+
+            if (usedGlobalRefs.Add(img.RefId))
+                attached[bestIdx].Add(ToReviewerFigure(img));
+        }
+
+        var result = new List<ReviewerSection>(sections.Count);
+        for (var i = 0; i < sections.Count; i++)
+        {
+            var figs = attached[i]
+                .OrderBy(f => ExtractFigureSortNumber(f.Caption, f.RefId))
+                .ThenBy(f => ExtractRefNum(f.RefId))
+                .ToList();
+
+            result.Add(sections[i] with { Figures = figs.Count > 0 ? figs : null });
+        }
+
+        return result;
+    }
+
+    private static ReviewerFigureImage ToReviewerFigure(PdfEmbeddedImage img) => new(
+        img.RefId,
+        img.Caption ?? $"Figure ({img.RefId})",
+        img.MimeType,
+        Convert.ToBase64String(img.Bytes));
+
+    private static int ExtractFigureSortNumber(string? caption, string refId)
+    {
+        if (!string.IsNullOrWhiteSpace(caption))
+        {
+            var m = Regex.Match(caption, @"(?:Figure|Fig\.?|Table|Diagram)\s*(\d+)", RegexOptions.IgnoreCase);
+            if (m.Success && int.TryParse(m.Groups[1].Value, out var n)) return n;
+        }
+        return ExtractRefNum(refId) + 1000;
+    }
+
+    private static int ExtractRefNum(string refId)
+    {
+        var m = Regex.Match(refId ?? "", @"\d+");
+        return m.Success && int.TryParse(m.Value, out var n) ? n : 9999;
+    }
+
+    private static List<string> ExtractMatchTokens(string s) =>
+        Regex.Matches(s.ToLowerInvariant(), @"[a-z]{4,}")
+            .Select(m => m.Value)
+            .Where(w => w is not ("figure" or "diagram" or "page" or "example" or "sample" or "program" or "code" or "using"))
+            .Distinct()
+            .ToList();
+
+    // -----------------------------------------------------------------------
+    // Cleaning, Deduplication & Same-Topic Merging
+    // -----------------------------------------------------------------------
+    private static List<ReviewerSection> MergeAndCleanSections(List<ReviewerSection> rawSections)
+    {
+        var cleaned = new List<ReviewerSection>();
+
+        foreach (var sec in rawSections)
+        {
+            if (string.IsNullOrWhiteSpace(sec.Topic) || IsReferencesTopic(sec.Topic))
+                continue;
+
+            var realFigs = sec.Figures?
+                .Where(f => !string.IsNullOrWhiteSpace(f.Base64Data))
+                .ToList();
+
+            var cur = sec with { Figures = realFigs is { Count: > 0 } ? realFigs : null };
+            var normKey = NormalizeTopicKey(cur.Topic);
+
+            var existingIdx = cleaned.FindIndex(x => NormalizeTopicKey(x.Topic) == normKey);
+            if (existingIdx < 0)
+            {
+                cleaned.Add(cur);
+                continue;
+            }
+
+            var prev = cleaned[existingIdx];
+
+            var mergedSummary = string.IsNullOrWhiteSpace(prev.Summary)
+                ? cur.Summary
+                : (string.IsNullOrWhiteSpace(cur.Summary) || prev.Summary.Contains(cur.Summary, StringComparison.OrdinalIgnoreCase)
+                    ? prev.Summary
+                    : $"{prev.Summary}\n{cur.Summary}");
+
+            var mergedKps = new List<ReviewerKeyPoint>(prev.KeyPoints);
+            foreach (var kp in cur.KeyPoints)
+            {
+                if (!mergedKps.Any(m =>
+                        m.Term.Equals(kp.Term, StringComparison.OrdinalIgnoreCase) &&
+                        m.Detail.Equals(kp.Detail, StringComparison.OrdinalIgnoreCase)))
+                {
+                    mergedKps.Add(kp);
+                }
+            }
+
+            var mergedTips = new List<string>(prev.Takeaways);
+            foreach (var tip in cur.Takeaways)
+            {
+                if (!mergedTips.Any(t => t.Equals(tip, StringComparison.OrdinalIgnoreCase)))
+                    mergedTips.Add(tip);
+            }
+
+            var mergedFigs = new List<ReviewerFigureImage>(prev.Figures ?? Enumerable.Empty<ReviewerFigureImage>());
+            if (cur.Figures is not null)
+            {
+                foreach (var f in cur.Figures)
+                {
+                    if (!mergedFigs.Any(mf => mf.RefId.Equals(f.RefId, StringComparison.OrdinalIgnoreCase)))
+                        mergedFigs.Add(f);
+                }
+            }
+            mergedFigs = mergedFigs
+                .OrderBy(f => ExtractFigureSortNumber(f.Caption, f.RefId))
+                .ThenBy(f => ExtractRefNum(f.RefId))
+                .ToList();
+
+            cleaned[existingIdx] = prev with
+            {
+                Summary = mergedSummary,
+                KeyPoints = mergedKps,
+                Takeaways = mergedTips,
+                Figures = mergedFigs.Count > 0 ? mergedFigs : null
+            };
+        }
+
+        return cleaned;
+    }
+
+    private static string CleanReviewerProse(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        var s = text.Trim();
+
+        // Remove raw internal image markers like "See image reference IMG_4."
+        s = Regex.Replace(s, @"(?:See\s+)?(?:image\s+reference\s*)?\bIMG_\d+\b\.?", "", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"\[/?(?:ImageRef|FIGURE_TEXT|FIGURE_VISUAL|FIGURE)[^\]]*\]", "", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"\s*\*?(?:Table\s+content\s+not\s+provided\s+in\s+source|not\s+included\s+in\s+the\s+provided\s+excerpt)\*?\.", "", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"[ \t]{2,}", " ");
+        s = Regex.Replace(s, @":\s*$", "");
+        return s.Trim();
+    }
+
+    private static bool IsGarbagePlaceholder(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        var lower = text.ToLowerInvariant();
+        return lower.Contains("not provided in source", StringComparison.Ordinal) ||
+               lower.Contains("not included in the provided excerpt", StringComparison.Ordinal) ||
+               lower.Contains("see image reference", StringComparison.Ordinal);
+    }
+
+    private static bool IsReferencesTopic(string topic)
+    {
+        var t = StripLeadingSectionNum(topic).Trim().ToLowerInvariant();
+        return t is "references" or "reference" or "bibliography" or "works cited" or "mga sanggunian" or "sources";
+    }
+
+    private static string StripLeadingSectionNum(string topic) =>
+        Regex.Replace(topic, @"^\s*\d+[\.\)]\s*", "").Trim();
+
+    private static string NormalizeTopicKey(string topic) =>
+        Regex.Replace(StripLeadingSectionNum(topic).ToLowerInvariant(), @"[^a-z0-9]+", "");
+
+    private static string CleanReviewerTitle(string? rawTitle, string fallbackSubject)
+    {
+        var title = string.IsNullOrWhiteSpace(rawTitle) ? $"{fallbackSubject} — Study Reviewer" : rawTitle.Trim();
+        title = Regex.Replace(title, @"\s*[\(\[]?\bPart\s*1\b[\)\]]?\s*$", "", RegexOptions.IgnoreCase).Trim();
+        if (title.Length > 180) title = title[..180].TrimEnd();
+        return string.IsNullOrWhiteSpace(title) ? $"{fallbackSubject} — Study Reviewer" : title;
+    }
+
+    private static string StripTrailingReferencesBlock(string text)
+    {
+        var match = Regex.Match(
+            text,
+            @"(?im)^\s*(?:REFERENCES|BIBLIOGRAPHY|WORKS CITED|MGA SANGGUNIAN)\s*:?\s*$",
+            RegexOptions.Multiline);
+        if (!match.Success || match.Index < text.Length * 0.45)
+            return text;
+        return text[..match.Index].Trim();
+    }
+
     // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
-
     private static string BuildQuotaMessage(bool isPh, bool isGuest, int limit, int needed, int remaining)
     {
         if (remaining <= 0)
@@ -1002,13 +1297,14 @@ public sealed class ReviewerExportService
                 : $"This material needs ~{needed} AI calls for full zero-loss coverage, but you only have {remaining} left today ({limit}/day limit).");
     }
 
-    private static string NormalizeNotes(string raw, int maxLen = 60000)
+    private static string NormalizeNotes(string raw, int maxLen = 150000)
     {
         var lines = (raw ?? "")
             .Replace("\r\n", "\n")
             .Split('\n')
             .Select(l => l.TrimEnd())
             .Where(l => !string.IsNullOrWhiteSpace(l));
+
         var normalized = string.Join('\n', lines).Trim();
         return normalized.Length > maxLen ? normalized[..maxLen] : normalized;
     }
@@ -1032,14 +1328,24 @@ public sealed class ReviewerExportService
                 break;
             }
 
-            var endLimit = pos + MaxCharsPerCall;
-            var splitAt = text.LastIndexOf("\n[Page ", endLimit, MaxCharsPerCall / 2, StringComparison.Ordinal);
+            var endLimit = Math.Min(text.Length - 1, pos + MaxCharsPerCall);
+            var window = Math.Min(MaxCharsPerCall / 2, endLimit - pos);
+
+            var splitAt = text.LastIndexOf("\n[Page ", endLimit, window, StringComparison.Ordinal);
             if (splitAt <= pos)
-                splitAt = text.LastIndexOf('\n', endLimit, MaxCharsPerCall / 2);
+                splitAt = text.LastIndexOf('\n', endLimit, window);
             if (splitAt <= pos)
-                splitAt = text.LastIndexOf(". ", endLimit, MaxCharsPerCall / 2, StringComparison.Ordinal);
+                splitAt = text.LastIndexOf(". ", endLimit, window, StringComparison.Ordinal);
             if (splitAt <= pos)
                 splitAt = endLimit;
+
+            // Never split inside an open [FIGURE_TEXT] ... [/FIGURE] block
+            var openFig = text.LastIndexOf("[FIGURE_", splitAt, Math.Min(splitAt - pos, 2000), StringComparison.Ordinal);
+            var closeFig = openFig >= 0
+                ? text.IndexOf("[/FIGURE]", openFig, Math.Min(text.Length - openFig, 2500), StringComparison.Ordinal)
+                : -1;
+            if (openFig >= pos && closeFig > splitAt)
+                splitAt = closeFig + "[/FIGURE]".Length;
 
             var piece = text[pos..splitAt].Trim();
             if (!string.IsNullOrWhiteSpace(piece))
@@ -1068,6 +1374,7 @@ public sealed class ReviewerExportService
                 sb.Clear();
                 sb.AppendLine($"SUBJECT: {subjectName} (continued)");
             }
+
             sb.Append(header);
 
             foreach (var q in qs.Questions)
@@ -1134,7 +1441,7 @@ public sealed class ReviewerExportService
         r.SourceType,
         r.Language,
         r.DetailLevel,
-        r.Overview,
+        r.Overview ?? "",
         ParseSections(r.SectionsJson),
         r.CreatedAt,
         r.UpdatedAt);
@@ -1152,34 +1459,20 @@ public sealed class ReviewerExportService
         }
     }
 
-    private static AiReviewerJson? ParseAiReviewer(string json)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<AiReviewerJson>(json, JsonOpts);
-        }
-        catch
-        {
-            var start = json.IndexOf('{');
-            var end = json.LastIndexOf('}');
-            if (start >= 0 && end > start)
-            {
-                try
-                {
-                    return JsonSerializer.Deserialize<AiReviewerJson>(json[start..(end + 1)], JsonOpts);
-                }
-                catch { }
-            }
-            return null;
-        }
-    }
-
     // -----------------------------------------------------------------------
-    // 1:1 TaraQuiz Preview Card PDF 1.4 Generator (Zero External Dependencies)
+    // 1:1 TaraQuiz Preview Card PDF 1.4 Generator + Bordered Tables + Real Figures
     // -----------------------------------------------------------------------
-
     private sealed record PdfSpan(string Text, string Font, double Size, double R, double G, double B, bool IsCode);
     private sealed record PdfBlockOp(string Stream, double Height);
+
+    private sealed class PdfImageAsset
+    {
+        public required string Name { get; init; }
+        public required int Width { get; init; }
+        public required int Height { get; init; }
+        public required bool IsJpeg { get; init; }
+        public required byte[] Data { get; init; }
+    }
 
     private static byte[] BuildPdf(CachedReviewerDoc doc)
     {
@@ -1191,18 +1484,50 @@ public sealed class ReviewerExportService
         const double contStart = 800.0;
         const double bottomLimit = 44.0;
 
+        var imageAssets = new List<PdfImageAsset>();
+        var assetByKey = new Dictionary<string, PdfImageAsset>(StringComparer.Ordinal);
+
+        PdfImageAsset? RegisterFigureAsset(ReviewerFigureImage fig)
+        {
+            if (string.IsNullOrWhiteSpace(fig.Base64Data)) return null;
+            var cacheKey = $"{fig.RefId}:{fig.Base64Data.Length}:{fig.Base64Data[..Math.Min(16, fig.Base64Data.Length)]}";
+            if (assetByKey.TryGetValue(cacheKey, out var cached)) return cached;
+
+            try
+            {
+                var raw = Convert.FromBase64String(fig.Base64Data);
+                var parsed = TryParseImageForPdf(raw, $"Im{imageAssets.Count + 1}");
+                if (parsed is null) return null;
+                imageAssets.Add(parsed);
+                assetByKey[cacheKey] = parsed;
+                return parsed;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         var pages = new List<StringBuilder>();
+        var pageImageNames = new List<HashSet<string>>();
         var cur = new StringBuilder();
+        var curPageImgs = new HashSet<string>(StringComparer.Ordinal);
         double y = topStart;
 
         void StartNewPage(bool isFirstPage)
         {
-            if (cur.Length > 0) pages.Add(cur);
+            if (cur.Length > 0)
+            {
+                pages.Add(cur);
+                pageImageNames.Add(curPageImgs);
+            }
             cur = new StringBuilder();
+            curPageImgs = new HashSet<string>(StringComparer.Ordinal);
             cur.Append("0.973 0.980 0.988 rg 0 0 595 842 re f\n");
+
             if (!isFirstPage)
             {
-                var runTitle = TruncateForWidth(ToPdfSafeText($"TaraQuiz Study Reviewer    {doc.Title}"), "F2", 8.5, cardW);
+                var runTitle = TruncateForWidth(ToPdfSafeText($"TaraQuiz Study Reviewer · {doc.Title}"), "F2", 8.5, cardW);
                 cur.Append($"0.059 0.463 0.431 rg BT /F2 8.5 Tf 36 820 Td ({PdfEscape(runTitle)}) Tj ET\n");
                 cur.Append("0.863 0.922 0.906 RG 0.7 w 36 814 m 559 814 l S\n");
                 y = contStart;
@@ -1225,9 +1550,9 @@ public sealed class ReviewerExportService
         var depthLabel = string.Equals(doc.DetailLevel, "detailed", StringComparison.OrdinalIgnoreCase)
             ? "Detailed Study Guide"
             : "Concise Key Points";
-        var subText = ToPdfSafeText($"{doc.SubjectName}  {doc.Sections.Count} topics  {depthLabel}");
-        var headerH = 38.0 + titleLines.Count * 21.0 + 22.0;
+        var subText = ToPdfSafeText($"{doc.SubjectName} · {doc.Sections.Count} topics · {depthLabel}");
 
+        var headerH = 38.0 + titleLines.Count * 21.0 + 22.0;
         var hy = y;
         var cardBottom = hy - headerH;
         cur.Append(DrawRoundedRect(marginX, cardBottom, cardW, headerH, 12, "1 1 1", "0.863 0.922 0.906", 1));
@@ -1256,7 +1581,6 @@ public sealed class ReviewerExportService
             var ovBottom = y - ovH;
             cur.Append(DrawRoundedRect(marginX, ovBottom, cardW, ovH, 10, "0.941 0.992 0.980", "0.600 0.965 0.894", 1));
             cur.Append($"0.059 0.463 0.431 rg 36 {FNum(ovBottom + 4)} 3.5 {FNum(ovH - 8)} re f\n");
-
             var oy = y - 19.0;
             foreach (var ol in ovLines)
             {
@@ -1272,12 +1596,12 @@ public sealed class ReviewerExportService
             var secNum = secIdx + 1;
             var headingLines = WrapPlain(ToPdfSafeText($"{secNum}. {sec.Topic}"), "F2", 12.0, cardW - 32);
 
-            var innerBlocks = new List<PdfBlockOp>();
+            var innerBlocks = new List<(PdfBlockOp Op, string? ImageName)>();
 
             if (!string.IsNullOrWhiteSpace(sec.Summary))
             {
-                innerBlocks.Add(BuildRichBlock(sec.Summary, 52, cardW - 32, 9.6,
-                    0.200, 0.255, 0.333, null, null, bottomGap: 6.0));
+                foreach (var op in BuildProseOrTableBlocks(sec.Summary, 52, cardW - 32, 9.6, 0.200, 0.255, 0.333))
+                    innerBlocks.Add((op, null));
             }
 
             foreach (var kp in sec.KeyPoints)
@@ -1285,13 +1609,22 @@ public sealed class ReviewerExportService
                 var termPrefix = string.IsNullOrWhiteSpace(kp.Term)
                     ? ""
                     : $"{kp.Term.Trim()}{(string.IsNullOrWhiteSpace(kp.Detail) ? "" : ": ")}";
-                innerBlocks.Add(BuildKeyPointBlock(termPrefix, kp.Detail ?? "", 56, 66, cardW - 46));
+                innerBlocks.Add((BuildKeyPointBlock(termPrefix, kp.Detail ?? "", 56, 66, cardW - 46), null));
+            }
+
+            if (sec.Figures is { Count: > 0 })
+            {
+                foreach (var fig in sec.Figures)
+                {
+                    var asset = RegisterFigureAsset(fig);
+                    if (asset is null) continue;
+                    var op = BuildFigureImageBlock(asset, fig.Caption, 52, cardW - 32);
+                    innerBlocks.Add((op, asset.Name));
+                }
             }
 
             if (sec.Takeaways.Count > 0)
-            {
-                innerBlocks.Add(BuildTakeawaysBlock(sec.Takeaways, 52, cardW - 32));
-            }
+                innerBlocks.Add((BuildTakeawaysBlock(sec.Takeaways, 52, cardW - 32), null));
 
             var blockIndex = 0;
             var isCont = false;
@@ -1304,23 +1637,21 @@ public sealed class ReviewerExportService
                 var headerLineStep = isCont ? 13.0 : 16.0;
                 var headerHeight = 18.0 + headerBlockLines.Count * headerLineStep + (isCont ? 4.0 : 6.0);
 
-                var firstBlockH = blockIndex < innerBlocks.Count ? innerBlocks[blockIndex].Height : 0;
+                var firstBlockH = blockIndex < innerBlocks.Count ? innerBlocks[blockIndex].Op.Height : 0;
                 if (y - (headerHeight + firstBlockH + 14.0) < bottomLimit && y < contStart - 20)
-                {
                     StartNewPage(isFirstPage: false);
-                }
 
                 var availInner = (y - bottomLimit) - headerHeight - 14.0;
-                var chunkBlocks = new List<PdfBlockOp>();
+                var chunkBlocks = new List<(PdfBlockOp Op, string? ImageName)>();
                 double bodyH = 0;
 
                 while (blockIndex < innerBlocks.Count)
                 {
                     var b = innerBlocks[blockIndex];
-                    if (chunkBlocks.Count > 0 && bodyH + b.Height > availInner)
+                    if (chunkBlocks.Count > 0 && bodyH + b.Op.Height > availInner)
                         break;
                     chunkBlocks.Add(b);
-                    bodyH += b.Height;
+                    bodyH += b.Op.Height;
                     blockIndex++;
                 }
 
@@ -1334,17 +1665,18 @@ public sealed class ReviewerExportService
                     cur.Append($"0.059 0.463 0.431 rg BT /F2 {FNum(headerFontSize)} Tf 52 {FNum(cy)} Td ({PdfEscape(hl)}) Tj ET\n");
                     cy -= headerLineStep;
                 }
-                cy -= isCont ? 2.0 : 4.0;
 
-                foreach (var blk in chunkBlocks)
+                cy -= isCont ? 2.0 : 4.0;
+                foreach (var (blk, imgName) in chunkBlocks)
                 {
                     cur.Append(TranslateBlock(blk.Stream, cy));
+                    if (!string.IsNullOrEmpty(imgName))
+                        curPageImgs.Add(imgName);
                     cy -= blk.Height;
                 }
 
                 y = cBottom - 12.0;
                 isCont = true;
-
                 if (blockIndex < innerBlocks.Count)
                     StartNewPage(isFirstPage: false);
                 else
@@ -1353,7 +1685,10 @@ public sealed class ReviewerExportService
         }
 
         if (cur.Length > 0)
+        {
             pages.Add(cur);
+            pageImageNames.Add(curPageImgs);
+        }
 
         for (var i = 0; i < pages.Count; i++)
         {
@@ -1375,11 +1710,20 @@ public sealed class ReviewerExportService
         WriteRaw("%PDF-1.4\n");
         var offsets = new List<long> { 0 };
 
-        int AddObj(string body)
+        int AddObj(string body, byte[]? binaryStream = null, string? streamDictSuffix = null)
         {
             offsets.Add(ms.Position);
             var id = offsets.Count - 1;
-            WriteRaw($"{id} 0 obj\n{body}\nendobj\n");
+            if (binaryStream is not null)
+            {
+                WriteRaw($"{id} 0 obj\n<< {body} /Length {binaryStream.Length} >>\nstream\n");
+                ms.Write(binaryStream, 0, binaryStream.Length);
+                WriteRaw("\nendstream\nendobj\n");
+            }
+            else
+            {
+                WriteRaw($"{id} 0 obj\n{body}\nendobj\n");
+            }
             return id;
         }
 
@@ -1391,15 +1735,30 @@ public sealed class ReviewerExportService
         const int fontMonoBoldId = 6;
         for (var k = 0; k < 6; k++) offsets.Add(0);
 
-        var pageIds = new List<int>();
-        foreach (var pageSb in pages)
+        var imgObjIds = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var asset in imageAssets)
         {
-            var streamText = pageSb.ToString();
-            var len = Encoding.Latin1.GetByteCount(streamText);
-            var contentId = AddObj($"<< /Length {len} >>\nstream\n{streamText}endstream");
+            var filter = asset.IsJpeg ? "/DCTDecode" : "/FlateDecode";
+            var dict = $"/Type /XObject /Subtype /Image /Width {asset.Width} /Height {asset.Height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter {filter}";
+            imgObjIds[asset.Name] = AddObj(dict, asset.Data);
+        }
+
+        var pageIds = new List<int>();
+        for (var pIdx = 0; pIdx < pages.Count; pIdx++)
+        {
+            var streamBytes = Encoding.Latin1.GetBytes(pages[pIdx].ToString());
+            var contentId = AddObj("", streamBytes);
+
+            var xObjEntries = pageImageNames[pIdx]
+                .Where(name => imgObjIds.ContainsKey(name))
+                .Select(name => $"/{name} {imgObjIds[name]} 0 R")
+                .ToList();
+
+            var xObjDict = xObjEntries.Count > 0 ? $"/XObject << {string.Join(" ", xObjEntries)} >> " : "";
+
             var pageId = AddObj(
                 $"<< /Type /Page /Parent {pagesId} 0 R /MediaBox [0 0 {FNum(pageW)} {FNum(pageH)}] " +
-                $"/Resources << /Font << /F1 {fontRegId} 0 R /F2 {fontBoldId} 0 R /F3 {fontMonoId} 0 R /F4 {fontMonoBoldId} 0 R >> >> " +
+                $"/Resources << /Font << /F1 {fontRegId} 0 R /F2 {fontBoldId} 0 R /F3 {fontMonoId} 0 R /F4 {fontMonoBoldId} 0 R >> {xObjDict}>> " +
                 $"/Contents {contentId} 0 R >>");
             pageIds.Add(pageId);
         }
@@ -1424,21 +1783,35 @@ public sealed class ReviewerExportService
         for (var i = 1; i < offsets.Count; i++)
             WriteRaw($"{offsets[i]:D10} 00000 n \n");
         WriteRaw($"trailer\n<< /Size {offsets.Count} /Root {catalogId} 0 R >>\nstartxref\n{xrefStart}\n%%EOF");
-
         return ms.ToArray();
+    }
+
+    private static List<PdfBlockOp> BuildProseOrTableBlocks(
+        string text, double x, double w, double fontSize, double r, double g, double b)
+    {
+        var list = new List<PdfBlockOp>();
+        foreach (var seg in SplitFencedCodeAndTables(text))
+        {
+            if (seg.Kind == "code")
+                list.Add(BuildCodeBoxBlock(seg.Text, x, w));
+            else if (seg.Kind == "table")
+                list.Add(BuildMarkdownTableBlock(seg.TableRows!, x, w));
+            else if (!string.IsNullOrWhiteSpace(seg.Text))
+                list.Add(BuildRichBlock(seg.Text, x, w, fontSize, r, g, b, null, bottomGap: 6.0));
+        }
+        return list;
     }
 
     private static PdfBlockOp BuildKeyPointBlock(string boldTerm, string detail, double bulletX, double textX, double maxW)
     {
         var sb = new StringBuilder();
         double dy = 0;
-
-        var segments = SplitFencedCodeBlocks(detail);
+        var segments = SplitFencedCodeAndTables(detail);
         var wroteBullet = false;
 
         foreach (var seg in segments)
         {
-            if (seg.IsCodeBlock)
+            if (seg.Kind is "code" or "table")
             {
                 if (!wroteBullet && !string.IsNullOrWhiteSpace(boldTerm))
                 {
@@ -1448,32 +1821,20 @@ public sealed class ReviewerExportService
                     wroteBullet = true;
                 }
 
-                var codeLines = WrapCodeLines(ToPdfSafeText(seg.Text), 8.2, maxW - 20);
-                var boxH = Math.Max(26.0, codeLines.Count * 11.2 + 12.0);
-                var boxBottom = dy - boxH + 8.0;
-                sb.Append(DrawRoundedRectPlaceholder(textX, boxBottom, maxW, boxH, 7.0, "0.945 0.961 0.976", "0.796 0.835 0.882", 0.75));
-                var cy = boxBottom + boxH - 13.0;
-                foreach (var cl in codeLines)
-                {
-                    sb.Append($"0.059 0.090 0.165 rg BT /F3 8.2 Tf {FNum(textX + 9)} {{Y+{FNum(cy)}}} Td ({PdfEscape(cl)}) Tj ET\n");
-                    cy -= 11.2;
-                }
-                dy -= (boxH + 6.0);
+                var subBlk = seg.Kind == "code"
+                    ? BuildCodeBoxBlock(seg.Text, textX, maxW)
+                    : BuildMarkdownTableBlock(seg.TableRows!, textX, maxW);
+
+                sb.Append(TranslateRelative(subBlk.Stream, dy));
+                dy -= subBlk.Height;
             }
             else if (!string.IsNullOrWhiteSpace(seg.Text) || (!wroteBullet && !string.IsNullOrWhiteSpace(boldTerm)))
             {
                 var useTerm = !wroteBullet ? boldTerm : null;
                 var blk = BuildRichBlock(
-                    seg.Text,
-                    textX,
-                    maxW,
-                    9.5,
-                    0.118, 0.161, 0.231,
-                    useTerm,
-                    bulletChar: !wroteBullet ? "-" : null,
-                    bulletX: bulletX,
-                    textX: textX,
-                    bottomGap: 5.0);
+                    seg.Text, textX, maxW, 9.5, 0.118, 0.161, 0.231,
+                    useTerm, bulletChar: !wroteBullet ? "-" : null,
+                    bulletX: bulletX, textX: textX, bottomGap: 5.0);
                 sb.Append(TranslateRelative(blk.Stream, dy));
                 dy -= blk.Height;
                 wroteBullet = true;
@@ -1481,12 +1842,121 @@ public sealed class ReviewerExportService
         }
 
         if (!wroteBullet)
-        {
-            var blk = BuildRichBlock("", textX, maxW, 9.5, 0.118, 0.161, 0.231, boldTerm, "-", bulletX, textX, 5.0);
-            return blk;
-        }
+            return BuildRichBlock("", textX, maxW, 9.5, 0.118, 0.161, 0.231, boldTerm, "-", bulletX, textX, 5.0);
 
         return new PdfBlockOp(sb.ToString(), Math.Abs(dy));
+    }
+
+    private static PdfBlockOp BuildCodeBoxBlock(string code, double x, double maxW)
+    {
+        var codeLines = WrapCodeLines(ToPdfSafeText(code), 8.2, maxW - 20);
+        var boxH = Math.Max(26.0, codeLines.Count * 11.2 + 12.0);
+        var boxBottom = 8.0 - boxH;
+        var sb = new StringBuilder();
+        sb.Append(DrawRoundedRectPlaceholder(x, boxBottom, maxW, boxH, 7.0, "0.945 0.961 0.976", "0.796 0.835 0.882", 0.75));
+        var cy = boxBottom + boxH - 13.0;
+        foreach (var cl in codeLines)
+        {
+            sb.Append($"0.059 0.090 0.165 rg BT /F3 8.2 Tf {FNum(x + 9)} {{Y+{FNum(cy)}}} Td ({PdfEscape(cl)}) Tj ET\n");
+            cy -= 11.2;
+        }
+        return new PdfBlockOp(sb.ToString(), boxH + 6.0);
+    }
+
+    private static PdfBlockOp BuildMarkdownTableBlock(List<string[]> rows, double x, double maxW)
+    {
+        if (rows.Count == 0) return new PdfBlockOp("", 0);
+        var cols = Math.Max(1, rows.Max(r => r.Length));
+        var colW = maxW / cols;
+        var cellPad = 7.0;
+        var textMaxW = Math.Max(30.0, colW - cellPad * 2);
+
+        var rowLayouts = new List<(bool IsHeader, double Height, List<List<string>> CellLines)>();
+        foreach (var (rIdx, row) in rows.Select((r, i) => (i, r)))
+        {
+            var isHeader = rIdx == 0;
+            var font = isHeader ? "F2" : "F1";
+            var size = isHeader ? 8.6 : 8.4;
+            var cellLines = new List<List<string>>(cols);
+            var maxLines = 1;
+
+            for (var c = 0; c < cols; c++)
+            {
+                var cellRaw = c < row.Length ? row[c] : "";
+                var cleanCell = ToPdfSafeText(cellRaw.Replace("`", "").Replace("**", ""));
+                var wrapped = WrapPlain(cleanCell, font, size, textMaxW);
+                cellLines.Add(wrapped);
+                if (wrapped.Count > maxLines) maxLines = wrapped.Count;
+            }
+
+            var rowH = Math.Max(20.0, maxLines * 11.4 + 10.0);
+            rowLayouts.Add((isHeader, rowH, cellLines));
+        }
+
+        var sb = new StringBuilder();
+        double dy = 8.0;
+
+        for (var rIdx = 0; rIdx < rowLayouts.Count; rIdx++)
+        {
+            var (isHeader, rowH, cellLines) = rowLayouts[rIdx];
+            var rowBottom = dy - rowH;
+            var fill = isHeader ? "0.941 0.992 0.980" : (rIdx % 2 == 0 ? "0.973 0.980 0.988" : "1 1 1");
+
+            for (var c = 0; c < cols; c++)
+            {
+                var cx = x + c * colW;
+                sb.Append($"{fill} rg 0.796 0.835 0.882 RG 0.65 w {FNum(cx)} {{Y+{FNum(rowBottom)}}} {FNum(colW)} {FNum(rowH)} re B\n");
+                var font = isHeader ? "F2" : "F1";
+                var size = isHeader ? 8.6 : 8.4;
+                var color = isHeader ? "0.059 0.463 0.431" : "0.118 0.161 0.231";
+                var ty = dy - 13.0;
+                foreach (var line in cellLines[c])
+                {
+                    sb.Append($"{color} rg BT /{font} {FNum(size)} Tf {FNum(cx + cellPad)} {{Y+{FNum(ty)}}} Td ({PdfEscape(line)}) Tj ET\n");
+                    ty -= 11.4;
+                }
+            }
+
+            dy -= rowH;
+        }
+
+        return new PdfBlockOp(sb.ToString(), Math.Abs(dy - 8.0) + 6.0);
+    }
+
+    private static PdfBlockOp BuildFigureImageBlock(PdfImageAsset asset, string? caption, double x, double maxW)
+    {
+        var maxDrawW = Math.Min(maxW - 16.0, 410.0);
+        var maxDrawH = 235.0;
+        var scale = Math.Min(maxDrawW / Math.Max(1, asset.Width), maxDrawH / Math.Max(1, asset.Height));
+        if (scale > 1.0) scale = 1.0;
+
+        var drawW = Math.Round(asset.Width * scale, 2);
+        var drawH = Math.Round(asset.Height * scale, 2);
+        var imgX = x + (maxW - drawW) / 2.0;
+
+        var capSafe = ToPdfSafeText(caption ?? "");
+        var capLines = string.IsNullOrWhiteSpace(capSafe) ? new List<string>() : WrapPlain(capSafe, "F2", 8.5, maxW - 20.0);
+        var capH = capLines.Count * 11.5;
+
+        var framePad = 8.0;
+        var totalBoxH = framePad * 2 + drawH + (capLines.Count > 0 ? capH + 6.0 : 0.0);
+        var boxBottom = 8.0 - totalBoxH;
+        var imgBottom = 8.0 - framePad - drawH;
+
+        var sb = new StringBuilder();
+        sb.Append(DrawRoundedRectPlaceholder(x, boxBottom, maxW, totalBoxH, 8.0, "0.973 0.980 0.988", "0.796 0.835 0.882", 0.7));
+        sb.Append($"q {FNum(drawW)} 0 0 {FNum(drawH)} {FNum(imgX)} {{Y+{FNum(imgBottom)}}} cm /{asset.Name} Do Q\n");
+
+        var cy = imgBottom - 12.0;
+        foreach (var cl in capLines)
+        {
+            var cw = MeasureWidth(cl, "F2", 8.5);
+            var cx = x + (maxW - cw) / 2.0;
+            sb.Append($"0.059 0.463 0.431 rg BT /F2 8.5 Tf {FNum(cx)} {{Y+{FNum(cy)}}} Td ({PdfEscape(cl)}) Tj ET\n");
+            cy -= 11.5;
+        }
+
+        return new PdfBlockOp(sb.ToString(), totalBoxH + 6.0);
     }
 
     private static PdfBlockOp BuildTakeawaysBlock(List<string> takeaways, double x, double w)
@@ -1495,14 +1965,12 @@ public sealed class ReviewerExportService
         double dy = -16.0;
         inner.Append($"0.761 0.255 0.047 rg BT /F2 8.2 Tf {FNum(x + 12)} {{Y+{FNum(dy)}}} Td (QUICK TAKEAWAYS) Tj ET\n");
         dy -= 15.0;
-
         foreach (var tip in takeaways)
         {
             var blk = BuildRichBlock(tip, x + 20, w - 30, 9.0, 0.486, 0.176, 0.071, null, "*", x + 12, x + 20, 4.0);
             inner.Append(TranslateRelative(blk.Stream, dy));
             dy -= blk.Height;
         }
-
         var totalH = Math.Max(39.0, Math.Abs(dy) + 4.0);
         var boxBottom = 10.0 - totalH;
         var sb = new StringBuilder();
@@ -1526,16 +1994,13 @@ public sealed class ReviewerExportService
     {
         if (textX <= 0) textX = startX;
         var spans = new List<PdfSpan>();
-
         if (!string.IsNullOrWhiteSpace(boldPrefix))
             AddInlineTokens(spans, boldPrefix, "F2", fontSize, 0.063, 0.165, 0.165);
-
         if (!string.IsNullOrWhiteSpace(bodyText))
             AddInlineTokens(spans, bodyText, "F1", fontSize, r, g, b);
 
         var lines = LayoutSpans(spans, maxW);
-        if (lines.Count == 0)
-            lines.Add(new List<PdfSpan>());
+        if (lines.Count == 0) lines.Add(new List<PdfSpan>());
 
         var sb = new StringBuilder();
         double dy = 0;
@@ -1576,14 +2041,18 @@ public sealed class ReviewerExportService
 
     private static void AddInlineTokens(List<PdfSpan> spans, string text, string baseFont, double baseSize, double r, double g, double b)
     {
-        var matches = Regex.Matches(text, @"`([^`\r\n]+)`");
+        var matches = Regex.Matches(text, @"`([^`\r\n]+)`|\*\*([^*\r\n]+?)\*\*");
         var last = 0;
         foreach (Match m in matches)
         {
             if (m.Index > last)
                 spans.Add(new PdfSpan(text[last..m.Index], baseFont, baseSize, r, g, b, false));
 
-            spans.Add(new PdfSpan(m.Groups[1].Value, "F3", Math.Max(8.2, baseSize - 0.6), 0.059, 0.090, 0.165, true));
+            if (m.Groups[1].Success)
+                spans.Add(new PdfSpan(m.Groups[1].Value, "F3", Math.Max(8.2, baseSize - 0.6), 0.059, 0.090, 0.165, true));
+            else if (m.Groups[2].Success)
+                spans.Add(new PdfSpan(m.Groups[2].Value, "F2", baseSize, 0.063, 0.165, 0.165, false));
+
             last = m.Index + m.Length;
         }
         if (last < text.Length)
@@ -1608,7 +2077,6 @@ public sealed class ReviewerExportService
                     cur = new List<PdfSpan>();
                     curW = 0;
                 }
-
                 if (pw > maxW)
                 {
                     foreach (var chunk in WrapCodeLines(safe, sp.Size, maxW - 8))
@@ -1643,8 +2111,7 @@ public sealed class ReviewerExportService
                     curW = 0;
                 }
 
-                var tokens = SplitKeepSpaces(paragraphs[pIdx]);
-                foreach (var tok in tokens)
+                foreach (var tok in SplitKeepSpaces(paragraphs[pIdx]))
                 {
                     if (tok.Length == 0) continue;
                     var tw = MeasureWidth(tok, sp.Font, sp.Size);
@@ -1655,24 +2122,246 @@ public sealed class ReviewerExportService
                         curW = 0;
                         if (string.IsNullOrWhiteSpace(tok)) continue;
                     }
-
                     if (cur.Count > 0 && !cur[^1].IsCode && cur[^1].Font == sp.Font && cur[^1].R == sp.R)
-                    {
                         cur[^1] = cur[^1] with { Text = cur[^1].Text + tok };
-                    }
                     else
-                    {
                         cur.Add(sp with { Text = tok });
-                    }
+
                     curW += tw;
                 }
             }
         }
 
-        if (cur.Count > 0)
-            lines.Add(cur);
-
+        if (cur.Count > 0) lines.Add(cur);
         return lines;
+    }
+
+    private sealed record RichSeg(string Kind, string Text, List<string[]>? TableRows = null);
+
+    private static List<RichSeg> SplitFencedCodeAndTables(string text)
+    {
+        var list = new List<RichSeg>();
+        if (string.IsNullOrEmpty(text)) return list;
+
+        var codeMatches = Regex.Matches(text, @"```[a-zA-Z0-9_+#-]*\r?\n?([\s\S]*?)```");
+        var last = 0;
+        foreach (Match m in codeMatches)
+        {
+            if (m.Index > last)
+                SplitTablesFromText(text[last..m.Index], list);
+            list.Add(new RichSeg("code", m.Groups[1].Value.TrimEnd()));
+            last = m.Index + m.Length;
+        }
+        if (last < text.Length)
+            SplitTablesFromText(text[last..], list);
+
+        return list;
+    }
+
+    private static void SplitTablesFromText(string text, List<RichSeg> dest)
+    {
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+        var proseSb = new StringBuilder();
+        var i = 0;
+
+        while (i < lines.Length)
+        {
+            var t = lines[i].Trim();
+            if (t.StartsWith('|') && t.EndsWith('|') && t.Length >= 3 &&
+                i + 1 < lines.Length && Regex.IsMatch(lines[i + 1].Trim(), @"^\|(\s*:?-{2,}:?\s*\|)+$"))
+            {
+                if (proseSb.Length > 0)
+                {
+                    var p = proseSb.ToString().Trim();
+                    if (!string.IsNullOrWhiteSpace(p)) dest.Add(new RichSeg("text", p));
+                    proseSb.Clear();
+                }
+
+                var rows = new List<string[]> { t.Trim('|').Split('|').Select(c => c.Trim()).ToArray() };
+                i += 2;
+                while (i < lines.Length)
+                {
+                    var rt = lines[i].Trim();
+                    if (!(rt.StartsWith('|') && rt.EndsWith('|'))) break;
+                    if (!Regex.IsMatch(rt, @"^\|(\s*:?-{2,}:?\s*\|)+$"))
+                        rows.Add(rt.Trim('|').Split('|').Select(c => c.Trim()).ToArray());
+                    i++;
+                }
+                dest.Add(new RichSeg("table", "", rows));
+                continue;
+            }
+
+            proseSb.AppendLine(lines[i]);
+            i++;
+        }
+
+        if (proseSb.Length > 0)
+        {
+            var p = proseSb.ToString().Trim();
+            if (!string.IsNullOrWhiteSpace(p)) dest.Add(new RichSeg("text", p));
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Pure-C# JPEG / PNG Decoder for PDF /XObject Embedding
+    // -----------------------------------------------------------------------
+    private static PdfImageAsset? TryParseImageForPdf(byte[] raw, string name)
+    {
+        if (raw.Length < 24) return null;
+
+        // 1) JPEG (/DCTDecode)
+        if (raw[0] == 0xFF && raw[1] == 0xD8 && raw[2] == 0xFF)
+        {
+            var pos = 2;
+            while (pos + 9 < raw.Length)
+            {
+                if (raw[pos] != 0xFF) { pos++; continue; }
+                while (pos < raw.Length && raw[pos] == 0xFF) pos++;
+                if (pos >= raw.Length) break;
+
+                var marker = raw[pos++];
+                if (marker is 0xD8 or 0xD9 or 0x01 || (marker >= 0xD0 && marker <= 0xD7))
+                    continue;
+                if (pos + 1 >= raw.Length) break;
+
+                var segLen = (raw[pos] << 8) | raw[pos + 1];
+                if (segLen < 2 || pos + segLen > raw.Length) break;
+
+                if (marker is 0xC0 or 0xC1 or 0xC2 or 0xC3)
+                {
+                    if (pos + 7 < raw.Length)
+                    {
+                        var h = (raw[pos + 3] << 8) | raw[pos + 4];
+                        var w = (raw[pos + 5] << 8) | raw[pos + 6];
+                        var comps = raw[pos + 7];
+                        if (w > 0 && h > 0 && comps == 3)
+                            return new PdfImageAsset { Name = name, Width = w, Height = h, IsJpeg = true, Data = raw };
+                    }
+                    break;
+                }
+                pos += segLen;
+            }
+            return null;
+        }
+
+        // 2) PNG (8-bit RGB / RGBA / Grayscale -> RGB FlateDecode)
+        if (raw.Length > 33 && raw[0] == 0x89 && raw[1] == 0x50 && raw[2] == 0x4E && raw[3] == 0x47)
+        {
+            try
+            {
+                int w = 0, h = 0, bitDepth = 0, colorType = 0;
+                using var idatMs = new MemoryStream();
+                var pos = 8;
+                while (pos + 8 <= raw.Length)
+                {
+                    var len = (raw[pos] << 24) | (raw[pos + 1] << 16) | (raw[pos + 2] << 8) | raw[pos + 3];
+                    var type = Encoding.ASCII.GetString(raw, pos + 4, 4);
+                    pos += 8;
+                    if (len < 0 || pos + len + 4 > raw.Length) break;
+
+                    if (type == "IHDR" && len >= 13)
+                    {
+                        w = (raw[pos] << 24) | (raw[pos + 1] << 16) | (raw[pos + 2] << 8) | raw[pos + 3];
+                        h = (raw[pos + 4] << 24) | (raw[pos + 5] << 16) | (raw[pos + 6] << 8) | raw[pos + 7];
+                        bitDepth = raw[pos + 8];
+                        colorType = raw[pos + 9];
+                    }
+                    else if (type == "IDAT")
+                    {
+                        idatMs.Write(raw, pos, len);
+                    }
+                    else if (type == "IEND")
+                    {
+                        break;
+                    }
+                    pos += len + 4;
+                }
+
+                if (w <= 0 || h <= 0 || bitDepth != 8 || colorType is not (0 or 2 or 6))
+                    return null;
+
+                var bpp = colorType == 6 ? 4 : (colorType == 2 ? 3 : 1);
+                var stride = w * bpp;
+
+                idatMs.Position = 0;
+                using var zLib = new ZLibStream(idatMs, CompressionMode.Decompress);
+                using var rawPixels = new MemoryStream();
+                zLib.CopyTo(rawPixels);
+                var scan = rawPixels.ToArray();
+                if (scan.Length < h * (1 + stride)) return null;
+
+                var prev = new byte[stride];
+                var curr = new byte[stride];
+                var rgbOut = new byte[w * h * 3];
+
+                for (var row = 0; row < h; row++)
+                {
+                    var srcOff = row * (1 + stride);
+                    var filter = scan[srcOff];
+                    for (var x = 0; x < stride; x++)
+                    {
+                        var val = scan[srcOff + 1 + x];
+                        var a = x >= bpp ? curr[x - bpp] : (byte)0;
+                        var b = prev[x];
+                        var c = x >= bpp ? prev[x - bpp] : (byte)0;
+                        curr[x] = filter switch
+                        {
+                            1 => (byte)(val + a),
+                            2 => (byte)(val + b),
+                            3 => (byte)(val + ((a + b) >> 1)),
+                            4 => (byte)(val + Paeth(a, b, c)),
+                            _ => val
+                        };
+                    }
+
+                    var dstRow = row * w * 3;
+                    for (var col = 0; col < w; col++)
+                    {
+                        if (colorType == 2)
+                        {
+                            rgbOut[dstRow + col * 3] = curr[col * 3];
+                            rgbOut[dstRow + col * 3 + 1] = curr[col * 3 + 1];
+                            rgbOut[dstRow + col * 3 + 2] = curr[col * 3 + 2];
+                        }
+                        else if (colorType == 6)
+                        {
+                            var alpha = curr[col * 4 + 3] / 255.0;
+                            rgbOut[dstRow + col * 3] = (byte)Math.Round(curr[col * 4] * alpha + 255.0 * (1.0 - alpha));
+                            rgbOut[dstRow + col * 3 + 1] = (byte)Math.Round(curr[col * 4 + 1] * alpha + 255.0 * (1.0 - alpha));
+                            rgbOut[dstRow + col * 3 + 2] = (byte)Math.Round(curr[col * 4 + 2] * alpha + 255.0 * (1.0 - alpha));
+                        }
+                        else
+                        {
+                            rgbOut[dstRow + col * 3] = curr[col];
+                            rgbOut[dstRow + col * 3 + 1] = curr[col];
+                            rgbOut[dstRow + col * 3 + 2] = curr[col];
+                        }
+                    }
+
+                    Buffer.BlockCopy(curr, 0, prev, 0, stride);
+                }
+
+                using var compMs = new MemoryStream();
+                using (var comp = new ZLibStream(compMs, CompressionLevel.Fastest, leaveOpen: true))
+                    comp.Write(rgbOut, 0, rgbOut.Length);
+
+                return new PdfImageAsset { Name = name, Width = w, Height = h, IsJpeg = false, Data = compMs.ToArray() };
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private static byte Paeth(byte a, byte b, byte c)
+    {
+        int p = a + b - c;
+        int pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
+        if (pa <= pb && pa <= pc) return a;
+        return pb <= pc ? b : c;
     }
 
     private static List<string> SplitKeepSpaces(string s)
@@ -1683,30 +2372,9 @@ public sealed class ReviewerExportService
         {
             var isSpace = s[i] == ' ';
             var start = i;
-            while (i < s.Length && (s[i] == ' ') == isSpace)
-                i++;
+            while (i < s.Length && (s[i] == ' ') == isSpace) i++;
             list.Add(s[start..i]);
         }
-        return list;
-    }
-
-    private static List<(bool IsCodeBlock, string Text)> SplitFencedCodeBlocks(string text)
-    {
-        var list = new List<(bool, string)>();
-        if (string.IsNullOrEmpty(text)) return list;
-
-        var matches = Regex.Matches(text, @"```[a-zA-Z0-9_+#-]*\r?\n?([\s\S]*?)```");
-        var last = 0;
-        foreach (Match m in matches)
-        {
-            if (m.Index > last)
-                list.Add((false, text[last..m.Index].Trim()));
-            list.Add((true, m.Groups[1].Value.TrimEnd()));
-            last = m.Index + m.Length;
-        }
-        if (last < text.Length)
-            list.Add((false, text[last..].Trim()));
-
         return list;
     }
 
@@ -1745,11 +2413,7 @@ public sealed class ReviewerExportService
         var res = new List<string>();
         foreach (var raw in safeCode.Replace("\r\n", "\n").Split('\n'))
         {
-            if (raw.Length <= maxChars)
-            {
-                res.Add(raw);
-                continue;
-            }
+            if (raw.Length <= maxChars) { res.Add(raw); continue; }
             var idx = 0;
             while (idx < raw.Length)
             {
@@ -1777,9 +2441,7 @@ public sealed class ReviewerExportService
     private static double MeasureWidth(string s, string font, double size)
     {
         if (string.IsNullOrEmpty(s)) return 0;
-        if (font is "F3" or "F4")
-            return s.Length * size * 0.600;
-
+        if (font is "F3" or "F4") return s.Length * size * 0.600;
         var bold = font == "F2";
         double units = 0;
         foreach (var ch in s)
@@ -1806,7 +2468,6 @@ public sealed class ReviewerExportService
         var sb = new StringBuilder();
         if (!string.IsNullOrEmpty(fillRgb)) sb.Append($"{fillRgb} rg ");
         if (!string.IsNullOrEmpty(strokeRgb)) sb.Append($"{strokeRgb} RG {FNum(strokeW)} w ");
-
         sb.Append($"{FNum(x + r)} {FNum(y)} m ");
         sb.Append($"{FNum(x2 - r)} {FNum(y)} l ");
         sb.Append($"{FNum(x2 - r + k)} {FNum(y)} {FNum(x2)} {FNum(y + r - k)} {FNum(x2)} {FNum(y + r)} c ");
@@ -1828,9 +2489,7 @@ public sealed class ReviewerExportService
         var sb = new StringBuilder();
         if (!string.IsNullOrEmpty(fillRgb)) sb.Append($"{fillRgb} rg ");
         if (!string.IsNullOrEmpty(strokeRgb)) sb.Append($"{strokeRgb} RG {FNum(strokeW)} w ");
-
         string Y(double dy) => $"{{Y+{FNum(dy)}}}";
-
         sb.Append($"{FNum(x + r)} {Y(relY)} m ");
         sb.Append($"{FNum(x2 - r)} {Y(relY)} l ");
         sb.Append($"{FNum(x2 - r + k)} {Y(relY)} {FNum(x2)} {Y(relY + r - k)} {FNum(x2)} {Y(relY + r)} c ");
@@ -1881,59 +2540,13 @@ public sealed class ReviewerExportService
                 case '\u2190': sb.Append("<-"); break;
                 case '\u2194': sb.Append("<->"); break;
                 case '\u21D2': sb.Append("=>"); break;
-                case '\u21D4': sb.Append("<=>"); break;
                 case '\u2264': sb.Append("<="); break;
                 case '\u2265': sb.Append(">="); break;
                 case '\u2260': sb.Append("!="); break;
                 case '\u2248': sb.Append("~="); break;
-                case '\u2261': sb.Append("==="); break;
-                case '\u221E': sb.Append("infinity"); break;
-                case '\u221A': sb.Append("sqrt"); break;
-                case '\u2211': sb.Append("Sum"); break;
-                case '\u220F': sb.Append("Prod"); break;
-                case '\u222B': sb.Append("Integral"); break;
-                case '\u2202': sb.Append('d'); break;
-                case '\u0394' or '\u2206': sb.Append("Delta"); break;
-                case '\u2207': sb.Append("nabla"); break;
                 case '\u00B1': sb.Append("+/-"); break;
                 case '\u00D7': sb.Append('x'); break;
                 case '\u00F7': sb.Append('/'); break;
-                case '\u22C5': sb.Append('*'); break;
-                case '\u2208': sb.Append(" in "); break;
-                case '\u2209': sb.Append(" not in "); break;
-                case '\u2282' or '\u2286': sb.Append(" subset "); break;
-                case '\u222A': sb.Append(" U "); break;
-                case '\u2229': sb.Append(" ^ "); break;
-                case '\u2200': sb.Append("for all "); break;
-                case '\u2203': sb.Append("exists "); break;
-                case '\u03C0': sb.Append("pi"); break;
-                case '\u03B8': sb.Append("theta"); break;
-                case '\u03B1': sb.Append("alpha"); break;
-                case '\u03B2': sb.Append("beta"); break;
-                case '\u03B3': sb.Append("gamma"); break;
-                case '\u03BB': sb.Append("lambda"); break;
-                case '\u03BC': sb.Append("mu"); break;
-                case '\u03C3': sb.Append("sigma"); break;
-                case '\u03A3': sb.Append("Sigma"); break;
-                case '\u03A9': sb.Append("Ohm"); break;
-                case '\u03C9': sb.Append("omega"); break;
-                case '\u03C6' or '\u03D5': sb.Append("phi"); break;
-                case '\u03C1': sb.Append("rho"); break;
-                case '\u03C4': sb.Append("tau"); break;
-                case '\u2070': sb.Append("^0"); break;
-                case '\u00B9': sb.Append("^1"); break;
-                case '\u00B2': sb.Append("^2"); break;
-                case '\u00B3': sb.Append("^3"); break;
-                case '\u2074': sb.Append("^4"); break;
-                case '\u2075': sb.Append("^5"); break;
-                case '\u2076': sb.Append("^6"); break;
-                case '\u2077': sb.Append("^7"); break;
-                case '\u2078': sb.Append("^8"); break;
-                case '\u2079': sb.Append("^9"); break;
-                case '\u207A': sb.Append("^+"); break;
-                case '\u207B': sb.Append("^-"); break;
-                case '\u207F': sb.Append("^n"); break;
-                case >= '\u2080' and <= '\u2089': sb.Append((char)('0' + (ch - '\u2080'))); break;
                 default:
                     if (ch == '\n' || (ch >= 32 && ch <= 126) || (ch >= 160 && ch <= 255))
                         sb.Append(ch);
@@ -1985,6 +2598,7 @@ public sealed class ReviewerExportService
         public string Topic { get; set; } = "";
         public string? Summary { get; set; }
         public List<AiKeyPointJson> KeyPoints { get; set; } = new();
+        public List<string>? ImageRefs { get; set; }
         public List<string>? Takeaways { get; set; }
     }
 

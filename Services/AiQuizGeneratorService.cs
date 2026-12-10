@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using TaraQuiz.Data;
@@ -33,7 +33,7 @@ public sealed record AiJobStatusView(
 
 public sealed class AiQuizGeneratorService
 {
-    private const int ChunkTargetChars = 4500;
+    private const int ChunkTargetChars = 5500;
     private static readonly ConcurrentDictionary<int, IReadOnlyList<PdfEmbeddedImage>> PendingJobImages = new();
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -85,7 +85,6 @@ public sealed class AiQuizGeneratorService
         IReadOnlyList<PdfEmbeddedImage>? pdfImages)
     {
         var isPh = string.Equals(fallbackUiLang, "ph", StringComparison.OrdinalIgnoreCase);
-        var cfg = _options.CurrentValue;
         var maxChars = _router.GetMaxNoteChars();
         var cleanText = (extractedText ?? "").Trim();
         var hasImages = pdfImages is { Count: > 0 };
@@ -151,6 +150,7 @@ public sealed class AiQuizGeneratorService
             UploadedByUserId = userId,
             CreatedAt = onlineNow
         };
+
         db.Documents.Add(doc);
         await db.SaveChangesAsync();
 
@@ -164,16 +164,199 @@ public sealed class AiQuizGeneratorService
             CreatedAt = onlineNow,
             RequestJson = JsonSerializer.Serialize(new JobRequestPayload(doc.Id, userInstruction ?? "", fallbackUiLang, normMode))
         };
+
         db.AiJobs.Add(job);
         await db.SaveChangesAsync();
 
         if (hasImages)
             PendingJobImages[job.Id] = pdfImages!;
 
-        _ = Task.Run(() => RunJobAsync(job.Id, userId, cleanText, userInstruction ?? "", fallbackUiLang, normMode));
+        _ = Task.Run(() => RunJobAsync(job.Id, userId, fileName, cleanText, userInstruction ?? "", fallbackUiLang, normMode));
         return new(true, job.Id, null);
     }
+    private static readonly JsonSerializerOptions TopicChatJsonOpts = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
 
+    public async Task<ChatQuizCreateResult> GenerateTopicQuizFromChatAsync(
+        string userId,
+        string topic,
+        string? preferredSubject,
+        string questionMode,
+        int questionCount,
+        string fallbackUiLang,
+        CancellationToken ct = default)
+    {
+        var count = Math.Clamp(questionCount, 5, 15);
+        var normMode = (questionMode ?? "both").Trim().ToLowerInvariant() switch
+        {
+            "multiple_choice" or "mc" => "multiple_choice",
+            "identification" or "id" => "identification",
+            _ => "both"
+        };
+
+        var lang = string.Equals(fallbackUiLang, "ph", StringComparison.OrdinalIgnoreCase)
+            ? "Filipino"
+            : "English";
+
+        var modeInstruction = normMode switch
+        {
+            "multiple_choice" => $"Create EXACTLY {count} MultipleChoice questions only.",
+            "identification" => $"Create EXACTLY {count} Identification questions only.",
+            _ => $"Create {count} questions mixing roughly half MultipleChoice and half Identification."
+        };
+
+        var (existingCount, guestLimit) = await _quizzes.GetQuizQuotaAsync(userId);
+        if (guestLimit is int gl && existingCount >= gl)
+            return new(false, 0, null, null, 0, "GUEST_QUIZ_LIMIT");
+
+        var sys = $$"""
+            You are TaraOwl, TaraQuiz's study quiz generator.
+            Create an accurate, well-structured study quiz on the requested topic.
+
+            RULES:
+            1. Language: Write all questions, choices, and explanations in {{lang}} (unless the topic explicitly requests English or Filipino).
+            2. Identify an appropriate concise SubjectName (max 80 chars, e.g. "Philippine History", "C# Programming") and concise TopicName (max 80 chars).
+            3. {{modeInstruction}}
+            4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a name, year, acronym, keyword, or exact term). NEVER use a long phrase or full sentence.
+            5. For MultipleChoice, provide 4 unique, plausible choices and set "correctIndex" (0..3).
+
+            Return STRICT JSON only:
+            {
+              "subjectName": "string",
+              "topicName": "string",
+              "quizTitle": "string (max 100 chars)",
+              "description": "string (1 short sentence)",
+              "questions": [
+                {
+                  "type": "MultipleChoice" | "Identification",
+                  "text": "string",
+                  "choices": ["A", "B", "C", "D"],
+                  "correctIndex": 0,
+                  "answer": "short 1-2 word answer (only for Identification)",
+                  "explanation": "string (1 short sentence)"
+                }
+              ]
+            }
+            """;
+
+        var userPrompt = $"Topic request: {topic}\nPreferred subject (if any): {preferredSubject ?? "auto"}";
+        var res = await _router.CompleteChatJsonAsync(userId, sys, Array.Empty<ChatTurn>(), userPrompt, "[chat] ", ct);
+        if (!res.Ok)
+            return new(false, 0, null, null, 0, res.Error ?? "Could not generate quiz right now.");
+
+        TopicChatQuizJson? parsed;
+        try
+        {
+            parsed = JsonSerializer.Deserialize<TopicChatQuizJson>(res.Json, TopicChatJsonOpts);
+        }
+        catch (Exception ex)
+        {
+            return new(false, 0, null, null, 0, $"Invalid AI format: {ex.Message}");
+        }
+
+        if (parsed is null || parsed.Questions.Count == 0)
+            return new(false, 0, null, null, 0, "No questions returned by AI.");
+
+        var validQuestions = new List<QuestionInput>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var gq in parsed.Questions)
+        {
+            var qText = ClampTopicText(gq.Text, QuizRules.QuestionMax, "");
+            if (qText.Length < 4 || !seen.Add(qText.ToLowerInvariant())) continue;
+
+            var wantId = normMode == "identification" ||
+                         (normMode == "both" && string.Equals(gq.Type, "Identification", StringComparison.OrdinalIgnoreCase));
+
+            if (wantId)
+            {
+                var ans = ClampTopicText(gq.Answer, QuizRules.AnswerMax, "");
+                if (string.IsNullOrWhiteSpace(ans) || !ans.Any(char.IsLetterOrDigit)) continue;
+                validQuestions.Add(new QuestionInput
+                {
+                    Type = QuestionType.Identification,
+                    Text = qText,
+                    Answer = ans,
+                    Explanation = ClampTopicText(gq.Explanation, QuizRules.ExplanationMax, ""),
+                    SourcePassage = "[TaraOwl AI]"
+                });
+            }
+            else
+            {
+                var rawChoices = (gq.Choices ?? new List<string>())
+                    .Select(c => ClampTopicText(c, QuizRules.ChoiceMax, ""))
+                    .Where(c => !string.IsNullOrWhiteSpace(c))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(4)
+                    .ToList();
+                if (rawChoices.Count < QuizRules.MinChoices) continue;
+                var idx = gq.CorrectIndex >= 0 && gq.CorrectIndex < rawChoices.Count ? gq.CorrectIndex : 0;
+                validQuestions.Add(new QuestionInput
+                {
+                    Type = QuestionType.MultipleChoice,
+                    Text = qText,
+                    Choices = rawChoices.Select(c => new ChoiceInput { Text = c }).ToList(),
+                    Correct = idx,
+                    Explanation = ClampTopicText(gq.Explanation, QuizRules.ExplanationMax, ""),
+                    SourcePassage = "[TaraOwl AI]"
+                });
+            }
+        }
+
+        if (validQuestions.Count == 0)
+            return new(false, 0, null, null, 0, "No valid questions could be parsed from AI output.");
+
+        var subject = ClampTopicText(!string.IsNullOrWhiteSpace(preferredSubject) ? preferredSubject : parsed.SubjectName, QuizRules.NameMax, "General Study");
+        var topicName = ClampTopicText(parsed.TopicName, QuizRules.NameMax, ClampTopicText(topic, QuizRules.NameMax, "Study Topic"));
+        var title = ClampTopicText(parsed.QuizTitle, QuizRules.TitleMax, topicName);
+
+        var quiz = new QuizInput
+        {
+            Title = title,
+            Description = ClampTopicText(parsed.Description, QuizRules.DescriptionMax, ""),
+            IsNewSubject = true,
+            NewSubjectName = subject,
+            IsNewTopic = true,
+            NewTopicName = topicName,
+            Language = lang,
+            Questions = validQuestions
+        };
+
+        var ruleError = QuizRules.Validate(quiz);
+        if (ruleError is not null)
+            return new(false, 0, null, null, 0, $"Quiz rule error: {ruleError.Key}");
+
+        var quizId = await _quizzes.SaveAsync(userId, quiz);
+        return new(true, quizId, title, subject, validQuestions.Count, null);
+    }
+
+    private static string ClampTopicText(string? text, int max, string fallback)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0) return fallback;
+        return t.Length > max ? t[..max].TrimEnd() : t;
+    }
+
+    private sealed class TopicChatQuizJson
+    {
+        public string? SubjectName { get; set; }
+        public string? TopicName { get; set; }
+        public string? QuizTitle { get; set; }
+        public string? Description { get; set; }
+        public List<TopicChatQuestionJson> Questions { get; set; } = new();
+    }
+
+    private sealed class TopicChatQuestionJson
+    {
+        public string Type { get; set; } = "MultipleChoice";
+        public string Text { get; set; } = "";
+        public List<string>? Choices { get; set; }
+        public int CorrectIndex { get; set; }
+        public string? Answer { get; set; }
+        public string? Explanation { get; set; }
+    }
     public async Task<AiJobStatusView?> GetJobAsync(string userId, int jobId)
     {
         using var scope = _scopes.CreateScope();
@@ -222,30 +405,49 @@ public sealed class AiQuizGeneratorService
             payload?.SubjectName);
     }
 
-    public async Task<ChatQuizCreateResult> GenerateTopicQuizFromChatAsync(
+    // -----------------------------------------------------------------------
+    // TaraOwl Chat Direct Topic Quiz Generation (1 AI call)
+    // -----------------------------------------------------------------------
+    public async Task<ChatQuizCreateResult> GenerateSingleQuizFromChatAsync(
         string userId,
         string topic,
         string? preferredSubject,
-        string questionMode,
         int questionCount,
-        string fallbackUiLang,
+        string questionMode,
+        string uiLang,
         CancellationToken ct = default)
     {
-        var count = Math.Clamp(questionCount, 5, 15);
+        var isPh = string.Equals(uiLang, "ph", StringComparison.OrdinalIgnoreCase);
+
+        var (used, dailyLimit, isGuest) = await _router.GetDailyAiCallQuotaAsync(userId);
+        if (used >= dailyLimit)
+        {
+            return new(false, 0, null, null, 0,
+                isGuest
+                    ? (isPh ? $"Naabot mo na ang Guest limit ({dailyLimit} AI calls)." : $"Guest limit reached ({dailyLimit} AI calls).")
+                    : (isPh ? $"Naubos na ang AI calls mo ngayon ({dailyLimit}/{dailyLimit}). Bumalik bukas (12:00 AM Manila time)." : $"AI calls exhausted ({dailyLimit}/{dailyLimit}). Come back tomorrow (12:00 AM Manila time)."));
+        }
+
+        var (_, guestLimit) = await _quizzes.GetQuizQuotaAsync(userId);
+        if (guestLimit is int gl)
+        {
+            var (curCount, _) = await _quizzes.GetQuizQuotaAsync(userId);
+            if (curCount >= gl)
+                return new(false, 0, null, null, 0,
+                    isPh ? $"Guest accounts ay hanggang {gl} quizzes lang." : $"Guest accounts can save up to {gl} quizzes.");
+        }
+
+        var count = Math.Clamp(questionCount, 5, Math.Min(25, QuizRules.MaxQuestions));
         var normMode = NormalizeQuestionMode(questionMode);
-        var lang = DetectSimpleLanguage(topic, fallbackUiLang);
+        var lang = DetectLanguageOverride(topic) ?? (isPh ? "Filipino" : "English");
         var modeInstruction = GetQuestionModePrompt(normMode, count);
 
-        var (existingCount, guestLimit) = await _quizzes.GetQuizQuotaAsync(userId);
-        if (guestLimit is int gl && existingCount >= gl)
-            return new(false, 0, null, null, 0, "GUEST_QUIZ_LIMIT");
-
         var sys = $$"""
-            You are TaraOwl, TaraQuiz's study quiz generator.
-            Create an accurate, well-structured study quiz on the requested topic.
+            You are TaraOwl, a helpful study quiz creator.
+            Create an accurate, student-friendly quiz directly from your knowledge about the requested topic.
             RULES:
             1. Language: Write all questions, choices, and explanations in {{lang}} (unless the topic explicitly requests English or Filipino).
-            2. Identify an appropriate concise SubjectName (max 80 chars, e.g. "Philippine History", "Biology") and concise TopicName (max 80 chars).
+            2. Identify an appropriate concise SubjectName (max 80 chars, e.g. "Philippine History", "C# Programming") and concise TopicName (max 80 chars).
             3. {{modeInstruction}}
             4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a name, year, acronym, keyword, or exact term). NEVER use a long phrase or full sentence.
             5. For MultipleChoice, provide 4 unique, plausible choices and set "correctIndex" (0..3).
@@ -288,6 +490,7 @@ public sealed class AiQuizGeneratorService
 
         var validQuestions = new List<QuestionInput>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var gq in parsed.Questions)
         {
             if (string.IsNullOrWhiteSpace(gq.Text)) continue;
@@ -331,11 +534,16 @@ public sealed class AiQuizGeneratorService
     }
 
     // -----------------------------------------------------------------------
-    // Full-Coverage Sequential Job Runner (Covers 100% of PDF / Notes)
+    // Full-Coverage Parallel Job Runner (Prose + Tables + Detected Figure Text)
     // -----------------------------------------------------------------------
-
     private async Task RunJobAsync(
-        int jobId, string userId, string fullText, string instruction, string fallbackUiLang, string questionMode)
+        int jobId,
+        string userId,
+        string fileName,
+        string fullText,
+        string instruction,
+        string fallbackUiLang,
+        string questionMode)
     {
         var createdIds = new List<int>();
         string? subjectName = null;
@@ -345,13 +553,13 @@ public sealed class AiQuizGeneratorService
         {
             var cfg = _options.CurrentValue;
 
-            // Step 1: Read any embedded PDF code/figure/table images with Gemini Vision
+            // Step 1: Parallel Vision OCR + Text-vs-Photo Detection for PDF Figures
             if (PendingJobImages.TryRemove(jobId, out var images) && images.Count > 0)
             {
                 await UpdateJobAsync(jobId, "running",
                     isPh
-                        ? $"Binabasa ang {images.Count} code/figure image(s) sa PDF…"
-                        : $"Reading {images.Count} embedded figure/code image(s) from your PDF...",
+                        ? $"Binabasa at sinusuri ang {images.Count} image(s)/figures sa PDF…"
+                        : $"Scanning {images.Count} embedded figure/code image(s) from your PDF...",
                     null);
 
                 var visionItems = await _router.TranscribePdfImagesAsync(userId, images, fallbackUiLang);
@@ -359,7 +567,10 @@ public sealed class AiQuizGeneratorService
                     fullText = PdfTextExtractor.MergeVisionTranscriptions(fullText, visionItems);
             }
 
-            if (fullText.Count(char.IsLetterOrDigit) < PdfTextExtractor.MinReadableChars)
+            // Strip any trailing bibliography block from quiz questions so trivia on publisher cities isn't quizzed
+            var quizReadyText = StripTrailingReferencesBlock(fullText);
+
+            if (quizReadyText.Count(char.IsLetterOrDigit) < PdfTextExtractor.MinReadableChars)
             {
                 await UpdateJobAsync(jobId, "failed",
                     isPh ? "Walang sapat na teksto na makuha mula sa file." : "Not enough readable study text was found in this file.",
@@ -368,11 +579,11 @@ public sealed class AiQuizGeneratorService
             }
 
             await UpdateJobAsync(jobId, "running",
-                isPh ? "Inaayos ang mga paksa para sakop lahat ng notes…" : "Organizing full document coverage into quiz batches...",
+                isPh ? "Inaayos ang mga paksa para sakop lahat ng notes, tables, at figures…" : "Organizing full document coverage (text, tables & figures)...",
                 null);
 
             var (existingQuizCount, guestLimit) = await _quizzes.GetQuizQuotaAsync(userId);
-            var maxAllowedBatches = Math.Clamp(cfg.MaxBatchesPerUpload, 1, 12);
+            var maxAllowedBatches = Math.Clamp(cfg.MaxBatchesPerUpload > 0 ? cfg.MaxBatchesPerUpload : 28, 1, 30);
             var maxRoom = guestLimit is int gl
                 ? Math.Max(0, gl - existingQuizCount)
                 : maxAllowedBatches;
@@ -394,58 +605,91 @@ public sealed class AiQuizGeneratorService
             }
 
             var maxBatches = Math.Min(maxAllowedBatches, Math.Min(maxRoom, remainingCalls));
-            var chunks = SplitFullCoverageChunks(fullText, maxBatches);
+            var chunks = SplitFullCoverageChunks(quizReadyText, maxBatches);
             if (chunks.Count == 0)
             {
                 await UpdateJobAsync(jobId, "failed", "No study text chunks available.", null);
                 return;
             }
 
-            var language = DetectLanguageOverride(instruction) ?? DetectSimpleLanguage(fullText, fallbackUiLang);
-            var seenQuestions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var language = DetectLanguageOverride(instruction) ?? DetectSimpleLanguage(quizReadyText, fallbackUiLang);
+            var canonicalSubject = GuessDocumentSubject(quizReadyText, fileName);
+
+            await UpdateJobAsync(jobId, "running",
+                isPh
+                    ? $"Sabay-sabay na ginagawa ang {chunks.Count} quiz(zes) (mabilis na full coverage)…"
+                    : $"Creating {chunks.Count} quiz(zes) in parallel (covering prose, tables & figures)...",
+                new JobResponsePayload(canonicalSubject, createdIds));
+
+            var results = new (QuizInput? Quiz, string? DetectedSubject, string? Error)[chunks.Count];
+            var gate = new SemaphoreSlim(3, 3);
+            var completedChunks = 0;
+
+            var tasks = Enumerable.Range(0, chunks.Count).Select(async idx =>
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    var targetCount = Math.Clamp(
+                        (int)Math.Ceiling(chunks[idx].Length / 260.0),
+                        Math.Max(10, cfg.MinQuestionsPerBatch),
+                        20);
+                    targetCount = Math.Min(targetCount, QuizRules.MaxQuestions);
+
+                    results[idx] = await GenerateVerifiedChunkQuizAsync(
+                        userId,
+                        canonicalSubject,
+                        language,
+                        chunks[idx],
+                        idx + 1,
+                        chunks.Count,
+                        targetCount,
+                        quizReadyText,
+                        instruction,
+                        questionMode);
+
+                    var doneNow = Interlocked.Increment(ref completedChunks);
+                    await UpdateJobAsync(jobId, "running",
+                        isPh
+                            ? $"Natapos ang {doneNow} ng {chunks.Count} quiz parts…"
+                            : $"Completed {doneNow} of {chunks.Count} quiz parts...",
+                        new JobResponsePayload(canonicalSubject ?? "Study Notes", createdIds));
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }).ToList();
+
+            await Task.WhenAll(tasks);
+
+            // Force ONE canonical subject across ALL created quizzes so Library never splits them!
+            subjectName = canonicalSubject
+                ?? results.Select(r => r.DetectedSubject).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s))
+                ?? "Study Notes";
+            subjectName = Clamp(subjectName, QuizRules.NameMax, "Study Notes");
+
+            var globalSeenQuestions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string? lastBatchError = null;
 
-            for (var i = 0; i < chunks.Count; i++)
+            for (var i = 0; i < results.Length; i++)
             {
-                var stepNum = i + 1;
-                await UpdateJobAsync(jobId, "running",
-                    isPh
-                        ? $"Ginagawa ang quiz {stepNum} ng {chunks.Count} (buong coverage)…"
-                        : $"Creating quiz {stepNum} of {chunks.Count} (full coverage)...",
-                    new JobResponsePayload(subjectName, createdIds));
+                var r = results[i];
+                if (r.Error is not null) lastBatchError = r.Error;
+                if (r.Quiz is null || r.Quiz.Questions.Count == 0) continue;
 
-                var targetCount = Math.Clamp((int)Math.Ceiling(chunks[i].Length / 260.0), Math.Max(10, cfg.MinQuestionsPerBatch), 20);
-                targetCount = Math.Min(targetCount, QuizRules.MaxQuestions);
+                // Deduplicate identical questions across parallel chunks
+                var deduped = r.Quiz.Questions
+                    .Where(q => globalSeenQuestions.Add(NormalizeForMatch(q.Text)))
+                    .ToList();
 
-                var (quizInput, detectedSubject, batchError) = await GenerateVerifiedChunkQuizAsync(
-                    userId,
-                    subjectName,
-                    language,
-                    chunks[i],
-                    stepNum,
-                    chunks.Count,
-                    targetCount,
-                    fullText,
-                    instruction,
-                    seenQuestions,
-                    questionMode);
+                if (deduped.Count == 0) continue;
+                r.Quiz.Questions = deduped;
+                r.Quiz.IsNewSubject = true;
+                r.Quiz.NewSubjectName = subjectName;
 
-                if (string.IsNullOrWhiteSpace(subjectName) && !string.IsNullOrWhiteSpace(detectedSubject))
-                    subjectName = Clamp(detectedSubject, QuizRules.NameMax, "Study Notes");
-
-                if (batchError is not null) lastBatchError = batchError;
-
-                if (quizInput is not null && quizInput.Questions.Count > 0)
-                {
-                    var quizId = await _quizzes.SaveAsync(userId, quizInput);
-                    createdIds.Add(quizId);
-                }
-
-                await UpdateJobAsync(jobId, "running",
-                    isPh
-                        ? $"Na-save ang quiz {stepNum} ng {chunks.Count}…"
-                        : $"Saved quiz {stepNum} of {chunks.Count}...",
-                    new JobResponsePayload(subjectName ?? "Study Notes", createdIds));
+                var quizId = await _quizzes.SaveAsync(userId, r.Quiz);
+                createdIds.Add(quizId);
             }
 
             if (createdIds.Count == 0)
@@ -458,9 +702,9 @@ public sealed class AiQuizGeneratorService
 
             await UpdateJobAsync(jobId, "completed",
                 isPh
-                    ? $"Tapos na! Nakagawa ng {createdIds.Count} quiz(zes) sa {subjectName ?? "Study Notes"}."
-                    : $"Done! Created {createdIds.Count} quiz(zes) under {subjectName ?? "Study Notes"}.",
-                new JobResponsePayload(subjectName ?? "Study Notes", createdIds));
+                    ? $"Tapos na! Nakagawa ng {createdIds.Count} quiz(zes) sa {subjectName}."
+                    : $"Done! Created {createdIds.Count} quiz(zes) under {subjectName}.",
+                new JobResponsePayload(subjectName, createdIds));
         }
         catch (Exception ex)
         {
@@ -483,11 +727,13 @@ public sealed class AiQuizGeneratorService
         int targetCount,
         string fullText,
         string instruction,
-        HashSet<string> seenQuestions,
         string questionMode)
     {
         var normSource = NormalizeForMatch(fullText);
+        var compactSource = ToCompactAlnum(normSource);
         var collected = new List<QuestionInput>();
+        var localSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         string? detectedSubject = knownSubject;
         string? topicName = null;
         string? quizTitle = null;
@@ -499,29 +745,33 @@ public sealed class AiQuizGeneratorService
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var needed = Math.Max(4, targetCount - collected.Count);
-            var remainingMode = DetermineAttemptMode(questionMode, collected, needed);
+            var remainingMode = DetermineAttemptMode(questionMode, collected);
             var modePrompt = GetQuestionModePrompt(remainingMode, needed);
 
             var existingFocus = collected.Count > 0
-                ? $"You already generated {collected.Count} questions; now generate {needed} MORE questions covering DIFFERENT facts, tables, syntax, code figures, and examples from this SOURCE TEXT that were not tested yet."
-                : "Cover EVERY topic, subtopic, definition, syntax rule, table row, code snippet, and example present in this SOURCE TEXT chunk.";
+                ? $"You already generated {collected.Count} questions; now generate {needed} MORE questions covering DIFFERENT facts, tables, syntax, and [FIGURE_TEXT] code blocks from this SOURCE TEXT that were not tested yet."
+                : "Cover EVERY topic, definition, syntax rule, pipe-delimited comparison TABLE row, AND every [FIGURE_TEXT] code/diagram image present in this SOURCE TEXT chunk.";
 
             var subjectRule = string.IsNullOrWhiteSpace(knownSubject)
-                ? "Identify ONE overarching \"subjectName\" (max 60 chars, e.g. \"C# Programming\", \"Database Systems\") and a clear \"topicName\" for this section."
-                : $"Use subjectName \"{knownSubject}\" and pick a clear \"topicName\" (max 60 chars) describing this section.";
+                ? "Identify ONE overarching \"subjectName\" (max 60 chars, e.g. \"Delegates and Events\", \"Database Systems\") and a clear \"topicName\" for this section."
+                : $"ALWAYS set \"subjectName\" EXACTLY to \"{knownSubject}\" and pick a clear \"topicName\" (max 60 chars) for this section.";
 
             var sys = $$"""
                 You are TaraQuiz's strict study quiz generator.
                 CRITICAL ACCURACY & FULL-COVERAGE RULES:
-                1. Use ONLY facts, syntax, code, tables, and details explicitly present in the provided SOURCE TEXT. Do NOT invent outside trivia.
+                1. Use ONLY facts, prose, tables, and [FIGURE_TEXT ...] blocks explicitly present in the SOURCE TEXT. Do NOT invent outside trivia.
                 2. {{existingFocus}}
-                3. {{subjectRule}}
-                4. Language: Write all questions, choices, and explanations in {{language}}.
-                5. {{modePrompt}}
-                6. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a single class/method name, keyword like `delegate`, symbol like `+=`, author like `Harwani`, or year). NEVER output a 3+ word sentence or phrase for Identification.
-                7. Every question MUST include "sourcePassage": an EXACT short verbatim snippet (30 to 220 characters) copied from the SOURCE TEXT that supports the answer.
-                8. For MultipleChoice, set "correctIndex" (0..3) and ensure all 4 choices are unique and plausible from the text.
-                9. Avoid repeating any of these already-asked questions: {{string.Join(" | ", seenQuestions.Take(30))}}
+                3. TABLES & FIGURES RULE:
+                   - Whenever the SOURCE TEXT includes pipe-separated tables (e.g. "DELEGATES | INTERFACES"), create comparison/feature questions from those table rows.
+                   - Whenever the SOURCE TEXT includes `[FIGURE_TEXT IMG_k ...]` blocks (code screenshots, diagrams with labels, or table images), test the class names, delegate/event signatures, methods, operators (`+=`, `-=`), return types, or outputs shown inside them!
+                   - If a marker says `[FIGURE_VISUAL ... kind=photo]` (a plain textless illustration/photo), do NOT invent code or text for it.
+                4. {{subjectRule}}
+                5. Language: Write all questions, choices, and explanations in {{language}}.
+                6. {{modePrompt}}
+                7. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a single class/method name, keyword like `delegate`, symbol like `+=`, author like `Harwani`, or keyword pair). NEVER output a 3+ word sentence or phrase for Identification.
+                8. Every question MUST include "sourcePassage": an EXACT short verbatim snippet (25 to 220 characters) copied from the SOURCE TEXT (prose, table row, or `[FIGURE_TEXT]` code) that proves the answer.
+                9. For MultipleChoice, set "correctIndex" (0..3) and ensure all 4 choices are unique and plausible from the text.
+                10. Avoid repeating any of these already-asked questions: {{string.Join(" | ", localSeen.Take(24))}}
                 Return STRICT JSON only:
                 {
                   "subjectName": "string",
@@ -582,11 +832,11 @@ public sealed class AiQuizGeneratorService
             {
                 if (string.IsNullOrWhiteSpace(gq.Text) || string.IsNullOrWhiteSpace(gq.SourcePassage))
                     continue;
-                if (!PassageExistsInSource(gq.SourcePassage, normSource))
+                if (!PassageExistsInSource(gq.SourcePassage, normSource, compactSource))
                     continue;
 
                 var qNorm = NormalizeForMatch(gq.Text);
-                if (!seenQuestions.Add(qNorm))
+                if (!localSeen.Add(qNorm))
                     continue;
 
                 var qInput = BuildQuestionInput(gq, questionMode);
@@ -594,15 +844,12 @@ public sealed class AiQuizGeneratorService
                     collected.Add(qInput);
             }
 
-            // Check if we have enough questions AND balanced MC+ID when mode == "both"
             var mcCount = collected.Count(q => q.Type == QuestionType.MultipleChoice);
             var idCount = collected.Count(q => q.Type == QuestionType.Identification);
             var balancedOk = questionMode != "both" || (mcCount >= 3 && idCount >= 3);
-
             if (collected.Count >= minAcceptable && balancedOk)
                 break;
 
-            // Stop retrying if quota is exhausted
             var (curUsed, curLimit, _) = await _router.GetDailyAiCallQuotaAsync(userId);
             if (curUsed >= curLimit)
                 break;
@@ -614,7 +861,7 @@ public sealed class AiQuizGeneratorService
         if (collected.Count > QuizRules.MaxQuestions)
             collected = collected.Take(QuizRules.MaxQuestions).ToList();
 
-        var finalSubject = Clamp(detectedSubject, QuizRules.NameMax, "Study Notes");
+        var finalSubject = Clamp(knownSubject ?? detectedSubject, QuizRules.NameMax, "Study Notes");
         var finalTopic = Clamp(topicName, QuizRules.NameMax, totalParts > 1 ? $"Part {partIndex}" : "Study Review");
         var baseTitle = string.IsNullOrWhiteSpace(quizTitle) ? finalTopic : quizTitle;
         var finalTitle = totalParts > 1 && !baseTitle.Contains($"Part {partIndex}", StringComparison.OrdinalIgnoreCase)
@@ -640,7 +887,7 @@ public sealed class AiQuizGeneratorService
         return (null, finalSubject, $"Validation rule failed: {ruleError.Key}");
     }
 
-    private static string DetermineAttemptMode(string requestedMode, List<QuestionInput> collected, int needed)
+    private static string DetermineAttemptMode(string requestedMode, List<QuestionInput> collected)
     {
         if (requestedMode != "both" || collected.Count == 0)
             return requestedMode;
@@ -669,7 +916,7 @@ public sealed class AiQuizGeneratorService
             return $"Generate EXACTLY {count} questions: ALL {count} must be \"Identification\" with strictly 1 to 2 word exact answers. Do NOT generate MultipleChoice.";
 
         var mcCount = (count + 1) / 2;
-        var idCount = Math.Max(2, count - mcCount);
+        var idCount = Math.Max(3, count - mcCount);
         return $"Generate {count} questions TOTAL: {mcCount} \"MultipleChoice\" questions (with 4 distinct choices each) AND {idCount} \"Identification\" questions (with strictly 1 to 2 word exact answers each). Do NOT output only 1 of each.";
     }
 
@@ -688,7 +935,6 @@ public sealed class AiQuizGeneratorService
             var ans = Clamp(gq.Answer ?? "", QuizRules.AnswerMax, "");
             if (string.IsNullOrWhiteSpace(ans) || !ans.Any(char.IsLetterOrDigit)) return null;
 
-            // Keep Identification answers crisp: up to 2 words (or 3 very short words <= 24 chars like "add and remove")
             var words = ans.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             if (words.Length > 3 || (words.Length == 3 && ans.Length > 24) || ans.Length > 35)
                 return null;
@@ -729,24 +975,27 @@ public sealed class AiQuizGeneratorService
         };
     }
 
-    private static bool PassageExistsInSource(string passage, string normalizedSource)
+    private static bool PassageExistsInSource(string passage, string normalizedSource, string compactSource)
     {
         var normPassage = NormalizeForMatch(passage);
         if (normPassage.Length < 10) return false;
         if (normalizedSource.Contains(normPassage, StringComparison.Ordinal)) return true;
 
-        // Sliding 20-char windows to tolerate minor symbol/whitespace differences in code/math
-        if (normPassage.Length >= 24)
+        // Spaceless match solves PDF word-kerning concatenations like "signaturematches" or "Formulaclass"
+        var compactPassage = ToCompactAlnum(normPassage);
+        if (compactPassage.Length >= 12 && compactSource.Contains(compactPassage, StringComparison.Ordinal))
+            return true;
+
+        if (compactPassage.Length >= 24)
         {
-            for (var i = 0; i <= normPassage.Length - 20; i += 8)
+            for (var i = 0; i <= compactPassage.Length - 20; i += 8)
             {
-                var window = normPassage.Substring(i, 20);
-                if (normalizedSource.Contains(window, StringComparison.Ordinal))
+                var window = compactPassage.Substring(i, 20);
+                if (compactSource.Contains(window, StringComparison.Ordinal))
                     return true;
             }
         }
 
-        // Token-overlap fallback (>= 60% of 4+ char keywords exist in source)
         var words = normPassage.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(w => w.Length >= 4)
             .Distinct(StringComparer.Ordinal)
@@ -754,8 +1003,9 @@ public sealed class AiQuizGeneratorService
 
         if (words.Count >= 3)
         {
-            var hits = words.Count(w => normalizedSource.Contains(w, StringComparison.Ordinal));
-            if (hits >= Math.Ceiling(words.Count * 0.6))
+            var hits = words.Count(w => normalizedSource.Contains(w, StringComparison.Ordinal) ||
+                                        compactSource.Contains(w, StringComparison.Ordinal));
+            if (hits >= Math.Ceiling(words.Count * 0.55))
                 return true;
         }
 
@@ -782,6 +1032,63 @@ public sealed class AiQuizGeneratorService
         return sb.ToString().Trim();
     }
 
+    private static string ToCompactAlnum(string normalized)
+    {
+        var sb = new StringBuilder(normalized.Length);
+        foreach (var ch in normalized)
+        {
+            if (char.IsLetterOrDigit(ch))
+                sb.Append(ch);
+        }
+        return sb.ToString();
+    }
+
+    private static string StripTrailingReferencesBlock(string text)
+    {
+        var match = Regex.Match(
+            text,
+            @"(?im)^\s*(?:REFERENCES|BIBLIOGRAPHY|WORKS CITED|MGA SANGGUNIAN)\s*:\s*$",
+            RegexOptions.Multiline);
+        if (!match.Success || match.Index < text.Length * 0.5)
+            return text;
+        return text[..match.Index].Trim();
+    }
+
+    private static string? GuessDocumentSubject(string fullText, string? fileName)
+    {
+        var lines = fullText.Replace("\r\n", "\n")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim())
+            .Take(25);
+
+        foreach (var line in lines)
+        {
+            if (line.StartsWith("[Page ", StringComparison.OrdinalIgnoreCase) ||
+                line.StartsWith("[ImageRef:", StringComparison.OrdinalIgnoreCase) ||
+                line.StartsWith("[FIGURE_", StringComparison.OrdinalIgnoreCase) ||
+                line.StartsWith("[/", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains('@') ||
+                line.Contains("Property of", StringComparison.OrdinalIgnoreCase) ||
+                Regex.IsMatch(line, @"^(?:\d+\s+Handout\s+\d+|Page\s+\d+|[A-Z]{2,4}\d{3,4})$", RegexOptions.IgnoreCase))
+            {
+                continue;
+            }
+
+            if (line.Length >= 5 && line.Length <= 55 && line.Count(char.IsLetter) >= 4 && !line.EndsWith('.'))
+                return Clamp(line, QuizRules.NameMax, "Study Notes");
+        }
+
+        if (!string.IsNullOrWhiteSpace(fileName))
+        {
+            var baseName = Path.GetFileNameWithoutExtension(fileName);
+            baseName = Regex.Replace(baseName, @"\(\d+\)$", "").Replace('_', ' ').Replace('-', ' ').Trim();
+            if (baseName.Length >= 3)
+                return Clamp(baseName, QuizRules.NameMax, "Study Notes");
+        }
+
+        return null;
+    }
+
     private static List<string> SplitFullCoverageChunks(string fullText, int maxChunks)
     {
         var clean = fullText.Replace("\r\n", "\n").Trim();
@@ -802,14 +1109,26 @@ public sealed class AiQuizGeneratorService
                 break;
             }
 
-            var endLimit = pos + ChunkTargetChars;
-            var splitAt = clean.LastIndexOf("\n[Page ", endLimit, ChunkTargetChars / 2, StringComparison.Ordinal);
+            var endLimit = Math.Min(clean.Length - 1, pos + ChunkTargetChars);
+            var searchWindow = Math.Min(ChunkTargetChars / 2, endLimit - pos);
+
+            var splitAt = clean.LastIndexOf("\n[Page ", endLimit, searchWindow, StringComparison.Ordinal);
             if (splitAt <= pos)
-                splitAt = clean.LastIndexOf('\n', endLimit, ChunkTargetChars / 2);
+                splitAt = clean.LastIndexOf("\n\n", endLimit, searchWindow, StringComparison.Ordinal);
             if (splitAt <= pos)
-                splitAt = clean.LastIndexOf(". ", endLimit, ChunkTargetChars / 2, StringComparison.Ordinal);
+                splitAt = clean.LastIndexOf('\n', endLimit, searchWindow);
+            if (splitAt <= pos)
+                splitAt = clean.LastIndexOf(". ", endLimit, searchWindow, StringComparison.Ordinal);
             if (splitAt <= pos)
                 splitAt = endLimit;
+
+            // Avoid cutting inside an open [FIGURE_TEXT] ... [/FIGURE] block
+            var openFig = clean.LastIndexOf("[FIGURE_", splitAt, Math.Min(splitAt - pos, 1800), StringComparison.Ordinal);
+            var closeFig = openFig >= 0
+                ? clean.IndexOf("[/FIGURE]", openFig, Math.Min(clean.Length - openFig, 2500), StringComparison.Ordinal)
+                : -1;
+            if (openFig >= pos && closeFig > splitAt)
+                splitAt = closeFig + "[/FIGURE]".Length;
 
             var piece = clean[pos..splitAt].Trim();
             if (!string.IsNullOrWhiteSpace(piece))

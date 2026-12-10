@@ -1,4 +1,5 @@
 @using System.Net
+@using System.Text
 @using System.Text.RegularExpressions
 @using global::TaraQuiz.Services
 @inject ReviewerExportService ReviewerExporter
@@ -115,7 +116,6 @@
     .rv-subj-banner { margin-bottom: 18px; }
     .rv-banner-title { margin: 0 0 4px; font-size: 1.32rem; font-weight: 800; color: var(--tz-ink, #102a2a); }
     .rv-del-confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 0.86rem; color: #991b1b; font-weight: 600; }
-
     .rv-viewall-wrap { display: flex; justify-content: center; margin-top: 14px; }
     .rv-viewall-btn {
         border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-ink, #102a2a);
@@ -207,9 +207,51 @@
     }
     .rv-takeaways b { display: block; font-size: 0.82rem; color: #c2410c; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
     .rv-takeaways ul { margin: 0; padding-left: 18px; font-size: 0.87rem; color: #7c2d12; }
+
+    .rv-fig-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 12px;
+        margin: 12px 0 4px;
+    }
+    .rv-fig-card {
+        margin: 0;
+        padding: 10px;
+        border-radius: 14px;
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        align-items: center;
+    }
+    .rv-fig-card img {
+        display: block;
+        max-width: 100%;
+        max-height: 360px;
+        width: auto;
+        height: auto;
+        border-radius: 8px;
+        background: #fff;
+    }
+    .rv-fig-card figcaption {
+        font-size: 0.81rem;
+        font-weight: 700;
+        color: #0f766e;
+        text-align: center;
+        line-height: 1.35;
+    }
+
     .tq-inline-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; background: #f1f5f9; color: #0f172a; padding: 1px 6px; border-radius: 6px; font-size: 0.88em; border: 1px solid #e2e8f0; }
     .tq-code-block { margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; background: #f1f5f9; border: 1px solid #cbd5e1; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.84rem; line-height: 1.45; color: #0f172a; white-space: pre-wrap; }
-    
+    .tq-table-wrap { margin: 10px 0 6px; overflow-x: auto; border-radius: 12px; border: 1px solid #cbd5e1; }
+    .tq-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; background: #fff; }
+    .tq-table th { background: #f0fdfa; color: #0f766e; font-weight: 800; text-align: left; padding: 9px 12px; border-bottom: 1.5px solid #99f6e4; border-right: 1px solid #dcebe7; }
+    .tq-table td { color: #1e293b; padding: 8px 12px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; vertical-align: top; line-height: 1.45; }
+    .tq-table th:last-child, .tq-table td:last-child { border-right: 0; }
+    .tq-table tr:last-child td { border-bottom: 0; }
+    .tq-table tr:nth-child(even) td { background: #f8fafc; }
+
     .rv-reader-foot {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
         padding: 14px 24px; border-top: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
@@ -457,7 +499,6 @@ else
                     {
                         <div class="rv-reader-overview">@((MarkupString)FormatInlineCode(_openReviewer.Overview))</div>
                     }
-
                     @for (var i = 0; i < _openReviewer.Sections.Count; i++)
                     {
                         var sec = _openReviewer.Sections[i];
@@ -465,7 +506,7 @@ else
                             <h4>@(i + 1). @sec.Topic</h4>
                             @if (!string.IsNullOrWhiteSpace(sec.Summary))
                             {
-                                <p>@((MarkupString)FormatInlineCode(sec.Summary))</p>
+                                <div>@((MarkupString)FormatInlineCode(sec.Summary))</div>
                             }
                             @if (sec.KeyPoints.Count > 0)
                             {
@@ -481,6 +522,21 @@ else
                                         </li>
                                     }
                                 </ul>
+                            }
+                            @if (sec.Figures is { Count: > 0 })
+                            {
+                                <div class="rv-fig-grid">
+                                    @foreach (var fig in sec.Figures)
+                                    {
+                                        <figure class="rv-fig-card">
+                                            <img src="@($"data:{fig.MimeType};base64,{fig.Base64Data}")" alt="@fig.Caption" loading="lazy" />
+                                            @if (!string.IsNullOrWhiteSpace(fig.Caption))
+                                            {
+                                                <figcaption>@fig.Caption</figcaption>
+                                            }
+                                        </figure>
+                                    }
+                                </div>
                             }
                             @if (sec.Takeaways.Count > 0)
                             {
@@ -617,13 +673,94 @@ else
     private string F(string key, params object[] args) => string.Format(Tr(key), args);
 
     private static string FormatInlineCode(string? text)
-{
-    if (string.IsNullOrWhiteSpace(text)) return "";
-    var encoded = WebUtility.HtmlEncode(text);
-    encoded = Regex.Replace(encoded, @"```[a-zA-Z0-9_+#-]*\r?\n?([\s\S]*?)```",
-        m => $"<pre class=\"tq-code-block\"><code>{m.Groups[1].Value.Trim()}</code></pre>");
-    return Regex.Replace(encoded, @"`([^`\r\n]+)`", "<code class=\"tq-inline-code\">$1</code>");
-}
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+
+        var blocks = new List<string>();
+        var raw = Regex.Replace(text.Trim(), @"```[a-zA-Z0-9_+#-]*\r?\n?([\s\S]*?)```", m =>
+        {
+            var idx = blocks.Count;
+            blocks.Add($"<pre class=\"tq-code-block\"><code>{WebUtility.HtmlEncode(m.Groups[1].Value.Trim())}</code></pre>");
+            return $"\n@@CODEBLOCK_{idx}@@\n";
+        });
+
+        var lines = raw.Replace("\r\n", "\n").Split('\n');
+        var sb = new StringBuilder();
+        var i = 0;
+
+        while (i < lines.Length)
+        {
+            var trimmed = lines[i].Trim();
+            if (trimmed.StartsWith("@@CODEBLOCK_") && trimmed.EndsWith("@@") &&
+                int.TryParse(trimmed[12..^2], out var blkIdx) && blkIdx >= 0 && blkIdx < blocks.Count)
+            {
+                sb.Append(blocks[blkIdx]);
+                i++;
+                continue;
+            }
+
+            if (IsPipeRow(trimmed) && i + 1 < lines.Length && IsSeparatorRow(lines[i + 1].Trim()))
+            {
+                var headers = SplitPipeRow(trimmed);
+                i += 2;
+                var rows = new List<string[]>();
+                while (i < lines.Length && IsPipeRow(lines[i].Trim()))
+                {
+                    if (!IsSeparatorRow(lines[i].Trim()))
+                        rows.Add(SplitPipeRow(lines[i].Trim()));
+                    i++;
+                }
+
+                sb.Append("<div class=\"tq-table-wrap\"><table class=\"tq-table\"><thead><tr>");
+                foreach (var h in headers)
+                    sb.Append("<th>").Append(FormatInlineFragment(h)).Append("</th>");
+                sb.Append("</tr></thead><tbody>");
+                foreach (var row in rows)
+                {
+                    sb.Append("<tr>");
+                    for (int c = 0; c < headers.Length; c++)
+                        sb.Append("<td>").Append(FormatInlineFragment(c < row.Length ? row[c] : "")).Append("</td>");
+                    sb.Append("</tr>");
+                }
+                sb.Append("</tbody></table></div>");
+                continue;
+            }
+
+            if (trimmed.Length == 0)
+            {
+                sb.Append("<br/>");
+            }
+            else
+            {
+                if (sb.Length > 0 && !sb.ToString().EndsWith(">", StringComparison.Ordinal))
+                    sb.Append("<br/>");
+                sb.Append(FormatInlineFragment(lines[i]));
+            }
+            i++;
+        }
+
+        return sb.ToString();
+    }
+
+    private static string FormatInlineFragment(string raw)
+    {
+        var encoded = WebUtility.HtmlEncode(raw);
+        encoded = Regex.Replace(encoded, @"`([^`\r\n]+)`", "<code class=\"tq-inline-code\">$1</code>");
+        encoded = Regex.Replace(encoded, @"\*\*([^*\r\n]+?)\*\*", "<strong>$1</strong>");
+        return encoded;
+    }
+
+    private static bool IsPipeRow(string line) => line.StartsWith('|') && line.EndsWith('|') && line.Length >= 3;
+
+    private static bool IsSeparatorRow(string line)
+    {
+        if (!IsPipeRow(line)) return false;
+        var cells = SplitPipeRow(line);
+        return cells.Length > 0 && cells.All(c => Regex.IsMatch(c.Trim(), @"^:?-{2,}:?$"));
+    }
+
+    private static string[] SplitPipeRow(string line) =>
+        line.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray();
 
     protected override async Task OnParametersSetAsync()
     {
@@ -669,29 +806,26 @@ else
             .ToList();
     }
 
-    private IEnumerable<SavedReviewerSummary> FilteredBySource =>
-        Compact || _sourceFilter == "all"
-            ? _items
-            : _sourceFilter == "subject"
-                ? _items.Where(i => i.SourceType == "Subject")
-                : _items.Where(i => i.SourceType != "Subject");
+    private IEnumerable<SavedReviewerSummary> FilteredBySource => _sourceFilter switch
+    {
+        "subject" => _items.Where(i => i.SourceType == "Subject"),
+        "notes" => _items.Where(i => i.SourceType != "Subject"),
+        _ => _items
+    };
 
-    private List<SubjectGroup> SubjectGroups =>
-        FilteredBySource
-            .GroupBy(i => string.IsNullOrWhiteSpace(i.SubjectName) ? "General Study" : i.SubjectName.Trim(), StringComparer.OrdinalIgnoreCase)
-            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(g =>
-            {
-                var list = g.OrderByDescending(x => x.UpdatedAt).ThenByDescending(x => x.Id).ToList();
-                var color = list.Select(x => x.SubjectColor).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)) ?? "#0f766e";
-                return new SubjectGroup(g.Key, g.Key, color, list);
-            })
-            .ToList();
+    private List<SubjectGroup> SubjectGroups => FilteredBySource
+        .GroupBy(i => i.SubjectName, StringComparer.OrdinalIgnoreCase)
+        .Select(g => new SubjectGroup(
+            g.First().SubjectName,
+            g.First().SubjectName,
+            g.First().SubjectColor,
+            g.OrderByDescending(x => x.UpdatedAt).ToList()))
+        .OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
 
-    private SubjectGroup? SelectedSubject =>
-        _selectedSubjectKey is null
-            ? null
-            : SubjectGroups.FirstOrDefault(s => s.Key.Equals(_selectedSubjectKey, StringComparison.OrdinalIgnoreCase));
+    private SubjectGroup? SelectedSubject => _selectedSubjectKey is null
+        ? null
+        : SubjectGroups.FirstOrDefault(s => s.Key.Equals(_selectedSubjectKey, StringComparison.OrdinalIgnoreCase));
 
     private IEnumerable<SavedReviewerSummary> SearchMatches
     {
@@ -700,7 +834,6 @@ else
             var q = _query.Trim();
             if (q.Length == 0 || !q.Any(char.IsLetterOrDigit))
                 return Enumerable.Empty<SavedReviewerSummary>();
-
             return FilteredBySource.Where(i => i.Title.Contains(q, StringComparison.OrdinalIgnoreCase));
         }
     }
@@ -760,7 +893,6 @@ else
         _confirmDeleteId = null;
         if (_subjectChoices.Count == 0)
             await RefreshSubjectChoicesAsync();
-
         _editTarget = item;
         _editTitle = item.Title;
         _editSubject = item.SubjectName;
@@ -876,7 +1008,6 @@ else
                         <span>· @(item.Language == "ph" ? "Filipino" : "English")</span>
                         <span>· @item.UpdatedAt.AddHours(8).ToString("MMM d, yyyy")</span>
                     </p>
-
                     @if (_confirmDeleteId == item.Id)
                     {
                         <div class="rv-del-confirm" @onclick:stopPropagation="true">
@@ -890,12 +1021,10 @@ else
                         </div>
                     }
                 </div>
-
                 <div class="rv-actions" @onclick:stopPropagation="true">
                     <button type="button" class="rv-open-btn" @onclick="() => OpenReaderAsync(item.Id)">
                         @Tr("rev.open")
                     </button>
-
                     @if (!Compact)
                     {
                         <div class="rv-dots-wrap">

@@ -11,6 +11,33 @@
 <NavigationLock ConfirmExternalNavigation="@IsLocked" OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
 
 <style>
+    .tq-file-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .tq-file-row .qz-input {
+        flex: 1;
+        min-width: 0;
+    }
+    .tq-clear-file-btn {
+        flex-shrink: 0;
+        padding: 9px 12px;
+        border-radius: 12px;
+        border: 1px solid #cbd5e1;
+        background: #fff;
+        color: #475569;
+        font: inherit;
+        font-size: 0.82rem;
+        font-weight: 800;
+        cursor: pointer;
+        transition: all .14s ease;
+    }
+    .tq-clear-file-btn:hover {
+        background: #fef2f2;
+        border-color: #fecaca;
+        color: #b91c1c;
+    }
     .ai-preflight {
         margin: -2px 0 14px;
         padding: 12px 14px;
@@ -40,7 +67,6 @@
         color: #475569;
     }
     .ai-char-bar.over { color: #b91c1c; }
-
     .qz-gen-modal-bg {
         position: fixed;
         inset: 0;
@@ -103,7 +129,6 @@
         width: 100%;
         margin-top: 6px;
     }
-
     @@keyframes qzFadeIn { from { opacity: 0; } to { opacity: 1; } }
     @@keyframes qzPopIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
     @@keyframes qzOwlFlight {
@@ -150,23 +175,37 @@
 
         @if (Mode == "file")
         {
-            <label class="qz-field">
-                <span>@(IsPh ? $"Pumili ng PDF file (max {_maxUploadMb} MB)" : $"Choose a PDF file (max {_maxUploadMb} MB)")</span>
-                <InputFile OnChange="OnFileSelected" accept=".pdf,application/pdf" class="qz-input" />
-            </label>
+            <div class="tq-file-row"
+                     onchange="var t=event.target;if(t){if(t.type==='file'){if(!t.files||t.files.length===0){var c=this.querySelector('[data-clear-pdf]');if(c){c.click();}}}}">
+                    <InputFile @key="_fileInputKey"
+                               OnChange="OnFileSelected"
+                               accept=".pdf,application/pdf"
+                               class="qz-input" />
+                    @if (!IsLocked && (!string.IsNullOrEmpty(_fileName) || _pdfInfo is not null || _pdfBytes is not null))
+                    {
+                        <button type="button"
+                                class="tq-clear-file-btn"
+                                data-clear-pdf="1"
+                                title="@(IsPh ? "Alisin ang napiling PDF" : "Clear selected PDF")"
+                                @onclick="ClearSelectedPdf">
+                            ✕ @(IsPh ? "Alisin" : "Clear")
+                        </button>
+                    }
+                </div>
+            </div>
 
-            @if (_pdfInfo is not null)
+            @if (_pdfInfo is not null && !string.IsNullOrEmpty(_fileName))
             {
                 <div class="ai-preflight @(_pdfInfo.SkippedImagePages > 0 || OverCharCap ? "" : "ok")">
                     <div>
-                        📄 <b>@_fileName</b> · @_pdfInfo.ReadablePages / @_pdfInfo.TotalPages @(IsPh ? "pages nabasa" : "pages read") · @_pdfInfo.Text.Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars
+                        📄 <b>@_fileName</b> · @_pdfInfo.ReadablePages / @_pdfInfo.TotalPages @(IsPh ? "pages nabasa" : "pages read") · @_pdfInfo.Text.Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars (~@CountWords(_pdfInfo.Text).ToString("N0") words)
                     </div>
                     @if ((_pdfInfo.Images?.Count ?? 0) > 0)
                     {
                         <div>
                             🖼️ @(_pdfInfo.Images!.Count) @(IsPh
-                                ? "embedded figure/code image(s) nakita — babasahin din ni TaraOwl pag-generate!"
-                                : "embedded figure/code image(s) detected — TaraOwl will read them cleanly on generate!")
+                                ? "embedded figure/code image(s) nakita — susuriin at isasama sa quiz kapag may readable text/code!"
+                                : "embedded figure/code image(s) detected — TaraOwl will read any text/code/diagrams on generate!")
                         </div>
                     }
                     @if (_pdfInfo.SkippedImagePages > 0)
@@ -202,7 +241,7 @@
                 <span>@Tr("ai.paste.label")</span>
                 <textarea class="qz-input" rows="8" @bind="_pastedText" @bind:event="oninput"></textarea>
                 <div class="ai-char-bar @(OverCharCap ? "over" : "")">
-                    <span>@_pastedText.Trim().Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars</span>
+                    <span>@_pastedText.Trim().Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars (~@CountWords(_pastedText).ToString("N0") words)</span>
                     @if (_pastedText.Trim().Length >= 80 && !OverCharCap)
                     {
                         <span>
@@ -265,8 +304,8 @@
                 @(!string.IsNullOrWhiteSpace(_job?.ProgressMessage)
                     ? _job!.ProgressMessage
                     : (IsPh
-                        ? "Kinukuha lahat ng paksa, code, at detalye mula sa notes mo…"
-                        : "Extracting all topics, code, and key details from your material…"))
+                        ? "Kinukuha lahat ng paksa, code, tables, at detalye mula sa notes mo…"
+                        : "Extracting all topics, code, tables, and key details from your material…"))
             </p>
             @if (_job is not null && _job.CreatedQuizIds.Count > 0)
             {
@@ -317,15 +356,17 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
     private bool _isGuest;
     private TimeSpan _untilReset;
     private int _maxUploadMb = 10;
-    private int _maxNoteChars = 40000;
+    private int _maxNoteChars = 150000;
     private int _quizCount;
     private int? _guestLimit;
+
     private string _pastedText = "";
     private string _instruction = "";
     private string _questionMode = "both";
     private string _fileName = "";
     private byte[]? _pdfBytes;
     private PdfExtractResult? _pdfInfo;
+    private int _fileInputKey;
     private string? _error;
     private bool _submitting;
     private bool _showCompletedModal;
@@ -354,9 +395,11 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
         : 0;
 
     private bool OverCharCap => CurrentCharCount > _maxNoteChars;
+
     private int EstimatedCalls => CurrentCharCount > 0 || CurrentImageCount > 0
         ? Router.EstimateQuizMaxCalls(CurrentCharCount, CurrentImageCount)
         : 1;
+
     private int RemainingCalls => Math.Max(0, _dailyLimit - _usedToday);
 
     private bool IsGenerateDisabled =>
@@ -380,6 +423,26 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
                     ? $"Naubos na ang AI calls mo ngayon ({_dailyLimit}/{_dailyLimit}). {countdown}"
                     : $"AI calls exhausted for today ({_dailyLimit}/{_dailyLimit}). {countdown}");
         }
+    }
+
+    private static int CountWords(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0;
+        int count = 0;
+        bool inWord = false;
+        foreach (var ch in text)
+        {
+            if (char.IsWhiteSpace(ch))
+            {
+                inWord = false;
+            }
+            else if (!inWord)
+            {
+                inWord = true;
+                count++;
+            }
+        }
+        return count;
     }
 
     private void SelectBoth() => _questionMode = "both";
@@ -424,33 +487,81 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
         return Task.CompletedTask;
     }
 
+    private void ClearSelectedPdf()
+    {
+        _pdfBytes = null;
+        _pdfInfo = null;
+        _fileName = "";
+        _error = null;
+        _fileInputKey++;
+    }
+
     private async Task OnFileSelected(InputFileChangeEventArgs e)
     {
         _error = null;
         _pdfInfo = null;
-        var file = e.File;
-        long maxBytes = (long)_maxUploadMb * 1024 * 1024;
-        if (file.Size > maxBytes)
+        _pdfBytes = null;
+        _fileName = "";
+
+        if (e.FileCount == 0)
         {
-            _error = IsPh ? $"Lumagpas sa {_maxUploadMb} MB ang file." : $"File exceeds {_maxUploadMb} MB limit.";
-            _pdfBytes = null;
-            _fileName = "";
+            _fileInputKey++;
             return;
         }
 
-        _fileName = file.Name;
-        using var ms = new MemoryStream();
-        await file.OpenReadStream(maxBytes).CopyToAsync(ms);
-        _pdfBytes = ms.ToArray();
+        IBrowserFile file;
+        try
+        {
+            file = e.File;
+        }
+        catch
+        {
+            _fileInputKey++;
+            return;
+        }
+
+        long maxBytes = (long)_maxUploadMb * 1024 * 1024;
+        if (file.Size <= 0)
+        {
+            _error = Tr("ai.err.emptyfile");
+            _fileInputKey++;
+            return;
+        }
+        if (file.Size > maxBytes)
+        {
+            _error = IsPh ? $"Lumagpas sa {_maxUploadMb} MB ang file." : $"File exceeds {_maxUploadMb} MB limit.";
+            _fileInputKey++;
+            return;
+        }
+
+        try
+        {
+            using var ms = new MemoryStream();
+            await file.OpenReadStream(maxBytes).CopyToAsync(ms);
+            _pdfBytes = ms.ToArray();
+        }
+        catch
+        {
+            ClearSelectedPdf();
+            _error = Tr("ai.err.badpdf");
+            return;
+        }
 
         // Local inspection only (0 AI calls)
         var ext = PdfTextExtractor.Extract(_pdfBytes);
         if (!ext.Ok)
         {
-            _error = Tr(ext.ErrorKey!);
+            _error = !string.IsNullOrWhiteSpace(ext.ErrorMessage)
+                ? ext.ErrorMessage
+                : (!string.IsNullOrEmpty(ext.ErrorKey) ? Tr(ext.ErrorKey) : Tr("ai.err.badpdf"));
+            _pdfBytes = null;
             _pdfInfo = null;
+            _fileName = "";
+            _fileInputKey++;
             return;
         }
+
+        _fileName = file.Name;
         _pdfInfo = ext;
     }
 
@@ -473,9 +584,19 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
 
             if (Mode == "file")
             {
-                if (_pdfBytes is null) { _error = Tr("ai.err.emptyfile"); return; }
+                if (_pdfBytes is null || string.IsNullOrEmpty(_fileName))
+                {
+                    _error = Tr("ai.err.emptyfile");
+                    return;
+                }
                 var ext = _pdfInfo ?? PdfTextExtractor.Extract(_pdfBytes);
-                if (!ext.Ok) { _error = Tr(ext.ErrorKey!); return; }
+                if (!ext.Ok)
+                {
+                    _error = !string.IsNullOrWhiteSpace(ext.ErrorMessage)
+                        ? ext.ErrorMessage
+                        : (!string.IsNullOrEmpty(ext.ErrorKey) ? Tr(ext.ErrorKey) : Tr("ai.err.badpdf"));
+                    return;
+                }
                 text = ext.Text;
                 images = ext.Images;
                 name = _fileName;
@@ -545,10 +666,7 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
     {
         _showCompletedModal = false;
         _job = null;
-        _error = null;
-        _fileName = "";
-        _pdfBytes = null;
-        _pdfInfo = null;
+        ClearSelectedPdf();
         _pastedText = "";
         _instruction = "";
     }

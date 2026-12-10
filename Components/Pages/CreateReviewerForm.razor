@@ -1,5 +1,7 @@
+@using System.Collections
 @using System.Net
 @using System.Security.Claims
+@using System.Text
 @using System.Text.RegularExpressions
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.AspNetCore.Components.Routing
@@ -12,6 +14,15 @@
 <NavigationLock ConfirmExternalNavigation="@_generating" OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
 
 <style>
+    .tq-file-row { display: flex; align-items: center; gap: 8px; }
+    .tq-file-row .qz-input { flex: 1; min-width: 0; }
+    .tq-clear-file-btn {
+        flex-shrink: 0; padding: 9px 12px; border-radius: 12px;
+        border: 1px solid #cbd5e1; background: #fff; color: #475569;
+        font: inherit; font-size: 0.82rem; font-weight: 800; cursor: pointer;
+        transition: all .14s ease;
+    }
+    .tq-clear-file-btn:hover { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
     .cr-rev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .cr-rev-hint { margin: 6px 0 0; font-size: 0.82rem; color: #64748b; font-weight: 600; line-height: 1.4; }
     .cr-combo { position: relative; }
@@ -34,37 +45,17 @@
         border-radius: 10px; font: inherit; font-weight: 600; color: #102a2a; cursor: pointer;
     }
     .cr-combo-opt:hover { background: #f0fdfa; color: #0f766e; }
-
     .cr-preflight {
-        margin: -2px 0 14px;
-        padding: 12px 14px;
-        border-radius: 14px;
-        background: #fff7ed;
-        border: 1px solid #fed7aa;
-        color: #7c2d12;
-        font-size: 0.87rem;
-        font-weight: 600;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
+        margin: -2px 0 14px; padding: 12px 14px; border-radius: 14px;
+        background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12;
+        font-size: 0.87rem; font-weight: 600; display: flex; flex-direction: column; gap: 4px;
     }
-    .cr-preflight.ok {
-        background: #f0fdfa;
-        border-color: #99f6e4;
-        color: #134e4a;
-    }
+    .cr-preflight.ok { background: #f0fdfa; border-color: #99f6e4; color: #134e4a; }
     .cr-char-bar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        margin-top: 6px;
-        font-size: 0.82rem;
-        font-weight: 700;
-        color: #475569;
+        display: flex; justify-content: space-between; align-items: center; gap: 8px;
+        margin-top: 6px; font-size: 0.82rem; font-weight: 700; color: #475569;
     }
     .cr-char-bar.over { color: #b91c1c; }
-
     .cr-modal-bg {
         position: fixed; inset: 0; z-index: 9400;
         background: rgba(16, 42, 42, 0.48); backdrop-filter: blur(4px);
@@ -99,7 +90,6 @@
     }
     .cr-fly-title { margin: 0; font-size: 1.25rem; font-weight: 900; color: #102a2a; }
     .cr-fly-sub { margin: 0; font-size: 0.9rem; font-weight: 600; color: #64748b; }
-
     .cr-reader-top {
         display: flex; align-items: center; justify-content: space-between; gap: 12px;
         padding: 18px 24px; border-bottom: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
@@ -114,7 +104,6 @@
         display: grid; place-items: center; transition: all .14s ease;
     }
     .cr-modal-icon:hover { background: #f0fdfa; border-color: #0f766e; color: #0f766e; }
-
     .cr-reader-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; background: #f8fafc; }
     .cr-reader-inner { width: 100%; max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
     .cr-reader-overview {
@@ -129,6 +118,32 @@
     .cr-exp-sec p { margin: 0 0 10px; color: #334155; font-size: 0.92rem; line-height: 1.55; }
     .cr-exp-sec ul { margin: 0; padding-left: 18px; color: #1e293b; font-size: 0.9rem; line-height: 1.5; }
     .cr-exp-sec li { margin-bottom: 6px; }
+    .cr-fig-grid {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px; margin: 12px 0;
+    }
+    .cr-fig-card {
+        margin: 0; background: #f8fafc; border: 1px solid #dcebe7; border-radius: 12px;
+        padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .cr-fig-card img {
+        width: 100%; max-height: 300px; object-fit: contain; border-radius: 8px; background: #fff;
+    }
+    .cr-fig-card figcaption {
+        font-size: 0.8rem; font-weight: 700; color: #0f766e; line-height: 1.35;
+    }
+    .tq-table-wrap { overflow-x: auto; margin: 10px 0; border-radius: 12px; border: 1px solid #dcebe7; }
+    .tq-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; background: #fff; }
+    .tq-table th {
+        background: #f0fdfa; color: #134e4a; font-weight: 800; text-align: left;
+        padding: 9px 12px; border-bottom: 1.5px solid #99f6e4; border-right: 1px solid #e2e8f0;
+    }
+    .tq-table td {
+        padding: 8px 12px; color: #1e293b; border-top: 1px solid #e2e8f0;
+        border-right: 1px solid #e2e8f0; vertical-align: top; line-height: 1.45;
+    }
+    .tq-table th:last-child, .tq-table td:last-child { border-right: 0; }
+    .tq-table tr:nth-child(even) td { background: #f8fafc; }
     .cr-takeaways {
         margin-top: 10px; padding: 10px 14px; border-radius: 12px;
         background: #fff7ed; border: 1px solid #fed7aa;
@@ -137,7 +152,6 @@
     .cr-takeaways ul { margin: 0; padding-left: 18px; font-size: 0.86rem; color: #7c2d12; }
     .tq-inline-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; background: #f1f5f9; color: #0f172a; padding: 1px 6px; border-radius: 6px; font-size: 0.88em; border: 1px solid #e2e8f0; }
     .tq-code-block { margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; background: #f1f5f9; border: 1px solid #cbd5e1; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.84rem; line-height: 1.45; color: #0f172a; white-space: pre-wrap; }
-
     .cr-reader-foot {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
         padding: 14px 24px; border-top: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
@@ -152,7 +166,6 @@
     .cr-dl-btn.pdf { background: #0f766e; }
     .cr-dl-btn.lib { background: #f97316; }
     .cr-dl-btn:hover { transform: translateY(-2px); }
-
     @@keyframes crFadeIn { from { opacity: 0; } to { opacity: 1; } }
     @@keyframes crPopIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
     @@keyframes crOwlFlight {
@@ -239,16 +252,30 @@
         }
         else if (_tab == "pdf")
         {
-            <label class="qz-field">
-                <span>@(IsPh ? $"Pumili ng PDF file (max {_maxUploadMb} MB)" : $"Choose a PDF file (max {_maxUploadMb} MB)")</span>
-                <InputFile OnChange="OnFileSelected" accept=".pdf,application/pdf" class="qz-input" />
-            </label>
+            <div class="tq-file-row"
+                     onchange="var t=event.target;if(t){if(t.type==='file'){if(!t.files||t.files.length===0){var c=this.querySelector('[data-clear-pdf]');if(c){c.click();}}}}">
+                    <InputFile @key="_fileInputKey"
+                               OnChange="OnFileSelected"
+                               accept=".pdf,application/pdf"
+                               class="qz-input" />
+                    @if (!_generating && (!string.IsNullOrEmpty(_fileName) || _pdfInfo is not null || _pdfBytes is not null))
+                    {
+                        <button type="button"
+                                class="tq-clear-file-btn"
+                                data-clear-pdf="1"
+                                title="@(IsPh ? "Alisin ang napiling PDF" : "Clear selected PDF")"
+                                @onclick="ClearSelectedPdf">
+                            ✕ @(IsPh ? "Alisin" : "Clear")
+                        </button>
+                    }
+                </div>
+            </div>
 
-            @if (_pdfInfo is not null)
+            @if (_pdfInfo is not null && !string.IsNullOrEmpty(_fileName))
             {
                 <div class="cr-preflight @(_pdfInfo.SkippedImagePages > 0 || OverCharCap ? "" : "ok")">
                     <div>
-                        📄 <b>@_fileName</b> · @_pdfInfo.ReadablePages / @_pdfInfo.TotalPages @(IsPh ? "pages nabasa" : "pages read") · @_pdfInfo.Text.Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars
+                        📄 <b>@_fileName</b> · @_pdfInfo.ReadablePages / @_pdfInfo.TotalPages @(IsPh ? "pages nabasa" : "pages read") · @_pdfInfo.Text.Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars (~@CountWords(_pdfInfo.Text).ToString("N0") words)
                     </div>
                     @if ((_pdfInfo.Images?.Count ?? 0) > 0)
                     {
@@ -292,7 +319,7 @@
                 <textarea class="qz-input" rows="8" @bind="_pastedText" @bind:event="oninput"
                           placeholder="@(IsPh ? "I-paste dito ang lecture notes o handout mo — iaayos ni TaraOwl nang walang nawawalang detalye…" : "Paste your lecture notes or handout here — TaraOwl will organize 100% of your content cleanly…")"></textarea>
                 <div class="cr-char-bar @(OverCharCap ? "over" : "")">
-                    <span>@_pastedText.Trim().Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars</span>
+                    <span>@_pastedText.Trim().Length.ToString("N0") / @_maxNoteChars.ToString("N0") chars (~@CountWords(_pastedText).ToString("N0") words)</span>
                     @if (_pastedText.Trim().Length >= 80 && !OverCharCap)
                     {
                         <span>
@@ -353,7 +380,6 @@
                     <option value="ph">Filipino / Taglish</option>
                 </select>
             </label>
-
             <label class="qz-field">
                 <span>@(IsPh ? "Estilo ng Reviewer" : "Study Style")</span>
                 <select class="qz-input" @bind="_revDetail">
@@ -366,11 +392,11 @@
         <p class="cr-rev-hint">
             @(_revDetail == "detailed"
                 ? (IsPh
-                    ? "💡 Detailed Study Guide: Kumpletong paliwanag, code examples, tables, at walkthroughs — walang content loss."
-                    : "💡 Detailed Study Guide: Full explanations, exact code examples, tables, and walkthroughs with zero content loss.")
+                    ? "💡 Detailed Study Guide: Kumpletong paliwanag, code examples, figures, tables, at walkthroughs — student-friendly at walang content loss."
+                    : "💡 Detailed Study Guide: Full student-friendly explanations, code examples, figures, and tables with zero content loss.")
                 : (IsPh
-                    ? "💡 Concise Key Points: Mas maayos at scannable na bullets — nandoon pa rin lahat ng concepts, code, at formulas."
-                    : "💡 Concise Key Points: Clean, scannable bullets while still keeping all concepts, code, tables, and formulas."))
+                    ? "💡 Concise Key Points: Mas mabilis at scannable na key points — kumpleto pa rin lahat ng topics, figures, tables, at code."
+                    : "💡 Concise Key Points: Crisp, scannable key points that still cover 100% of topics, figures, tables, and code."))
         </p>
 
         @if (!string.IsNullOrEmpty(_error))
@@ -405,8 +431,8 @@
             </h2>
             <p class="cr-fly-sub">
                 @(IsPh
-                    ? "Pinapanatili lahat ng detalye, code, at tables mula sa material mo at ise-save sa Reviewers…"
-                    : "Preserving 100% of your topics, code, and tables into a clean study handout…")
+                    ? "Pinapanatili lahat ng detalye, figures, code, at tables mula sa material mo at ise-save sa Reviewers…"
+                    : "Preserving 100% of your topics, figures, code, and tables into a clean study handout…")
             </p>
         </div>
     </div>
@@ -455,14 +481,31 @@ else if (_createdReviewer is not null)
                     {
                         <div class="cr-reader-overview">@((MarkupString)FormatRichText(_createdReviewer.Overview))</div>
                     }
+
                     @for (var i = 0; i < _createdReviewer.Sections.Count; i++)
                     {
                         var sec = _createdReviewer.Sections[i];
+                        var figs = GetSectionFigures(sec);
                         <div class="cr-exp-sec">
                             <h4>@(i + 1). @sec.Topic</h4>
                             @if (!string.IsNullOrWhiteSpace(sec.Summary))
                             {
-                                <p>@((MarkupString)FormatRichText(sec.Summary))</p>
+                                <div>@((MarkupString)FormatRichText(sec.Summary))</div>
+                            }
+                            @if (figs.Count > 0)
+                            {
+                                <div class="cr-fig-grid">
+                                    @foreach (var fig in figs)
+                                    {
+                                        <figure class="cr-fig-card">
+                                            <img src="@fig.Src" alt="@fig.Caption" />
+                                            @if (!string.IsNullOrWhiteSpace(fig.Caption))
+                                            {
+                                                <figcaption>@fig.Caption</figcaption>
+                                            }
+                                        </figure>
+                                    }
+                                </div>
                             }
                             @if (sec.KeyPoints.Count > 0)
                             {
@@ -515,14 +558,13 @@ else if (_createdReviewer is not null)
     [Parameter] public string Lang { get; set; } = "en";
 
     private sealed record SubjectChoice(string Key, string Label);
+    private sealed record RenderedFigure(string Caption, string Src);
 
     private bool IsPh => Lang == "ph";
     private string _userId = "";
     private string _tab = "subject";
-
     private List<SubjectChoice> _subjectOptions = new();
     private List<string> _allSubjectNames = new();
-
     private string _selectedSubjectKey = "";
     private string _notesSubject = "";
     private bool _subjectDropOpen;
@@ -533,6 +575,7 @@ else if (_createdReviewer is not null)
     private string _fileName = "";
     private byte[]? _pdfBytes;
     private PdfExtractResult? _pdfInfo;
+    private int _fileInputKey;
     private string _pastedText = "";
 
     private int _usedToday;
@@ -540,10 +583,9 @@ else if (_createdReviewer is not null)
     private bool _isGuest;
     private TimeSpan _untilReset;
     private int _maxUploadMb = 10;
-    private int _maxNoteChars = 40000;
+    private int _maxNoteChars = 150000;
     private int _savedCount;
     private int? _savedLimit;
-
     private bool _generating;
     private string? _error;
     private SavedReviewerDetail? _createdReviewer;
@@ -560,8 +602,8 @@ else if (_createdReviewer is not null)
     private bool OverCharCap => _tab != "subject" && CurrentCharCount > _maxNoteChars;
     private int EstimatedCalls => _tab == "subject" ? 1 : Router.EstimateReviewerCalls(Math.Max(1, CurrentCharCount), CurrentImageCount);
     private int RemainingCalls => Math.Max(0, _dailyLimit - _usedToday);
-
     private bool AtGuestCap => _savedLimit is int gl && _savedCount >= gl;
+
     private bool IsGenerateDisabled =>
         _generating || _usedToday >= _dailyLimit || AtGuestCap || OverCharCap || (_tab == "subject" && _subjectOptions.Count == 0);
 
@@ -588,13 +630,162 @@ else if (_createdReviewer is not null)
     private string Tr(string key) => Strings.Get(key, Lang);
     private string F(string key, params object[] args) => string.Format(Tr(key), args);
 
+    private static int CountWords(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0;
+        int count = 0;
+        bool inWord = false;
+        foreach (var ch in text)
+        {
+            if (char.IsWhiteSpace(ch))
+            {
+                inWord = false;
+            }
+            else if (!inWord)
+            {
+                inWord = true;
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static List<RenderedFigure> GetSectionFigures(ReviewerSection sec)
+    {
+        var res = new List<RenderedFigure>();
+        var prop = sec.GetType().GetProperty("Figures");
+        if (prop?.GetValue(sec) is not IEnumerable items) return res;
+
+        foreach (var item in items)
+        {
+            if (item is null) continue;
+            var t = item.GetType();
+            var caption = t.GetProperty("Caption")?.GetValue(item) as string ?? "";
+            var dataUri = (t.GetProperty("DataUrl")?.GetValue(item)
+                        ?? t.GetProperty("DataUri")?.GetValue(item)
+                        ?? t.GetProperty("ImageUrl")?.GetValue(item)) as string;
+            if (string.IsNullOrWhiteSpace(dataUri))
+            {
+                var mime = t.GetProperty("MimeType")?.GetValue(item) as string ?? "image/png";
+                var b64 = (t.GetProperty("Base64")?.GetValue(item)
+                        ?? t.GetProperty("Base64Data")?.GetValue(item)
+                        ?? t.GetProperty("ImageBase64")?.GetValue(item)) as string;
+                if (string.IsNullOrWhiteSpace(b64) && t.GetProperty("Bytes")?.GetValue(item) is byte[] bytes && bytes.Length > 0)
+                    b64 = Convert.ToBase64String(bytes);
+                if (!string.IsNullOrWhiteSpace(b64))
+                    dataUri = b64.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? b64 : $"data:{mime};base64,{b64}";
+            }
+            if (!string.IsNullOrWhiteSpace(dataUri))
+                res.Add(new RenderedFigure(caption, dataUri));
+        }
+        return res;
+    }
+
     private static string FormatRichText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
-        var encoded = WebUtility.HtmlEncode(text);
-        encoded = Regex.Replace(encoded, @"```[a-zA-Z0-9_+#-]*\r?\n?([\s\S]*?)```",
-            m => $"<pre class=\"tq-code-block\"><code>{m.Groups[1].Value.Trim()}</code></pre>");
-        return Regex.Replace(encoded, @"`([^`\r\n]+)`", "<code class=\"tq-inline-code\">$1</code>");
+
+        var codeBlocks = new List<string>();
+        var withTokens = Regex.Replace(text.Replace("\r\n", "\n"), @"```[a-zA-Z0-9_+#-]*\n?([\s\S]*?)```", m =>
+        {
+            var token = $"@@TQCODE_{codeBlocks.Count}@@";
+            codeBlocks.Add($"<pre class=\"tq-code-block\"><code>{WebUtility.HtmlEncode(m.Groups[1].Value.Trim())}</code></pre>");
+            return $"\n{token}\n";
+        });
+
+        var sb = new StringBuilder();
+        var lines = withTokens.Split('\n');
+        int i = 0;
+
+        while (i < lines.Length)
+        {
+            var trimmed = lines[i].Trim();
+            if (trimmed.StartsWith("@@TQCODE_") && trimmed.EndsWith("@@") &&
+                int.TryParse(trimmed[9..^2], out int cIdx) && cIdx >= 0 && cIdx < codeBlocks.Count)
+            {
+                sb.Append(codeBlocks[cIdx]);
+                i++;
+                continue;
+            }
+
+            if (IsPipeTableRow(trimmed) && i + 1 < lines.Length && IsPipeTableRow(lines[i + 1].Trim()))
+            {
+                var tableLines = new List<string>();
+                while (i < lines.Length && IsPipeTableRow(lines[i].Trim()))
+                {
+                    tableLines.Add(lines[i].Trim());
+                    i++;
+                }
+                sb.Append(RenderPipeTable(tableLines));
+                continue;
+            }
+
+            var para = new List<string>();
+            while (i < lines.Length)
+            {
+                var cur = lines[i].Trim();
+                if (string.IsNullOrEmpty(cur)) { i++; break; }
+                if (cur.StartsWith("@@TQCODE_") && cur.EndsWith("@@")) break;
+                if (IsPipeTableRow(cur) && i + 1 < lines.Length && IsPipeTableRow(lines[i + 1].Trim())) break;
+                para.Add(FormatInline(lines[i].TrimEnd()));
+                i++;
+            }
+            if (para.Count > 0)
+                sb.Append("<p>").Append(string.Join("<br />", para)).Append("</p>");
+        }
+
+        return sb.ToString();
+    }
+
+    private static bool IsPipeTableRow(string line) =>
+        line.StartsWith('|') && line.EndsWith('|') && line.Count(c => c == '|') >= 2;
+
+    private static bool IsPipeSeparatorRow(string line)
+    {
+        var inner = line.Trim('|', ' ', '\t');
+        return !string.IsNullOrEmpty(inner) && inner.All(c => c is '-' or ':' or '|' or ' ');
+    }
+
+    private static List<string> SplitPipeCells(string line) =>
+        line.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToList();
+
+    private static string RenderPipeTable(List<string> rows)
+    {
+        if (rows.Count == 0) return "";
+        int startBody = 0;
+        var sb = new StringBuilder();
+        sb.Append("<div class=\"tq-table-wrap\"><table class=\"tq-table\">");
+
+        if (rows.Count >= 2 && IsPipeSeparatorRow(rows[1]))
+        {
+            var headers = SplitPipeCells(rows[0]);
+            sb.Append("<thead><tr>");
+            foreach (var h in headers)
+                sb.Append("<th>").Append(FormatInline(h)).Append("</th>");
+            sb.Append("</tr></thead>");
+            startBody = 2;
+        }
+
+        sb.Append("<tbody>");
+        for (int r = startBody; r < rows.Count; r++)
+        {
+            if (IsPipeSeparatorRow(rows[r])) continue;
+            var cells = SplitPipeCells(rows[r]);
+            sb.Append("<tr>");
+            foreach (var cell in cells)
+                sb.Append("<td>").Append(FormatInline(cell)).Append("</td>");
+            sb.Append("</tr>");
+        }
+        sb.Append("</tbody></table></div>");
+        return sb.ToString();
+    }
+
+    private static string FormatInline(string raw)
+    {
+        var encoded = WebUtility.HtmlEncode(raw);
+        encoded = Regex.Replace(encoded, @"`([^`\r\n]+)`", "<code class=\"tq-inline-code\">$1</code>");
+        encoded = Regex.Replace(encoded, @"\*\*(.+?)\*\*", "<strong>$1</strong>");
+        return encoded;
     }
 
     protected override async Task OnInitializedAsync()
@@ -605,7 +796,6 @@ else if (_createdReviewer is not null)
         var state = await Auth.GetAuthenticationStateAsync();
         _userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
         _revLang = IsPh ? "ph" : "en";
-
         if (string.IsNullOrEmpty(_userId)) return;
 
         await RefreshUsageAsync();
@@ -664,32 +854,81 @@ else if (_createdReviewer is not null)
         _subjectDropOpen = false;
     }
 
+    private void ClearSelectedPdf()
+    {
+        _pdfBytes = null;
+        _pdfInfo = null;
+        _fileName = "";
+        _error = null;
+        _fileInputKey++;
+    }
+
     private async Task OnFileSelected(InputFileChangeEventArgs e)
     {
         _error = null;
         _pdfInfo = null;
-        var file = e.File;
+        _pdfBytes = null;
+        _fileName = "";
+
+        if (e.FileCount == 0)
+        {
+            _fileInputKey++;
+            return;
+        }
+
+        IBrowserFile file;
+        try
+        {
+            file = e.File;
+        }
+        catch
+        {
+            _fileInputKey++;
+            return;
+        }
+
         long maxBytes = (long)_maxUploadMb * 1024 * 1024;
+        if (file.Size <= 0)
+        {
+            _error = Tr("ai.err.emptyfile");
+            _fileInputKey++;
+            return;
+        }
         if (file.Size > maxBytes)
         {
             _error = IsPh ? $"Lumagpas sa {_maxUploadMb} MB ang file." : $"File exceeds {_maxUploadMb} MB limit.";
-            _pdfBytes = null;
-            _fileName = "";
+            _fileInputKey++;
             return;
         }
-        _fileName = file.Name;
-        using var ms = new MemoryStream();
-        await file.OpenReadStream(maxBytes).CopyToAsync(ms);
-        _pdfBytes = ms.ToArray();
+
+        try
+        {
+            using var ms = new MemoryStream();
+            await file.OpenReadStream(maxBytes).CopyToAsync(ms);
+            _pdfBytes = ms.ToArray();
+        }
+        catch
+        {
+            ClearSelectedPdf();
+            _error = Tr("ai.err.badpdf");
+            return;
+        }
 
         // Local inspection only (0 AI calls)
         var ext = PdfTextExtractor.Extract(_pdfBytes);
         if (!ext.Ok)
         {
-            _error = Tr(ext.ErrorKey!);
+            _error = !string.IsNullOrWhiteSpace(ext.ErrorMessage)
+                ? ext.ErrorMessage
+                : (!string.IsNullOrEmpty(ext.ErrorKey) ? Tr(ext.ErrorKey) : Tr("ai.err.badpdf"));
+            _pdfBytes = null;
             _pdfInfo = null;
+            _fileName = "";
+            _fileInputKey++;
             return;
         }
+
+        _fileName = file.Name;
         _pdfInfo = ext;
     }
 
@@ -703,6 +942,7 @@ else if (_createdReviewer is not null)
     {
         await RefreshUsageAsync();
         if (IsGenerateDisabled || string.IsNullOrEmpty(_userId)) return;
+
         _error = null;
         _createdReviewer = null;
         _isFullscreen = false;
@@ -713,7 +953,7 @@ else if (_createdReviewer is not null)
 
         if (_tab == "pdf")
         {
-            if (_pdfBytes is null)
+            if (_pdfBytes is null || string.IsNullOrEmpty(_fileName))
             {
                 _error = Tr("ai.err.emptyfile");
                 return;
@@ -721,7 +961,9 @@ else if (_createdReviewer is not null)
             var ext = _pdfInfo ?? PdfTextExtractor.Extract(_pdfBytes);
             if (!ext.Ok)
             {
-                _error = Tr(ext.ErrorKey!);
+                _error = !string.IsNullOrWhiteSpace(ext.ErrorMessage)
+                    ? ext.ErrorMessage
+                    : (!string.IsNullOrEmpty(ext.ErrorKey) ? Tr(ext.ErrorKey) : Tr("ai.err.badpdf"));
                 return;
             }
             sourceType = "Pdf";
@@ -743,7 +985,6 @@ else if (_createdReviewer is not null)
 
         _generating = true;
         StateHasChanged();
-
         try
         {
             ReviewerGenerateResult res = _tab == "subject"
