@@ -41,6 +41,11 @@ public sealed class AiQuizGeneratorService
         PropertyNameCaseInsensitive = true
     };
 
+    private static readonly JsonSerializerOptions TopicChatJsonOpts = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     private readonly IServiceScopeFactory _scopes;
     private readonly AiProviderRouter _router;
     private readonly QuizService _quizzes;
@@ -175,19 +180,15 @@ public sealed class AiQuizGeneratorService
         return new(true, job.Id, null);
     }
 
-    private static readonly JsonSerializerOptions TopicChatJsonOpts = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     public async Task<ChatQuizCreateResult> GenerateTopicQuizFromChatAsync(
-        string userId,
-        string topic,
-        string? preferredSubject,
-        string questionMode,
-        int questionCount,
-        string fallbackUiLang,
-        CancellationToken ct = default)
+         string userId,
+         string topic,
+         string? preferredSubject,
+         string questionMode,
+         int questionCount,
+         string fallbackUiLang,
+         CancellationToken ct = default,
+         bool lockTopicToInput = false)
     {
         var count = Math.Clamp(questionCount, 5, 15);
         var normMode = (questionMode ?? "both").Trim().ToLowerInvariant() switch
@@ -312,7 +313,9 @@ public sealed class AiQuizGeneratorService
             return new(false, 0, null, null, 0, "No valid questions could be parsed from AI output.");
 
         var subject = ClampTopicText(!string.IsNullOrWhiteSpace(preferredSubject) ? preferredSubject : parsed.SubjectName, QuizRules.NameMax, "General Study");
-        var topicName = ClampTopicText(parsed.TopicName, QuizRules.NameMax, ClampTopicText(topic, QuizRules.NameMax, "Study Topic"));
+        var topicName = lockTopicToInput && !string.IsNullOrWhiteSpace(topic)
+            ? ClampTopicText(topic, QuizRules.NameMax, "Study Topic")
+            : ClampTopicText(parsed.TopicName, QuizRules.NameMax, ClampTopicText(topic, QuizRules.NameMax, "Study Topic"));
         var title = ClampTopicText(parsed.QuizTitle, QuizRules.TitleMax, topicName);
 
         var quiz = new QuizInput
@@ -1034,7 +1037,6 @@ public sealed class AiQuizGeneratorService
         if (normPassage.Length < 4) return false;
         if (normalizedSource.Contains(normPassage, StringComparison.Ordinal)) return true;
 
-        // Spaceless match solves PDF word-kerning concatenations like "signaturematches" or "Formulaclass" and short formulas
         var compactPassage = ToCompactAlnum(normPassage);
         if (compactPassage.Length >= 4 && compactSource.Contains(compactPassage, StringComparison.Ordinal))
             return true;

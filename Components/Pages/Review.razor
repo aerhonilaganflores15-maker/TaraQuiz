@@ -178,7 +178,7 @@
         color: #fff;
     }
 
-    /* Main Question & Status Card */
+    /* Main Question & Status Card (smooth switch transition, no unmount flicker) */
     .rev-card {
         background: #fff;
         border-radius: 24px;
@@ -186,6 +186,11 @@
         box-shadow: 0 10px 28px rgba(16,42,42,0.06);
         border: 1px solid var(--tz-line, #dcebe7);
         position: relative;
+        transition: opacity 0.16s ease, transform 0.18s ease;
+    }
+    .rev-card.switching {
+        opacity: 0.58;
+        pointer-events: none;
     }
     .rev-center { text-align: center; }
     .rev-title { font-size: 1.55rem; font-weight: 800; color: var(--tz-ink, #102a2a); margin: 0 0 8px; }
@@ -392,10 +397,14 @@
         border: 1px solid #e2e8f0;
         color: #475569;
     }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .rev-card, .rev-chip, .rev-leitner-seg, .rev-progress-fill { transition: none; }
+    }
 </style>
 
 <div class="rev-shell">
-    @* Top Organized Header & Subject Bar *@
+    @* Top Organized Header & Subject Bar (stays mounted after initial load to eliminate flicker) *@
     @if (!_loading)
     {
         var totalDue = _subjectStatuses.Sum(s => s.DueCount);
@@ -528,7 +537,7 @@
         var nextPending = NextPendingSubject;
         var finishedSubj = SelectedSubjectStatus;
 
-        <div class="rev-card rev-center">
+        <div class="rev-card rev-center @(_switching ? "switching" : "")">
             <div style="display:flex;justify-content:center;margin-bottom:12px;">
                 <TaraOwlMascot Pose="cheer" Anim="cheer" Size="96" />
             </div>
@@ -565,7 +574,7 @@
         var selected = SelectedSubjectStatus;
         var nextPending = NextPendingSubject;
 
-        <div class="rev-card rev-center">
+        <div class="rev-card rev-center @(_switching ? "switching" : "")">
             <div style="display:flex;justify-content:center;margin-bottom:12px;">
                 <TaraOwlMascot Pose="cheer" Anim="cheer" Size="86" />
             </div>
@@ -616,7 +625,7 @@
     {
         var current = Current;
 
-        <div class="rev-card">
+        <div class="rev-card @(_switching ? "switching" : "")">
             <div class="rev-top">
                 <div class="rev-topic-badge">
                     <TaraOwlMascot Pose="@OwlPose" Anim="none" Size="32" />
@@ -784,6 +793,8 @@
         LeitnerBreakdown? Leitner = null);
 
     private bool _loading = true;
+    private bool _switching;
+    private int _switchEpoch;
     private bool _initialized;
     private int? _activeSubjectId;
     private int? _lastQuerySubjectId;
@@ -909,13 +920,21 @@
     {
         if (!_initialized || SubjectId == _lastQuerySubjectId) return;
 
+        var epoch = ++_switchEpoch;
         _lastQuerySubjectId = SubjectId;
         _activeSubjectId = SubjectId;
         _practiceAll = false;
-        _loading = true;
-        await RefreshSubjectStatusesAsync();
-        await LoadQueueAsync();
-        _loading = false;
+        _switching = true;
+        try
+        {
+            await RefreshSubjectStatusesAsync();
+            if (epoch != _switchEpoch) return;
+            await LoadQueueAsync();
+        }
+        finally
+        {
+            if (epoch == _switchEpoch) _switching = false;
+        }
     }
 
     private async Task RefreshSubjectStatusesAsync()
@@ -932,12 +951,20 @@
 
     private async Task FilterBySubject(int? subjectId)
     {
+        var epoch = ++_switchEpoch;
         _activeSubjectId = subjectId;
         _practiceAll = false;
-        _loading = true;
-        await RefreshSubjectStatusesAsync();
-        await LoadQueueAsync();
-        _loading = false;
+        _switching = true;
+        try
+        {
+            await RefreshSubjectStatusesAsync();
+            if (epoch != _switchEpoch) return;
+            await LoadQueueAsync();
+        }
+        finally
+        {
+            if (epoch == _switchEpoch) _switching = false;
+        }
     }
 
     private async Task LoadQueueAsync()
@@ -951,10 +978,17 @@
 
     private async Task PracticeAllAsync()
     {
+        var epoch = ++_switchEpoch;
         _practiceAll = true;
-        _loading = true;
-        await LoadQueueAsync();
-        _loading = false;
+        _switching = true;
+        try
+        {
+            await LoadQueueAsync();
+        }
+        finally
+        {
+            if (epoch == _switchEpoch) _switching = false;
+        }
     }
 
     private async Task OnHintClicked()

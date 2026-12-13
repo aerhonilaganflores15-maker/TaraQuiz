@@ -13,6 +13,8 @@
 
 <PageTitle>TaraQuiz</PageTitle>
 
+<NavigationLock ConfirmExternalNavigation="@IsGeneratingWeakAi" OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
+
 <style>
     .hm-stack { display: flex; flex-direction: column; gap: 12px; }
     .tz-shell a.hm-subj-card {
@@ -151,6 +153,13 @@
     }
     .tz-weak-ai-btn:hover:not(:disabled) { background: #f97316; border-color: #f97316; color: #fff; transform: translateY(-1px); }
     .tz-weak-ai-btn:disabled { opacity: 0.6; cursor: wait; }
+    .hm-weak-viewall {
+        margin-top: 10px; width: 100%; border: 1.5px dashed var(--tz-line, #dcebe7);
+        background: #fff; color: var(--tz-main, #0f766e); border-radius: 12px;
+        padding: 8px 12px; font: inherit; font-size: 0.82rem; font-weight: 800;
+        cursor: pointer; text-align: center; transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .hm-weak-viewall:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); }
     .hm-ai-left {
         font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 99px;
         background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;
@@ -169,18 +178,22 @@
     .hm-leitner-tag.learn { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
     .hm-leitner-tag.master { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
 
-    /* Modal Styling */
+    /* Modal Styling + GPU 3D Morph */
     .tz-modal-backdrop {
         position: fixed; inset: 0; z-index: 1000; background: rgba(16,42,42,0.45);
         backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 16px;
+        perspective: 1100px;
+        animation: hmFadeIn .18s ease-out;
     }
     .tz-modal-card {
         background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 24px;
-        box-shadow: 0 20px 50px rgba(16,42,42,0.22); width: 100%; max-width: 520px;
+        box-shadow: 0 20px 50px rgba(16,42,42,0.22); width: 100%; max-width: 540px;
         padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px;
         max-height: 90vh; overflow-y: auto;
+        will-change: transform, opacity;
+        animation: hmMorphIn .34s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .tz-modal-head { display: flex; align-items: center; justify-content: space-between; }
+    .tz-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .tz-modal-close { background: none; border: none; font-size: 1.25rem; color: #94a3b8; cursor: pointer; }
     .tz-modal-close:hover { color: #475569; }
     .tz-modal-row {
@@ -209,6 +222,79 @@
     .tz-modal-btn-ghost {
         background: none; border: 1.5px solid var(--tz-line, #dcebe7); color: #475569;
         font-weight: 700; font-size: 0.9rem; padding: 10px 18px; border-radius: 12px; cursor: pointer;
+    }
+
+    /* Flying TaraOwl AI Drill Loading Overlay */
+    .hm-gen-modal-bg {
+        position: fixed;
+        inset: 0;
+        z-index: 9400;
+        background: rgba(16, 42, 42, 0.52);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        perspective: 1100px;
+        animation: hmFadeIn .18s ease-out;
+    }
+    .hm-gen-modal-card {
+        width: 100%;
+        max-width: 450px;
+        background: #fff;
+        border: 1px solid #dcebe7;
+        border-radius: 26px;
+        padding: 34px 28px;
+        box-shadow: 0 24px 60px rgba(16, 42, 42, 0.25);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 14px;
+        will-change: transform, opacity;
+        animation: hmMorphIn .34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .hm-fly-runner { animation: hmOwlFlight 2s ease-in-out infinite; }
+    .hm-fly-bar { width: 240px; height: 10px; border-radius: 99px; background: #dcebe7; overflow: hidden; }
+    .hm-fly-fill {
+        width: 45%;
+        height: 100%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #0f766e, #f97316, #0f766e);
+        background-size: 200% 100%;
+        animation: hmBarSlide 1.3s ease-in-out infinite;
+    }
+    .hm-fly-title { margin: 0; font-size: 1.22rem; font-weight: 900; color: #102a2a; }
+    .hm-fly-sub { margin: 0; font-size: 0.92rem; font-weight: 600; color: #64748b; line-height: 1.45; }
+    .hm-fly-pill {
+        padding: 6px 14px;
+        border-radius: 99px;
+        background: #f0fdfa;
+        border: 1px solid #99f6e4;
+        color: #0f766e;
+        font-size: 0.82rem;
+        font-weight: 800;
+    }
+    .hm-fly-lock-note { margin: 0; font-size: 0.8rem; font-weight: 600; color: #94a3b8; }
+
+    @@keyframes hmFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @@keyframes hmMorphIn {
+        from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.95) rotateX(4deg); }
+        to { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotateX(0deg); }
+    }
+    @@keyframes hmOwlFlight {
+        0%, 100% { transform: translate(-18px, 0px) rotate(-3deg); }
+        50%      { transform: translate(18px, -10px) rotate(4deg); }
+    }
+    @@keyframes hmBarSlide {
+        0%   { transform: translateX(-80%); }
+        100% { transform: translateX(240%); }
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .tz-modal-backdrop, .tz-modal-card, .hm-gen-modal-bg, .hm-gen-modal-card, .hm-fly-runner, .hm-fly-fill {
+            animation: none;
+        }
     }
 </style>
 
@@ -239,69 +325,59 @@
             <div class="tz-hero">
                 <TaraOwlMascot Pose="wave" Anim="wave" Size="86" />
                 <div>
-                    <p>@L.Format("home.hi", _p.Nickname ?? "")</p>
-                    <h1>@L["home.title"]</h1>
+                    <h1>@L.Format("home.hi", _p.Nickname ?? L["home.friend"])</h1>
+                    <p>@L["home.sub"]</p>
                 </div>
             </div>
 
-            <HomeAiChat UserId="@_p.UserId"
-                        IsAuthenticated="@_p.IsAuthenticated"
-                        Nickname="@_p.Nickname"
-                        Lang="@L.Lang"
-                        AutoExpand="@(ChatParam == "1")" />
+            <a class="tz-ask" href="/home?chat=open" style="text-decoration:none;" @onclick="() => { }">
+                <TaraOwlMascot Pose="idea" Anim="idea" Size="56" />
+                <div>
+                    <b>@L["home.ask"]</b>
+                    <small>@L["home.ask.sub"]</small>
+                </div>
+                <button type="button" tabindex="-1">@L["home.ask.btn"]</button>
+            </a>
 
-            <div class="tz-sources">
-                <a href="create?mode=file">@L["home.upload"]</a>
-                <a href="create?mode=paste">@L["home.paste"]</a>
-                <a href="create?mode=manual">@L["home.manual"]</a>
-            </div>
-
-            <h2>@L["home.quick"]</h2>
             <div class="tz-cards">
-                <a class="tz-card" href="create">
-                    <i>✨</i>
-                    <b>@L["home.card1.t"]</b>
-                    <small>@L["home.card1.d"]</small>
+                <a class="tz-card" href="/create?mode=file">
+                    <span class="tz-card-ico" aria-hidden="true">📄</span>
+                    <b>@L["home.c1"]</b>
+                    <small>@L["home.c1.d"]</small>
                 </a>
-                <a class="tz-card" href="review">
-                    <i>🔁</i>
-                    <b>@L["home.card2.t"]</b>
-                    <small>@L["home.card2.d"]</small>
-                    @if (_smartReview != null && _smartReview.DueCount > 0)
+                <a class="tz-card" href="/review">
+                    <span class="tz-card-ico" aria-hidden="true">🧠</span>
+                    <b>@L["home.c2"]</b>
+                    <small>@L["home.c2.d"]</small>
+                    @if (_smartReview?.DueCount > 0)
                     {
-                        <span class="tz-due-badge">@_smartReview.DueCount due</span>
+                        <span class="tz-due-badge">@_smartReview.DueCount</span>
                     }
                 </a>
-                <a class="tz-card" href="duel">
-                    <i>⚔️</i>
-                    <b>@L["home.card3.t"]</b>
-                    <small>@L["home.card3.d"]</small>
+                <a class="tz-card" href="/create?mode=manual">
+                    <span class="tz-card-ico" aria-hidden="true">✏️</span>
+                    <b>@L["home.c3"]</b>
+                    <small>@L["home.c3.d"]</small>
                 </a>
             </div>
 
-            <div class="tz-head">
+            <div class="tz-sec">
                 <h2>@L["home.subjects"]</h2>
-                <a href="library">@L["home.viewall"]</a>
+                <a href="/library">@L["home.all"]</a>
             </div>
 
             @if (_subjects.Count == 0)
             {
-                <div class="tz-empty">
-                    @L["home.empty"]
-                    <a href="create">@L["home.empty.link"]</a>
-                </div>
+                <div class="tz-empty">@L["home.empty"]</div>
             }
             else
             {
                 <div class="hm-stack">
                     @foreach (var subj in _subjects)
                     {
-                        var href = string.IsNullOrEmpty(subj.Name)
-                            ? "/library"
-                            : $"/library?subject={Uri.EscapeDataString(subj.Name)}";
-
-                        <a class="hm-subj-card" href="@href">
-                            <span class="hm-spine" style="--spine-color:@subj.Color" aria-hidden="true"></span>
+                        var href = string.IsNullOrEmpty(subj.Name) ? "/library" : $"/library?subject={Uri.EscapeDataString(subj.Name)}";
+                        <a class="hm-subj-card" href="@href" style="--spine-color:@subj.Color">
+                            <div class="hm-spine"></div>
                             <div class="hm-body">
                                 <div class="hm-main">
                                     <div class="hm-title-row">
@@ -497,7 +573,7 @@
                 </div>
             }
 
-            @* Accurate Weak Topics Widget + 1-Click AI Drill *@
+            @* Weak Topics Widget (max 2 cards + View All Modal + 1-Click AI Drill) *@
             <div class="tz-box">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
                     <h3 style="margin:0;">@L["home.weak"]</h3>
@@ -517,7 +593,7 @@
                 else
                 {
                     <div class="tz-weak-list">
-                        @foreach (var wt in _weakTopics)
+                        @foreach (var wt in _weakTopics.Take(2))
                         {
                             var practiceHref = wt.SampleQuizId.HasValue
                                 ? $"/play/{wt.SampleQuizId.Value}"
@@ -539,7 +615,7 @@
                                     <a class="tz-weak-btn" href="@practiceHref">@L["home.weak.practice"]</a>
                                     <button type="button"
                                             class="tz-weak-ai-btn"
-                                            disabled="@(_generatingWeakTopicId is not null)"
+                                            disabled="@IsGeneratingWeakAi"
                                             title="@(L.IsFilipino ? "Gumawa ng 5-item AI quiz sa topic na ito" : "Generate a focused 5-question AI drill")"
                                             @onclick="() => PracticeWeakWithAiAsync(wt)">
                                         @(_generatingWeakTopicId == wt.TopicId ? "⏳" : "✨ AI")
@@ -548,35 +624,137 @@
                             </div>
                         }
                     </div>
+
+                    @if (_weakTopics.Count > 2)
+                    {
+                        <button type="button" class="hm-weak-viewall" @onclick="OpenWeakModal">
+                            @(L.IsFilipino ? $"Tingnan lahat ng {_weakTopics.Count} weak topics →" : $"View all {_weakTopics.Count} weak topics →")
+                        </button>
+                    }
                 }
             </div>
         </aside>
     </div>
 }
 
-@* Floating Exam Schedule Modal *@
+@* View All Weak Topics Modal *@
+@if (_showWeakModal)
+{
+    <div class="tz-modal-backdrop" @onclick="CloseWeakModal">
+        <div class="tz-modal-card" @onclick:stopPropagation="true">
+            <div class="tz-modal-head">
+                <div>
+                    <h3 style="margin:0; font-size:1.2rem; font-weight:800; color:var(--tz-ink,#102a2a);">
+                        🎯 @(L.IsFilipino ? $"Lahat ng Weak Topics ({_weakTopics.Count})" : $"All Weak Topics ({_weakTopics.Count})")
+                    </h3>
+                    <p style="margin:3px 0 0; font-size:0.83rem; color:#64748b;">
+                        @(L.IsFilipino ? "Piliin ang topic na gusto mong i-practice o i-drill gamit ang ✨ AI." : "Pick a topic to practice or launch a focused 5-item ✨ AI drill.")
+                    </p>
+                </div>
+                <button type="button" class="tz-modal-close" @onclick="CloseWeakModal" aria-label="Close">✕</button>
+            </div>
+
+            <div class="tz-weak-list" style="margin-top:0;">
+                @foreach (var wt in _weakTopics)
+                {
+                    var practiceHref = wt.SampleQuizId.HasValue
+                        ? $"/play/{wt.SampleQuizId.Value}"
+                        : (wt.SubjectId.HasValue ? $"/review?subjectId={wt.SubjectId.Value}" : "/review");
+
+                    <div class="tz-weak-item">
+                        <div class="tz-weak-top">
+                            <span class="tz-weak-topic">@wt.TopicName</span>
+                            <div class="tz-weak-subj-row">
+                                <span class="tz-weak-dot" style="background:@wt.SubjectColor"></span>
+                                <span class="tz-weak-subj">@wt.SubjectName</span>
+                            </div>
+                        </div>
+                        <div class="tz-weak-row">
+                            <div class="tz-weak-bar-wrap">
+                                <div class="tz-weak-bar-fill" style="width:@wt.AccuracyPct%"></div>
+                            </div>
+                            <span class="tz-weak-acc">@wt.AccuracyPct%</span>
+                            <a class="tz-weak-btn" href="@practiceHref" @onclick="CloseWeakModal">@L["home.weak.practice"]</a>
+                            <button type="button"
+                                    class="tz-weak-ai-btn"
+                                    disabled="@IsGeneratingWeakAi"
+                                    title="@(L.IsFilipino ? "Gumawa ng 5-item AI quiz sa topic na ito" : "Generate a focused 5-question AI drill")"
+                                    @onclick="() => PracticeWeakWithAiAsync(wt)">
+                                @(_generatingWeakTopicId == wt.TopicId ? "⏳" : "✨ AI")
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="tz-modal-actions" style="margin-top:4px;">
+                <button type="button" class="tz-modal-btn-ghost" @onclick="CloseWeakModal">
+                    @(L.IsFilipino ? "Isara" : "Close")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* Flying TaraOwl Loading Overlay Modal during Weak-Topic AI Drill Generation *@
+@if (IsGeneratingWeakAi)
+{
+    <div class="hm-gen-modal-bg" role="dialog" aria-modal="true" aria-label="Creating AI Practice Drill">
+        <div class="hm-gen-modal-card">
+            <div class="hm-fly-runner">
+                <TaraOwlMascot Pose="fly" Anim="fly" Size="94" />
+            </div>
+            <div class="hm-fly-bar">
+                <div class="hm-fly-fill"></div>
+            </div>
+            <h2 class="hm-fly-title">
+                @(L.IsFilipino ? "Ginagawa na ni TaraOwl ang drill mo…" : "TaraOwl is building your AI drill…")
+            </h2>
+            <p class="hm-fly-sub">
+                @if (_generatingWeakTopic is not null)
+                {
+                    @(L.IsFilipino
+                        ? $"Naghahanda ng 5 focused questions para sa “{_generatingWeakTopic.TopicName}”…"
+                        : $"Preparing 5 focused questions for “{_generatingWeakTopic.TopicName}”…")
+                }
+                else
+                {
+                    @(L.IsFilipino ? "Saglit lang, ihahanda ang practice quiz mo…" : "Hang tight while we prepare your practice quiz…")
+                }
+            </p>
+            @if (_generatingWeakTopic is not null)
+            {
+                <span class="hm-fly-pill">
+                    📚 @_generatingWeakTopic.SubjectName · 5 items
+                </span>
+            }
+            <p class="hm-fly-lock-note">
+                @(L.IsFilipino
+                    ? "Huwag munang umalis — dadalhin ka namin diretso sa quiz pagkatapos."
+                    : "Please stay on this page — you'll be redirected to play as soon as it's ready.")
+            </p>
+        </div>
+    </div>
+}
+
+@* Exam Schedule Manager Modal *@
 @if (_showExamModal)
 {
     <div class="tz-modal-backdrop" @onclick="CloseExamModal">
         <div class="tz-modal-card" @onclick:stopPropagation="true">
             <div class="tz-modal-head">
-                <div style="display:flex;align-items:center;gap:10px;">
-                    <TaraOwlMascot Pose="wave" Anim="wave" Size="34" />
-                    <h3 style="margin:0;font-size:1.15rem;font-weight:800;color:var(--tz-ink,#102a2a);">
-                        Exam Schedule
-                    </h3>
+                <div>
+                    <h3 style="margin:0; font-size:1.25rem; font-weight:800; color:var(--tz-ink,#102a2a);">📅 Exam Schedule Manager</h3>
+                    <p style="margin:3px 0 0; font-size:0.84rem; color:#64748b;">Set target dates for each subject to prioritize Smart Review.</p>
                 </div>
-                <button type="button" class="tz-modal-close" @onclick="CloseExamModal">✕</button>
+                <button type="button" class="tz-modal-close" @onclick="CloseExamModal" aria-label="Close">✕</button>
             </div>
-            <p style="font-size:0.86rem;color:#64748b;margin:0;">
-                Set exam dates per subject so TaraQuiz can prioritize your Smart Review.
-            </p>
 
-            <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex; flex-direction:column; gap:10px;">
                 @foreach (var s in _modalSubjects)
                 {
                     var plan = _examPlans.FirstOrDefault(p => p.SubjectId == s.Id);
-                    var dateVal = _modalDateDrafts.TryGetValue(s.Id, out var dt) ? (dt ?? "") : (plan?.ExamDate.ToString("yyyy-MM-dd") ?? "");
+                    var dateVal = _modalDateDrafts.TryGetValue(s.Id, out var d) ? (d ?? "") : (plan?.ExamDate.ToString("yyyy-MM-dd") ?? "");
                     var ver = _dateInputVersions.TryGetValue(s.Id, out var v) ? v : 0;
 
                     <div class="tz-modal-row">
@@ -664,14 +842,18 @@
     private int _aiLimit;
     private bool _aiQuotaLoaded;
     private int? _generatingWeakTopicId;
+    private WeakTopicInfo? _generatingWeakTopic;
     private string? _weakAiError;
 
+    private bool _showWeakModal;
     private bool _showExamModal;
     private bool _savingPlans;
     private List<ModalSubjectItem> _modalSubjects = new();
     private readonly Dictionary<int, string?> _modalDateDrafts = new();
     private readonly Dictionary<int, int> _dateInputVersions = new();
     private PersistingComponentStateSubscription _persistSub;
+
+    private bool IsGeneratingWeakAi => _generatingWeakTopicId is not null;
 
     protected override async Task OnInitializedAsync()
     {
@@ -720,6 +902,13 @@
         _ready = true;
     }
 
+    private Task OnBeforeInternalNavigation(LocationChangingContext context)
+    {
+        if (IsGeneratingWeakAi)
+            context.PreventNavigation();
+        return Task.CompletedTask;
+    }
+
     private bool IsPlanFinished(ExamPlanInfo plan) =>
         plan.SubjectId.HasValue
         && _subjectStatuses.Any(s => s.SubjectId == plan.SubjectId.Value && s.IsFinished);
@@ -733,7 +922,7 @@
         _examPlans = await Quizzes.GetUpcomingExamPlansAsync(_p.UserId);
         _subjectStatuses = await Quizzes.GetSmartReviewSubjectStatusesAsync(_p.UserId);
         _smartReview = await Quizzes.GetSmartReviewSummaryAsync(_p.UserId);
-        _weakTopics = await Quizzes.GetWeakTopicsAsync(_p.UserId, 4);
+        _weakTopics = await Quizzes.GetWeakTopicsAsync(_p.UserId, 50);
 
         _leitner = await Quizzes.GetLeitnerBreakdownAsync(_p.UserId);
         var (usedToday, dailyLimit, _) = await AiRouter.GetDailyAiCallQuotaAsync(_p.UserId);
@@ -796,6 +985,9 @@
             .ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }
+
+    private void OpenWeakModal() => _showWeakModal = true;
+    private void CloseWeakModal() => _showWeakModal = false;
 
     private async Task OpenExamModal()
     {
@@ -882,7 +1074,9 @@
     private async Task PracticeWeakWithAiAsync(WeakTopicInfo wt)
     {
         if (string.IsNullOrEmpty(_p.UserId) || _generatingWeakTopicId is not null) return;
+        _showWeakModal = false;
         _generatingWeakTopicId = wt.TopicId;
+        _generatingWeakTopic = wt;
         _weakAiError = null;
         StateHasChanged();
 
@@ -894,7 +1088,8 @@
                 wt.SubjectName,
                 "both",
                 5,
-                L.Lang);
+                L.Lang,
+                lockTopicToInput: true);
 
             var (usedToday, dailyLimit, _) = await AiRouter.GetDailyAiCallQuotaAsync(_p.UserId);
             _aiRemaining = Math.Max(0, dailyLimit - usedToday);
@@ -903,6 +1098,8 @@
 
             if (res.Ok && res.QuizId > 0)
             {
+                _generatingWeakTopicId = null;
+                _generatingWeakTopic = null;
                 Nav.NavigateTo($"/play/{res.QuizId}");
                 return;
             }
@@ -918,6 +1115,7 @@
         finally
         {
             _generatingWeakTopicId = null;
+            _generatingWeakTopic = null;
             StateHasChanged();
         }
     }

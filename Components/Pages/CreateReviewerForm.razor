@@ -10,6 +10,8 @@
 @inject AiProviderRouter Router
 @inject QuizService Quizzes
 @inject AuthenticationStateProvider Auth
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
 
 <NavigationLock ConfirmExternalNavigation="@_generating" OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
 
@@ -34,11 +36,13 @@
         display: grid; place-items: center; font-size: 0.85rem; transition: background-color .15s ease;
     }
     .cr-combo-arrow:hover { background: #f0fdfa; color: #0f766e; }
+    .cr-combo-backdrop { position: fixed; inset: 0; z-index: 40; background: transparent; }
     .cr-combo-menu {
         position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 45;
         background: #fff; border: 1.5px solid #dcebe7; border-radius: 14px; padding: 6px;
         box-shadow: 0 14px 28px rgba(16, 42, 42, 0.14); max-height: 210px; overflow-y: auto;
         display: flex; flex-direction: column; gap: 2px;
+        animation: tqDdOpen .18s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .cr-combo-opt {
         width: 100%; border: 0; background: none; text-align: left; padding: 8px 12px;
@@ -60,6 +64,7 @@
         position: fixed; inset: 0; z-index: 9400;
         background: rgba(16, 42, 42, 0.48); backdrop-filter: blur(4px);
         display: flex; align-items: center; justify-content: center; padding: 16px;
+        perspective: 1100px;
         transition: padding 0.34s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.28s ease;
         animation: crFadeIn .18s ease-out;
     }
@@ -69,7 +74,8 @@
         background: #fff; border: 1px solid #dcebe7; border-radius: 26px;
         padding: 36px 28px; box-shadow: 0 24px 60px rgba(16, 42, 42, 0.25);
         display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px;
-        animation: crPopIn .22s cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: transform, opacity;
+        animation: crPopIn .34s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .cr-modal-card.reader {
         width: min(820px, calc(100vw - 32px));
@@ -167,7 +173,10 @@
     .cr-dl-btn.lib { background: #f97316; }
     .cr-dl-btn:hover { transform: translateY(-2px); }
     @@keyframes crFadeIn { from { opacity: 0; } to { opacity: 1; } }
-    @@keyframes crPopIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @@keyframes crPopIn {
+        from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.95) rotateX(4deg); }
+        to { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotateX(0deg); }
+    }
     @@keyframes crOwlFlight {
         0%, 100% { transform: translate(-18px, 0px) rotate(-3deg); }
         50%      { transform: translate(18px, -10px) rotate(4deg); }
@@ -176,11 +185,20 @@
         0%   { transform: translateX(-80%); }
         100% { transform: translateX(240%); }
     }
+    @@media (prefers-reduced-motion: reduce) {
+        .cr-modal-bg, .cr-modal-card, .cr-fly-runner, .cr-fly-fill, .cr-combo-menu { animation: none; }
+        .cr-modal-bg, .cr-modal-card.reader { transition: none; }
+    }
     @@media (max-width: 600px) {
         .cr-rev-grid { grid-template-columns: 1fr; }
         .cr-reader-top, .cr-reader-body, .cr-reader-foot { padding: 14px 16px; }
     }
 </style>
+
+@if (_subjectDropOpen && _allSubjectNames.Count > 0)
+{
+    <div class="cr-combo-backdrop" @onclick="() => _subjectDropOpen = false"></div>
+}
 
 <div class="qz-page qz-form">
     <div class="qz-head">
@@ -232,15 +250,14 @@
             }
             else
             {
-                <label class="qz-field">
+                <div class="qz-field">
                     <span>@(IsPh ? "Subject mula sa Library" : "Subject from your Library")</span>
-                    <select class="qz-input" @bind="_selectedSubjectKey">
-                        @foreach (var s in _subjectOptions)
-                        {
-                            <option value="@s.Key">@s.Label</option>
-                        }
-                    </select>
-                </label>
+                    <TaraDropdown Value="@_selectedSubjectKey"
+                                  ValueChanged="@(v => _selectedSubjectKey = v ?? "")"
+                                  Options="@SubjectDropdownOptions"
+                                  Searchable="@(_subjectOptions.Count > 6)"
+                                  Placeholder="@(IsPh ? "Pumili ng subject…" : "Choose a subject…")" />
+                </div>
                 <div class="cr-preflight ok">
                     <span>
                         🦉 @(IsPh
@@ -337,7 +354,7 @@
 
         @if (_tab != "subject")
         {
-            <label class="qz-field">
+            <div class="qz-field">
                 <span>@(IsPh ? "Subject (para naka-group sa Reviewers)" : "Subject (for organizing in Reviewers)")</span>
                 <div class="cr-combo">
                     <div class="cr-combo-row">
@@ -366,7 +383,7 @@
                         </div>
                     }
                 </div>
-            </label>
+            </div>
         }
 
         <label class="qz-field">
@@ -376,20 +393,18 @@
         </label>
 
         <div class="cr-rev-grid">
-            <label class="qz-field">
+            <div class="qz-field">
                 <span>@(IsPh ? "Wika ng Reviewer" : "Reviewer Language")</span>
-                <select class="qz-input" @bind="_revLang">
-                    <option value="en">English</option>
-                    <option value="ph">Filipino / Taglish</option>
-                </select>
-            </label>
-            <label class="qz-field">
+                <TaraDropdown Value="@_revLang"
+                              ValueChanged="@(v => _revLang = v ?? "en")"
+                              Options="@ReviewerLanguageOptions" />
+            </div>
+            <div class="qz-field">
                 <span>@(IsPh ? "Estilo ng Reviewer" : "Study Style")</span>
-                <select class="qz-input" @bind="_revDetail">
-                    <option value="detailed">Detailed Study Guide</option>
-                    <option value="concise">Concise Key Points</option>
-                </select>
-            </label>
+                <TaraDropdown Value="@_revDetail"
+                              ValueChanged="@(v => _revDetail = v ?? "detailed")"
+                              Options="@StudyStyleOptions" />
+            </div>
         </div>
 
         <p class="cr-rev-hint">
@@ -562,6 +577,21 @@ else if (_createdReviewer is not null)
 
     private sealed record SubjectChoice(string Key, string Label);
     private sealed record RenderedFigure(string Caption, string Src);
+    private sealed record PersistedReviewerFormState(
+        string UserId,
+        string Tab,
+        List<SubjectChoice> SubjectOptions,
+        List<string> AllSubjectNames,
+        string SelectedSubjectKey,
+        int UsedToday,
+        int DailyLimit,
+        bool IsGuest,
+        long UntilResetTicks,
+        int MaxUploadMb,
+        int MaxNoteChars,
+        int SavedCount,
+        int? SavedLimit,
+        string RevLang);
 
     private bool IsPh => Lang == "ph";
     private string _userId = "";
@@ -590,9 +620,27 @@ else if (_createdReviewer is not null)
     private int _savedCount;
     private int? _savedLimit;
     private bool _generating;
+    private bool _loaded;
     private string? _error;
     private SavedReviewerDetail? _createdReviewer;
     private bool _isFullscreen;
+    private PersistingComponentStateSubscription _persistSub;
+
+    private string PersistKey => $"crf_{Lang}";
+    private IReadOnlyList<(string Value, string Label)> SubjectDropdownOptions =>
+        _subjectOptions.Select(s => (s.Key, s.Label)).ToList();
+
+    private static readonly (string Value, string Label)[] ReviewerLanguageOptions =
+    {
+        ("en", "English"),
+        ("ph", "Filipino / Taglish")
+    };
+
+    private static readonly (string Value, string Label)[] StudyStyleOptions =
+    {
+        ("detailed", "Detailed Study Guide"),
+        ("concise", "Concise Key Points")
+    };
 
     private int CurrentCharCount => _tab switch
     {
@@ -791,15 +839,56 @@ else if (_createdReviewer is not null)
         return encoded;
     }
 
+    protected override void OnInitialized()
+    {
+        _persistSub = ApplicationState.RegisterOnPersisting(() =>
+        {
+            if (_loaded && !string.IsNullOrEmpty(_userId))
+            {
+                ApplicationState.PersistAsJson(PersistKey, new PersistedReviewerFormState(
+                    _userId, _tab, _subjectOptions, _allSubjectNames, _selectedSubjectKey,
+                    _usedToday, _dailyLimit, _isGuest, _untilReset.Ticks,
+                    _maxUploadMb, _maxNoteChars, _savedCount, _savedLimit, _revLang));
+            }
+            return Task.CompletedTask;
+        });
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        if (ApplicationState.TryTakeFromJson<PersistedReviewerFormState>(PersistKey, out var restored) &&
+            restored is not null &&
+            !string.IsNullOrEmpty(restored.UserId))
+        {
+            _userId = restored.UserId;
+            _tab = restored.Tab;
+            _subjectOptions = restored.SubjectOptions;
+            _allSubjectNames = restored.AllSubjectNames;
+            _selectedSubjectKey = restored.SelectedSubjectKey;
+            _usedToday = restored.UsedToday;
+            _dailyLimit = restored.DailyLimit;
+            _isGuest = restored.IsGuest;
+            _untilReset = TimeSpan.FromTicks(restored.UntilResetTicks);
+            _maxUploadMb = restored.MaxUploadMb;
+            _maxNoteChars = restored.MaxNoteChars;
+            _savedCount = restored.SavedCount;
+            _savedLimit = restored.SavedLimit;
+            _revLang = restored.RevLang;
+            _loaded = true;
+            return;
+        }
+
         _maxUploadMb = Router.GetMaxUploadMb();
         _maxNoteChars = Router.GetMaxNoteChars();
 
         var state = await Auth.GetAuthenticationStateAsync();
         _userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
         _revLang = IsPh ? "ph" : "en";
-        if (string.IsNullOrEmpty(_userId)) return;
+        if (string.IsNullOrEmpty(_userId))
+        {
+            _loaded = true;
+            return;
+        }
 
         await RefreshUsageAsync();
         (_savedCount, _savedLimit) = await ReviewerExporter.GetReviewerQuotaAsync(_userId);
@@ -830,6 +919,8 @@ else if (_createdReviewer is not null)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        _loaded = true;
     }
 
     private async Task RefreshUsageAsync()
@@ -1020,4 +1111,6 @@ else if (_createdReviewer is not null)
             _generating = false;
         }
     }
+
+    public void Dispose() => _persistSub.Dispose();
 }

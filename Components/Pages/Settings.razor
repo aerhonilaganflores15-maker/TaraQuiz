@@ -3,6 +3,123 @@
 
 <PageTitle>@L["settings.title"]</PageTitle>
 
+<style>
+    .st-page {
+        max-width: 680px;
+        margin: 0 auto;
+        padding-bottom: 60px;
+        animation: stMorphIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+        transform-origin: center top;
+    }
+    @@keyframes stMorphIn {
+        from { opacity: 0; transform: perspective(1100px) translate3d(0, 12px, -16px) rotateX(3deg) scale(0.985); }
+        to { opacity: 1; transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) scale(1); }
+    }
+    .st-page h1 { margin: 0 0 4px; color: var(--tz-ink, #102a2a); }
+    .st-sub { margin: 0 0 22px; color: #64748b; }
+    .st-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px; padding: 22px 24px; margin-bottom: 18px; }
+    .st-card h2 { margin: 0 0 6px; font-size: 1.1rem; color: var(--tz-ink, #102a2a); }
+    .st-muted { margin: 0 0 14px; color: #64748b; line-height: 1.5; }
+    .st-lang { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; position: relative; z-index: 5; }
+    .st-lang .st-muted { margin: 0; max-width: 440px; }
+    .st-card:has(.st-dd[open]),
+    .st-card:has(.lang-wrap[open]) { position: relative; z-index: 40 !important; }
+    .st-goal-row { display: flex; align-items: center; gap: 8px; }
+
+    /* Custom SSR dropdown matching LanguageMenu & TaraDropdown aesthetic */
+    .st-dd { position: relative; display: inline-block; }
+    .st-dd summary { list-style: none; cursor: pointer; }
+    .st-dd summary::-webkit-details-marker { display: none; }
+    .st-dd-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 148px;
+        justify-content: space-between;
+        padding: 10px 14px;
+        border: 2px solid var(--tz-line, #dcebe7);
+        border-radius: 14px;
+        background: #fff;
+        color: var(--tz-ink, #102a2a);
+        font: inherit;
+        font-weight: 700;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .st-dd-btn:hover,
+    .st-dd[open] .st-dd-btn {
+        border-color: var(--tz-main, #0f766e);
+        box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+    }
+    .st-dd-caret { font-size: 0.72rem; color: #64748b; transition: transform 0.18s ease; }
+    .st-dd[open] .st-dd-caret { transform: rotate(180deg); color: var(--tz-main, #0f766e); }
+    .st-dd-menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 8px);
+        min-width: 100%;
+        background: #fff;
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 16px;
+        box-shadow: 0 14px 34px rgba(16, 42, 42, 0.14);
+        padding: 6px;
+        z-index: 60;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        transform-origin: top center;
+        animation: stDdOpen 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @@keyframes stDdOpen {
+        from { opacity: 0; transform: perspective(900px) translate3d(0, -6px, -10px) rotateX(6deg) scale(0.97); }
+        to { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateX(0deg) scale(1); }
+    }
+    .st-dd-opt {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        width: 100%;
+        border: none;
+        background: transparent;
+        padding: 9px 12px;
+        border-radius: 11px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 0.92rem;
+        color: var(--tz-ink, #102a2a);
+        cursor: pointer;
+        text-align: left;
+        white-space: nowrap;
+        transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    .st-dd-opt:hover { background: #f0fdfa; color: var(--tz-main, #0f766e); }
+    .st-dd-opt.on { background: #e6f4f1; color: var(--tz-main, #0f766e); }
+
+    .st-form { display: flex; flex-direction: column; gap: 6px; }
+    .st-form label { font-weight: 700; font-size: 0.85rem; color: var(--tz-main, #0f766e); margin-top: 8px; }
+    .st-input { box-sizing: border-box; width: 100%; font: inherit; font-weight: 600; padding: 12px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; }
+    .st-input:focus { outline: none; border-color: var(--tz-main, #0f766e); }
+    .st-primary { margin-top: 12px; padding: 12px 22px; border: none; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    .st-primary:hover { background: #115e59; }
+    .st-linkbtn { display: inline-block; margin-top: 0; text-decoration: none; white-space: nowrap; }
+    .st-error { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fef2f2; color: #991b1b; font-weight: 600; }
+    .st-soon { list-style: none; margin: 8px 0 0; padding: 0; }
+    .st-soon li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--tz-line, #dcebe7); color: #94a3b8; font-weight: 600; }
+    .st-soon li:last-child { border-bottom: none; }
+    .st-soon em { font-style: normal; font-size: 0.8rem; background: var(--tz-bg, #f4faf8); padding: 2px 10px; border-radius: 99px; }
+    .st-danger { border-color: #fecaca; }
+    .st-danger h2 { color: #991b1b; }
+    .st-danger-btn { display: inline-block; cursor: pointer; padding: 10px 18px; border: 2px solid #ef4444; border-radius: 12px; color: #b91c1c; font-weight: 700; list-style: none; }
+    .st-danger-btn::-webkit-details-marker { display: none; }
+    .st-danger details[open] .st-danger-btn { margin-bottom: 14px; }
+    .st-danger-submit { margin-top: 12px; padding: 12px 22px; border: none; border-radius: 14px; background: #dc2626; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    .st-danger-submit:hover { background: #b91c1c; }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .st-page, .st-dd-menu, .st-dd-caret { animation: none; transition: none; }
+    }
+</style>
+
 @if (_guest)
 {
     <div class="qz-page">
@@ -64,13 +181,27 @@ else
             </div>
             <form method="post" action="/settings/daily-goal" class="st-goal-row">
                 <AntiforgeryToken />
-                <select name="target" class="st-select" aria-label="Daily study goal target">
-                    @foreach (var opt in new[] { 5, 10, 15, 25, 40, 60 })
-                    {
-                        <option value="@opt" selected="@(_dailyGoalTarget == opt)">@opt / @(L.IsFilipino ? "araw" : "day")</option>
-                    }
-                </select>
-                <button type="submit" class="st-primary st-linkbtn">@(L.IsFilipino ? "I-save" : "Save")</button>
+                <details class="st-dd">
+                    <summary class="st-dd-btn" aria-label="Daily study goal target">
+                        <span>@_dailyGoalTarget / @(L.IsFilipino ? "araw" : "day")</span>
+                        <span class="st-dd-caret" aria-hidden="true">▾</span>
+                    </summary>
+                    <div class="st-dd-menu" role="listbox">
+                        @foreach (var opt in new[] { 5, 10, 15, 25, 40, 60 })
+                        {
+                            <button type="submit"
+                                    name="target"
+                                    value="@opt"
+                                    class="st-dd-opt @(_dailyGoalTarget == opt ? "on" : "")">
+                                <span>@opt / @(L.IsFilipino ? "araw" : "day")</span>
+                                @if (_dailyGoalTarget == opt)
+                                {
+                                    <span aria-hidden="true">✓</span>
+                                }
+                            </button>
+                        }
+                    </div>
+                </details>
             </form>
         </section>
 
@@ -151,43 +282,6 @@ else
         </section>
     </div>
 }
-
-<style>
-    .st-page { max-width: 680px; margin: 0 auto; padding-bottom: 60px; }
-    .st-page h1 { margin: 0 0 4px; color: var(--tz-ink, #102a2a); }
-    .st-sub { margin: 0 0 22px; color: #64748b; }
-    .st-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px; padding: 22px 24px; margin-bottom: 18px; }
-    .st-card h2 { margin: 0 0 6px; font-size: 1.1rem; color: var(--tz-ink, #102a2a); }
-    .st-muted { margin: 0 0 14px; color: #64748b; line-height: 1.5; }
-    .st-lang { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; position: relative; z-index: 5; }
-    .st-lang .st-muted { margin: 0; max-width: 440px; }
-    .st-goal-row { display: flex; align-items: center; gap: 8px; }
-    .st-select {
-        font: inherit; font-weight: 700; padding: 10px 14px;
-        border: 2px solid var(--tz-line, #dcebe7); border-radius: 12px;
-        background: #fff; color: var(--tz-ink, #102a2a); outline: none;
-    }
-    .st-select:focus { border-color: var(--tz-main, #0f766e); }
-    .st-form { display: flex; flex-direction: column; gap: 6px; }
-    .st-form label { font-weight: 700; font-size: 0.85rem; color: var(--tz-main, #0f766e); margin-top: 8px; }
-    .st-input { box-sizing: border-box; width: 100%; font: inherit; font-weight: 600; padding: 12px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; }
-    .st-input:focus { outline: none; border-color: var(--tz-main, #0f766e); }
-    .st-primary { margin-top: 12px; padding: 12px 22px; border: none; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
-    .st-primary:hover { background: #115e59; }
-    .st-linkbtn { display: inline-block; margin-top: 0; text-decoration: none; white-space: nowrap; }
-    .st-error { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fef2f2; color: #991b1b; font-weight: 600; }
-    .st-soon { list-style: none; margin: 8px 0 0; padding: 0; }
-    .st-soon li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--tz-line, #dcebe7); color: #94a3b8; font-weight: 600; }
-    .st-soon li:last-child { border-bottom: none; }
-    .st-soon em { font-style: normal; font-size: 0.8rem; background: var(--tz-bg, #f4faf8); padding: 2px 10px; border-radius: 99px; }
-    .st-danger { border-color: #fecaca; }
-    .st-danger h2 { color: #991b1b; }
-    .st-danger-btn { display: inline-block; cursor: pointer; padding: 10px 18px; border: 2px solid #ef4444; border-radius: 12px; color: #b91c1c; font-weight: 700; list-style: none; }
-    .st-danger-btn::-webkit-details-marker { display: none; }
-    .st-danger details[open] .st-danger-btn { margin-bottom: 14px; }
-    .st-danger-submit { margin-top: 12px; padding: 12px 22px; border: none; border-radius: 14px; background: #dc2626; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
-    .st-danger-submit:hover { background: #b91c1c; }
-</style>
 
 @code {
     [SupplyParameterFromQuery(Name = "pw")] public string? Pw { get; set; }

@@ -1,6 +1,58 @@
 @using global::TaraQuiz.Services
 @inject ProfileService Service
 @inject NavigationManager Nav
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
+
+<style>
+    .ep-wrap { max-width: 640px; margin: 0 auto; padding-bottom: 60px; }
+    .ep-muted { color: #64748b; margin: 0 0 18px; }
+    .ep-back { display: inline-block; margin: 0 0 14px; color: var(--tz-main, #0f766e); font-weight: 700; text-decoration: none; }
+    .ep-card {
+        background: #fff;
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 24px;
+        padding: 28px;
+        box-shadow: 0 12px 30px rgba(16, 42, 42, 0.06);
+        animation: epMorphIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+        transform-origin: center top;
+    }
+    @@keyframes epMorphIn {
+        from { opacity: 0; transform: perspective(1100px) translate3d(0, 12px, -16px) rotateX(3deg) scale(0.985); }
+        to { opacity: 1; transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) scale(1); }
+    }
+    .ep-card h1 { margin: 0 0 4px; font-size: 1.5rem; color: var(--tz-ink, #102a2a); }
+    .ep-card section { margin-bottom: 22px; }
+    .ep-card h2 { margin: 0 0 10px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tz-main, #0f766e); }
+    .ep-card h2.ep-sub { margin-top: 16px; }
+    .ep-field { width: 100%; }
+    .ep-avatars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+    .ep-avatar { aspect-ratio: 1; border-radius: 50%; border: 3px solid transparent; font-size: 1.8rem; cursor: pointer; transition: transform 0.16s ease; }
+    .ep-avatar:hover { transform: translateY(-2px); }
+    .ep-avatar.on { border-color: var(--tz-main, #0f766e); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.2); }
+    .ep-input { width: 100%; box-sizing: border-box; font: inherit; font-weight: 600; padding: 12px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; background: #fff; color: var(--tz-ink, #102a2a); }
+    .ep-input:focus { outline: none; border-color: var(--tz-main, #0f766e); }
+    .ep-hint { margin: 6px 0 0; font-size: 0.85rem; color: #64748b; }
+    .ep-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .ep-chip { font: inherit; font-weight: 600; padding: 10px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 99px; background: #fff; color: var(--tz-ink, #102a2a); cursor: pointer; }
+    .ep-chip:hover { border-color: var(--tz-main, #0f766e); }
+    .ep-chip.on { border-color: var(--tz-main, #0f766e); background: #e6f4f1; color: var(--tz-main, #0f766e); }
+    .ep-switch { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--tz-line, #dcebe7); border-radius: 14px; background: var(--tz-bg, #f4faf8); cursor: pointer; }
+    .ep-switch input { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--tz-main, #0f766e); }
+    .ep-switch small { color: #64748b; }
+    .ep-error { margin: 0 0 18px; padding: 12px 16px; border-radius: 12px; background: #fef2f2; color: #991b1b; font-weight: 600; }
+    .ep-actions { display: flex; gap: 12px; }
+    .ep-primary { flex: 2; padding: 14px; border: none; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 6px 16px rgba(15, 118, 110, 0.3); }
+    .ep-primary:disabled { opacity: 0.6; cursor: default; }
+    .ep-ghost { flex: 1; padding: 14px; text-align: center; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; color: #4a5568; font-weight: 700; text-decoration: none; }
+    @@media (max-width: 480px) {
+        .ep-avatars { grid-template-columns: repeat(4, 1fr); }
+        .ep-card { padding: 20px; }
+    }
+    @@media (prefers-reduced-motion: reduce) {
+        .ep-card, .ep-avatar { animation: none; transition: none; }
+    }
+</style>
 
 @if (!_loaded)
 {
@@ -52,13 +104,13 @@ else
             <!-- Country -->
             <section>
                 <h2>@T("edit.country")</h2>
-                <select class="ep-input" @bind="_country">
-                    <option value="">@T("edit.country.none")</option>
-                    @foreach (var c in ProfileOptions.Countries)
-                    {
-                        <option value="@c.Code">@c.Name</option>
-                    }
-                </select>
+                <div class="ep-field">
+                    <TaraDropdown Value="@_country"
+                                  ValueChanged="@(v => _country = v ?? "")"
+                                  Options="@CountryOptions"
+                                  Searchable="true"
+                                  Placeholder="@T("edit.country.none")" />
+                </div>
             </section>
 
             <!-- School level and grade -->
@@ -110,40 +162,6 @@ else
     </div>
 }
 
-<style>
-    .ep-wrap { max-width: 640px; margin: 0 auto; padding-bottom: 60px; }
-    .ep-muted { color: #64748b; margin: 0 0 18px; }
-    .ep-back { display: inline-block; margin: 0 0 14px; color: var(--tz-main, #0f766e); font-weight: 700; text-decoration: none; }
-    .ep-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 24px; padding: 28px; box-shadow: 0 12px 30px rgba(16, 42, 42, 0.06); }
-    .ep-card h1 { margin: 0 0 4px; font-size: 1.5rem; color: var(--tz-ink, #102a2a); }
-    .ep-card section { margin-bottom: 22px; }
-    .ep-card h2 { margin: 0 0 10px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tz-main, #0f766e); }
-    .ep-card h2.ep-sub { margin-top: 16px; }
-    .ep-avatars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
-    .ep-avatar { aspect-ratio: 1; border-radius: 50%; border: 3px solid transparent; font-size: 1.8rem; cursor: pointer; }
-    .ep-avatar:hover { transform: translateY(-2px); }
-    .ep-avatar.on { border-color: var(--tz-main, #0f766e); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.2); }
-    .ep-input { width: 100%; box-sizing: border-box; font: inherit; font-weight: 600; padding: 12px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; background: #fff; color: var(--tz-ink, #102a2a); }
-    .ep-input:focus { outline: none; border-color: var(--tz-main, #0f766e); }
-    .ep-hint { margin: 6px 0 0; font-size: 0.85rem; color: #64748b; }
-    .ep-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .ep-chip { font: inherit; font-weight: 600; padding: 10px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 99px; background: #fff; color: var(--tz-ink, #102a2a); cursor: pointer; }
-    .ep-chip:hover { border-color: var(--tz-main, #0f766e); }
-    .ep-chip.on { border-color: var(--tz-main, #0f766e); background: #e6f4f1; color: var(--tz-main, #0f766e); }
-    .ep-switch { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--tz-line, #dcebe7); border-radius: 14px; background: var(--tz-bg, #f4faf8); cursor: pointer; }
-    .ep-switch input { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--tz-main, #0f766e); }
-    .ep-switch small { color: #64748b; }
-    .ep-error { margin: 0 0 18px; padding: 12px 16px; border-radius: 12px; background: #fef2f2; color: #991b1b; font-weight: 600; }
-    .ep-actions { display: flex; gap: 12px; }
-    .ep-primary { flex: 2; padding: 14px; border: none; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 6px 16px rgba(15, 118, 110, 0.3); }
-    .ep-primary:disabled { opacity: 0.6; cursor: default; }
-    .ep-ghost { flex: 1; padding: 14px; text-align: center; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; color: #4a5568; font-weight: 700; text-decoration: none; }
-    @@media (max-width: 480px) {
-        .ep-avatars { grid-template-columns: repeat(4, 1fr); }
-        .ep-card { padding: 20px; }
-    }
-</style>
-
 @code {
     [Parameter, EditorRequired] public string UserId { get; set; } = "";
     [Parameter] public string Lang { get; set; } = "en";
@@ -157,10 +175,39 @@ else
     private string _avatar = "";
     private bool _private = true;
 
+    private PersistingComponentStateSubscription _persistingSubscription;
+    private IReadOnlyList<(string Value, string Label)>? _countryOptions;
+
+    private string PersistKey => $"edit-profile:{UserId}";
+
+    private IReadOnlyList<(string Value, string Label)> CountryOptions =>
+        _countryOptions ??= BuildCountryOptions();
+
     private string T(string key) => Strings.Get(key, Lang);
+
+    private IReadOnlyList<(string Value, string Label)> BuildCountryOptions()
+    {
+        var list = new List<(string Value, string Label)>(ProfileOptions.Countries.Length + 1)
+        {
+            ("", T("edit.country.none"))
+        };
+        foreach (var c in ProfileOptions.Countries)
+        {
+            list.Add((c.Code, c.Name));
+        }
+        return list;
+    }
 
     protected override async Task OnInitializedAsync()
     {
+        _persistingSubscription = ApplicationState.RegisterOnPersisting(PersistStateAsync);
+
+        if (ApplicationState.TryTakeFromJson<ProfileView>(PersistKey, out var cached) && cached is not null)
+        {
+            ApplyProfile(cached);
+            return;
+        }
+
         var p = await Service.GetProfileAsync(UserId);
         if (p is null)
         {
@@ -168,6 +215,11 @@ else
             return;
         }
 
+        ApplyProfile(p);
+    }
+
+    private void ApplyProfile(ProfileView p)
+    {
         _nick = p.Nickname ?? "";
         _level = p.Level ?? "";
         _grade = p.Grade;
@@ -175,6 +227,16 @@ else
         _avatar = ProfileOptions.FindAvatar(p.Avatar)?.Key ?? "";
         _private = p.IsPrivate;
         _loaded = true;
+    }
+
+    private Task PersistStateAsync()
+    {
+        if (_loaded)
+        {
+            ApplicationState.PersistAsJson(PersistKey, new ProfileView(
+                UserId, _nick, null, _level, _grade, _country, _avatar, _private));
+        }
+        return Task.CompletedTask;
     }
 
     private void PickLevel(string code)
@@ -213,5 +275,10 @@ else
             ProfileSaveResult.Grade => T("grade.err"),
             _ => T("edit.err.save")
         };
+    }
+
+    public void Dispose()
+    {
+        _persistingSubscription.Dispose();
     }
 }

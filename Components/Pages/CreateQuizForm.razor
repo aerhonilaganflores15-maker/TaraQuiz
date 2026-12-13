@@ -4,6 +4,8 @@
 @inject QuizService Quizzes
 @inject QuizEditService QuizEditor
 @inject NavigationManager Nav
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
 
 <style>
     .qz-lock-banner {
@@ -76,22 +78,23 @@
         right: 0;
         z-index: 50;
         background: #fff;
-        border: 1px solid var(--tz-line, #dcebe7);
+        border: 1.5px solid var(--tz-line, #dcebe7);
         border-radius: 14px;
         padding: 6px;
         max-height: 220px;
         overflow-y: auto;
-        box-shadow: 0 14px 32px rgba(16, 42, 42, 0.14);
+        box-shadow: 0 14px 28px rgba(16, 42, 42, 0.14);
         display: flex;
         flex-direction: column;
         gap: 2px;
+        animation: tqDdOpen .18s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .qz-combo-opt {
         appearance: none;
         border: 0;
         background: transparent;
         text-align: left;
-        padding: 9px 12px;
+        padding: 8px 12px;
         border-radius: 10px;
         font: inherit;
         font-size: 0.92rem;
@@ -280,13 +283,12 @@ else
                     </div>
                 </div>
 
-                <label class="qz-field">
+                <div class="qz-field">
                     <span>@Tr("create.field.lang")</span>
-                    <select class="qz-input" @bind="_quiz.Language">
-                        <option value="English">@Tr("create.lang.en")</option>
-                        <option value="Filipino">@Tr("create.lang.ph")</option>
-                    </select>
-                </label>
+                    <TaraDropdown Value="@_quiz.Language"
+                                  ValueChanged="@(v => _quiz.Language = v ?? "English")"
+                                  Options="@LanguageOptions" />
+                </div>
             </div>
         </div>
 
@@ -405,6 +407,19 @@ else
 
     [CascadingParameter] private Task<AuthenticationState>? AuthTask { get; set; }
 
+    private sealed record PersistedCreateQuizState(
+        int? EditQuizId,
+        QuizInput Quiz,
+        List<SubjectOption> Subjects,
+        List<TopicOption> Topics,
+        string SubjectText,
+        string TopicText,
+        int QuizCount,
+        int? GuestLimit,
+        bool IsEditMode,
+        bool IsAiLocked,
+        bool EditNotFound);
+
     private QuizInput _quiz = new();
     private List<SubjectOption> _subjects = new();
     private List<TopicOption> _topics = new();
@@ -412,6 +427,8 @@ else
     private string _topicText = "";
     private bool _subjDropdownOpen;
     private bool _topicDropdownOpen;
+    private bool _loaded;
+    private PersistingComponentStateSubscription _persistSub;
 
     private string? _error;
     private bool _saving;
@@ -422,10 +439,17 @@ else
     private bool _isAiLocked;
     private bool _editNotFound;
 
+    private string PersistKey => $"cqf_{EditQuizId?.ToString() ?? "new"}_{Lang}";
     private bool AtGuestLimit => !_isEditMode && _guestLimit is int gl && _quizCount >= gl;
     private bool IsSaveDisabled => _saving || AtGuestLimit;
 
     private string Tr(string key) => Strings.Get(key, Lang);
+
+    private IReadOnlyList<(string Value, string Label)> LanguageOptions => new[]
+    {
+        ("English", Tr("create.lang.en")),
+        ("Filipino", Tr("create.lang.ph"))
+    };
 
     private List<SubjectOption> FilteredSubjects
     {
@@ -449,8 +473,44 @@ else
         }
     }
 
+    protected override void OnInitialized()
+    {
+        _persistSub = ApplicationState.RegisterOnPersisting(() =>
+        {
+            if (_loaded)
+            {
+                ApplicationState.PersistAsJson(PersistKey, new PersistedCreateQuizState(
+                    EditQuizId, _quiz, _subjects, _topics, _subjectText, _topicText,
+                    _quizCount, _guestLimit, _isEditMode, _isAiLocked, _editNotFound));
+            }
+            return Task.CompletedTask;
+        });
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        if (ApplicationState.TryTakeFromJson<PersistedCreateQuizState>(PersistKey, out var restored) &&
+            restored is not null &&
+            restored.EditQuizId == EditQuizId)
+        {
+            _quiz = restored.Quiz;
+            _subjects = restored.Subjects;
+            _topics = restored.Topics;
+            _subjectText = restored.SubjectText;
+            _topicText = restored.TopicText;
+            _quizCount = restored.QuizCount;
+            _guestLimit = restored.GuestLimit;
+            _isEditMode = restored.IsEditMode;
+            _isAiLocked = restored.IsAiLocked;
+            _editNotFound = restored.EditNotFound;
+            if (!_isEditMode && _quiz.Questions.Count == 0)
+                _quiz.Questions.Add(QuestionInput.NewMultipleChoice());
+            if (_guestLimit is int rgl && _quizCount >= rgl && !_isEditMode)
+                _error = string.Format(Tr("create.guest.limit"), rgl);
+            _loaded = true;
+            return;
+        }
+
         _quiz.Language = Lang == "ph" ? "Filipino" : "English";
 
         try
@@ -467,6 +527,7 @@ else
                     if (!loaded.Found || loaded.Quiz is null)
                     {
                         _editNotFound = true;
+                        _loaded = true;
                         return;
                     }
 
@@ -478,6 +539,7 @@ else
 
                     if (_quiz.SubjectId is int sid)
                         _topics = await Quizzes.GetTopicsAsync(userId, sid);
+                    _loaded = true;
                     return;
                 }
 
@@ -492,6 +554,8 @@ else
 
         if (!_isEditMode && _quiz.Questions.Count == 0)
             _quiz.Questions.Add(QuestionInput.NewMultipleChoice());
+
+        _loaded = true;
     }
 
     private async Task<string?> GetUserIdAsync()
@@ -727,4 +791,6 @@ else
             _saving = false;
         }
     }
+
+    public void Dispose() => _persistSub.Dispose();
 }

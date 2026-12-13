@@ -10,7 +10,17 @@
 <PageTitle>@T("Duel Arena - TaraQuiz", "Duel Arena - TaraQuiz")</PageTitle>
 
 <style>
-    .dl-wrap { max-width: 960px; margin: 0 auto; padding: 6px 0 40px; }
+    .dl-wrap {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 6px 0 40px;
+        animation: dlMorphIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+        transform-origin: center top;
+    }
+    @@keyframes dlMorphIn {
+        from { opacity: 0; transform: perspective(1100px) translate3d(0, 12px, -16px) rotateX(3deg) scale(0.985); }
+        to { opacity: 1; transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) scale(1); }
+    }
     .dl-center { text-align: center; }
     .dl-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .dl-x { border: 0; background: none; font-weight: 800; color: inherit; cursor: pointer; font-size: 1rem; }
@@ -24,7 +34,8 @@
     .dl-kicker { display: inline-block; font-size: .75rem; font-weight: 800; letter-spacing: .08em; color: var(--tz-main); text-transform: uppercase; }
 
     .dl-hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
-    .dl-card { background: #fff; border: 1.5px solid var(--tz-line); border-radius: 20px; padding: 22px; box-shadow: 0 6px 18px rgba(16,42,42,.04); }
+    .dl-card { background: #fff; border: 1.5px solid var(--tz-line); border-radius: 20px; padding: 22px; box-shadow: 0 6px 18px rgba(16,42,42,.04); position: relative; z-index: 1; }
+    .dl-card:has(.tq-dd.open) { z-index: 30; }
     .dl-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
     .dl-card-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; }
     .dl-ico { width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0; }
@@ -81,6 +92,9 @@
     @@media (max-width: 780px) {
         .dl-hub-grid { grid-template-columns: 1fr; }
     }
+    @@media (prefers-reduced-motion: reduce) {
+        .dl-wrap, .dl-seg-btn, .dl-lobby-item { animation: none; transition: none; }
+    }
 </style>
 
 <div class="dl-wrap">
@@ -134,14 +148,12 @@
                 {
                     <div class="qz-field">
                         <span>@T("Quiz Deck", "Quiz na Gagamitin")</span>
-                        <select class="qz-input" @bind="_createQuizId">
-                            @foreach (var q in _myQuizzes)
-                            {
-                                <option value="@q.Id">
-                                    @q.Title (@q.QuestionCount @(q.QuestionCount == 1 ? "q" : "qs")@(string.IsNullOrWhiteSpace(q.Subject) ? "" : $" · {q.Subject}"))
-                                </option>
-                            }
-                        </select>
+                        <TaraDropdown Value="@_createQuizId.ToString()"
+                                      ValueChanged="@OnCreateQuizChanged"
+                                      Options="@QuizOptions"
+                                      Searchable="@(_myQuizzes.Count > 6)"
+                                      Disabled="@_busy"
+                                      Placeholder="@T("Select a quiz...", "Pumili ng quiz...")" />
                     </div>
 
                     <div class="qz-field">
@@ -169,7 +181,7 @@
                                     class="dl-seg-btn @(_createMode == "race" ? "on" : "")"
                                     @onclick='() => _createMode = "race"'>
                                 <strong>⚡ @T("Race", "Race")</strong>
-                                <small>@T("Fastest correct wins", "Bilisan ng tamang sagot")</small>
+                                <small>@T("Everyone answers simultaneously", "Sabay-sabay sumagot lahat")</small>
                             </button>
                             <button type="button"
                                     class="dl-seg-btn @(_createMode == "steal" ? "on" : "")"
@@ -220,7 +232,6 @@
                         <h3>@T("Open Lobbies", "Mga Bukas na Room")</h3>
                         <button type="button" class="qz-link" @onclick="RefreshHubListsAsync">↻ @T("Refresh", "I-refresh")</button>
                     </div>
-
                     @if (_openLobbies.Count == 0)
                     {
                         <p class="tz-muted dl-small">@T("No open rooms waiting right now. Create one or enter a friend's code!", "Walang bukas na room ngayon. Gumawa ng isa o humingi ng code sa kaibigan!")</p>
@@ -306,7 +317,19 @@
     private string _joinCode = "";
     private PersistingComponentStateSubscription _persistSub;
 
+    private IReadOnlyList<(string Value, string Label)> QuizOptions =>
+        _myQuizzes.Select(q => (
+            q.Id.ToString(),
+            $"{q.Title} ({q.QuestionCount} {(q.QuestionCount == 1 ? "q" : "qs")}{(string.IsNullOrWhiteSpace(q.Subject) ? "" : $" · {q.Subject}")})"
+        )).ToList();
+
     private string T(string en, string ph) => L.IsFilipino ? ph : en;
+
+    private void OnCreateQuizChanged(string? value)
+    {
+        if (int.TryParse(value, out var id))
+            _createQuizId = id;
+    }
 
     protected override void OnInitialized()
     {
@@ -325,7 +348,6 @@
             _openLobbies = restored.OpenLobbies;
             _history = restored.History;
             _error = !string.IsNullOrWhiteSpace(ErrQuery) ? ErrQuery : restored.Error;
-
             Duels.RoomUpdated += OnRoomUpdated;
             _loading = false;
             return;
@@ -334,7 +356,6 @@
         var state = await Auth.GetAuthenticationStateAsync();
         var user = state.User;
         _userId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
-
         if (string.IsNullOrEmpty(_userId) || user.HasClaim("tq_guest", "1"))
         {
             Nav.NavigateTo("/auth?mode=signin&returnUrl=%2Fduel", forceLoad: true);
@@ -345,11 +366,9 @@
             _error = ErrQuery;
 
         Duels.RoomUpdated += OnRoomUpdated;
-
         _myQuizzes = await Duels.GetHostQuizzesAsync(_userId);
         if (_myQuizzes.Count > 0)
             _createQuizId = _myQuizzes[0].Id;
-
         await RefreshHubListsAsync();
         _loading = false;
     }

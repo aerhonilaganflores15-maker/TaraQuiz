@@ -6,6 +6,7 @@
 @inject AiProviderRouter Router
 @inject QuizService Quizzes
 @inject AuthenticationStateProvider Auth
+@inject PersistentComponentState ApplicationState
 @implements IDisposable
 
 <NavigationLock ConfirmExternalNavigation="@IsLocked" OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
@@ -77,6 +78,7 @@
         align-items: center;
         justify-content: center;
         padding: 16px;
+        perspective: 1100px;
         animation: qzFadeIn .18s ease-out;
     }
     .qz-gen-modal-card {
@@ -92,7 +94,8 @@
         align-items: center;
         text-align: center;
         gap: 14px;
-        animation: qzPopIn .22s cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: transform, opacity;
+        animation: qzPopIn .34s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .qz-fly-runner { animation: qzOwlFlight 2s ease-in-out infinite; }
     .qz-fly-bar { width: 240px; height: 10px; border-radius: 99px; background: #dcebe7; overflow: hidden; }
@@ -130,7 +133,10 @@
         margin-top: 6px;
     }
     @@keyframes qzFadeIn { from { opacity: 0; } to { opacity: 1; } }
-    @@keyframes qzPopIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @@keyframes qzPopIn {
+        from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.95) rotateX(4deg); }
+        to { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotateX(0deg); }
+    }
     @@keyframes qzOwlFlight {
         0%, 100% { transform: translate(-18px, 0px) rotate(-3deg); }
         50%      { transform: translate(18px, -10px) rotate(4deg); }
@@ -138,6 +144,9 @@
     @@keyframes qzBarSlide {
         0%   { transform: translateX(-80%); }
         100% { transform: translateX(240%); }
+    }
+    @@media (prefers-reduced-motion: reduce) {
+        .qz-gen-modal-bg, .qz-gen-modal-card, .qz-fly-runner, .qz-fly-fill { animation: none; }
     }
 </style>
 
@@ -352,6 +361,18 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
     [Parameter] public string? InitialTopic { get; set; }
     [Parameter] public string Lang { get; set; } = "en";
 
+    private sealed record PersistedAiQuizState(
+        string UserId,
+        int UsedToday,
+        int DailyLimit,
+        bool IsGuest,
+        long UntilResetTicks,
+        int MaxUploadMb,
+        int MaxNoteChars,
+        int QuizCount,
+        int? GuestLimit,
+        AiJobStatusView? Job);
+
     private bool IsPh => Lang == "ph";
     private string _userId = "";
     private int _usedToday;
@@ -373,10 +394,13 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
     private string? _error;
     private bool _submitting;
     private bool _showCompletedModal;
+    private bool _loaded;
     private AiJobStatusView? _job;
     private PeriodicTimer? _timer;
     private CancellationTokenSource? _cts;
+    private PersistingComponentStateSubscription _persistSub;
 
+    private string PersistKey => $"aiqg_{Lang}";
     private string HeadingText => Mode == "paste" ? Tr("ai.tab.paste") : Tr("ai.tab.file");
     private string FileTabClass => Mode == "file" ? "active" : "";
     private string PasteTabClass => Mode == "paste" ? "active" : "";
@@ -455,15 +479,50 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
     private string Tr(string key) => Strings.Get(key, Lang);
     private string F(string key, params object[] args) => string.Format(Tr(key), args);
 
+    protected override void OnInitialized()
+    {
+        _persistSub = ApplicationState.RegisterOnPersisting(() =>
+        {
+            if (_loaded && !string.IsNullOrEmpty(_userId))
+            {
+                ApplicationState.PersistAsJson(PersistKey, new PersistedAiQuizState(
+                    _userId, _usedToday, _dailyLimit, _isGuest, _untilReset.Ticks,
+                    _maxUploadMb, _maxNoteChars, _quizCount, _guestLimit, _job));
+            }
+            return Task.CompletedTask;
+        });
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        if (!string.IsNullOrWhiteSpace(InitialTopic))
+            _instruction = InitialTopic;
+
+        if (ApplicationState.TryTakeFromJson<PersistedAiQuizState>(PersistKey, out var restored) &&
+            restored is not null &&
+            !string.IsNullOrEmpty(restored.UserId))
+        {
+            _userId = restored.UserId;
+            _usedToday = restored.UsedToday;
+            _dailyLimit = restored.DailyLimit;
+            _isGuest = restored.IsGuest;
+            _untilReset = TimeSpan.FromTicks(restored.UntilResetTicks);
+            _maxUploadMb = restored.MaxUploadMb;
+            _maxNoteChars = restored.MaxNoteChars;
+            _quizCount = restored.QuizCount;
+            _guestLimit = restored.GuestLimit;
+            _job = restored.Job;
+            if (_guestLimit is int rgl && _quizCount >= rgl)
+                _error = F("ai.err.guestlimit", rgl);
+            _loaded = true;
+            return;
+        }
+
         _maxUploadMb = Router.GetMaxUploadMb();
         _maxNoteChars = Router.GetMaxNoteChars();
 
         var state = await Auth.GetAuthenticationStateAsync();
         _userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
-        if (!string.IsNullOrWhiteSpace(InitialTopic))
-            _instruction = InitialTopic;
 
         if (!string.IsNullOrEmpty(_userId))
         {
@@ -473,9 +532,15 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
                 _error = F("ai.err.guestlimit", gl);
 
             _job = await Generator.GetLatestJobAsync(_userId);
-            if (_job is not null && _job.Status is "queued" or "running")
-                StartPolling(_job.JobId);
         }
+
+        _loaded = true;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && _job is not null && _job.Status is "queued" or "running" && _cts is null)
+            StartPolling(_job.JobId);
     }
 
     private async Task RefreshUsageAsync()
@@ -689,6 +754,7 @@ else if (_showCompletedModal && _job is not null && _job.Status == "completed")
 
     public void Dispose()
     {
+        _persistSub.Dispose();
         _cts?.Cancel();
         _cts?.Dispose();
         _timer?.Dispose();
