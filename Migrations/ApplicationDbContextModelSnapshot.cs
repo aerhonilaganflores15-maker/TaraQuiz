@@ -173,6 +173,11 @@ namespace TaraQuiz.Migrations
                         .HasMaxLength(2)
                         .HasColumnType("varchar(2)");
 
+                    b.Property<int>("DailyGoalTarget")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(15);
+
                     b.Property<string>("EducationLevel")
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
@@ -183,6 +188,11 @@ namespace TaraQuiz.Migrations
 
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("EmailRemindersEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("FullName")
                         .HasColumnType("longtext");
@@ -204,6 +214,9 @@ namespace TaraQuiz.Migrations
                         .HasDefaultValue(true);
 
                     b.Property<DateTime>("LastActivity")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("LastReminderSentUtc")
                         .HasColumnType("datetime(6)");
 
                     b.Property<bool>("LockoutEnabled")

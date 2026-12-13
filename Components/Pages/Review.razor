@@ -336,17 +336,62 @@
     .rev-ghost:hover { background: #f0fdfa; transform: translateY(-2px); text-decoration: none !important; }
 
     /* Leitner Box 1-5 Mastery Breakdown */
-    .rev-leitner { border-top: 1px solid #eef5f3; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
-    .rev-leitner-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 0.8rem; font-weight: 800; color: #475569; }
-    .rev-leitner-pills { display: flex; flex-wrap: wrap; gap: 6px; }
-    .rev-leitner-pill { padding: 3px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 800; border: 1px solid #e2e8f0; background: #f8fafc; color: #334155; }
+    .rev-leitner {
+        border-top: 1px solid #eef5f3;
+        padding-top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .rev-leitner-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 0.8rem;
+        font-weight: 800;
+        color: #475569;
+    }
+    .rev-leitner-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .rev-leitner-pill {
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 800;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        color: #334155;
+    }
     .rev-leitner-pill.learn { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
     .rev-leitner-pill.master { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
-    .rev-leitner-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: #eef5f3; gap: 1px; }
+    .rev-leitner-bar {
+        display: flex;
+        height: 10px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: #eef5f3;
+        gap: 1px;
+    }
     .rev-leitner-seg { height: 100%; transition: width 0.35s ease; }
-    .rev-leitner-boxes { display: flex; flex-wrap: wrap; gap: 6px; }
-    .rev-box-chip { font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; color: #475569; }
-
+    .rev-leitner-boxes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .rev-box-chip {
+        font-size: 0.72rem;
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: 8px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #475569;
+    }
 </style>
 
 <div class="rev-shell">
@@ -421,11 +466,12 @@
                     }
                 </div>
             }
+
             @if (_leitner.TotalCount > 0)
             {
                 <div class="rev-leitner">
                     <div class="rev-leitner-top">
-                        <span>📦 Leitner Box Mastery (@_leitner.TotalCount @(L.IsFilipino ? "tanong" : "cards"))</span>
+                        <span>📦 @(L.IsFilipino ? "Leitner Box Mastery" : "Leitner Box Mastery") (@_leitner.TotalCount @(L.IsFilipino ? "tanong" : "cards"))</span>
                         <div class="rev-leitner-pills">
                             <span class="rev-leitner-pill">🆕 @(L.IsFilipino ? "Bago" : "New"): @_leitner.NewCount</span>
                             <span class="rev-leitner-pill learn">📚 @(L.IsFilipino ? "Pinag-aaralan" : "Learning"): @_leitner.LearningCount</span>
@@ -734,8 +780,8 @@
         List<SmartReviewItem> Items,
         int InitialTotal,
         int MasteredCount,
-        bool SessionDone);
-        LeitnerBreakdown? Leitner = null
+        bool SessionDone,
+        LeitnerBreakdown? Leitner = null);
 
     private bool _loading = true;
     private bool _initialized;
@@ -746,12 +792,11 @@
     private string _userId = "";
     private List<SmartReviewItem> _items = new();
     private List<SmartReviewSubjectInfo> _subjectStatuses = new();
+    private LeitnerBreakdown _leitner = new(0, 0, 0, 0, 0, 0);
     private int _initialTotal;
     private int _masteredCount;
     private bool _sessionDone;
     private PersistingComponentStateSubscription _persistSub;
-
-    private LeitnerBreakdown _leitner = new(0, 0, 0, 0, 0, 0);
 
     // Per-question State
     private int _selectedChoiceId;

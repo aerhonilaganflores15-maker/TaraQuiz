@@ -143,7 +143,6 @@
         text-decoration: none !important; transition: all 0.15s; white-space: nowrap;
     }
     .tz-weak-btn:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e) !important; transform: translateY(-1px); }
-
     .tz-weak-ai-btn {
         display: inline-flex; align-items: center; gap: 4px; font-family: inherit;
         font-size: 0.74rem; font-weight: 800; padding: 4px 9px; border-radius: 8px;
@@ -902,9 +901,9 @@
             _aiLimit = dailyLimit;
             _aiQuotaLoaded = true;
 
-            if (res.Ok && res.QuestionSetId > 0)
+            if (res.Ok && res.QuizId > 0)
             {
-                Nav.NavigateTo($"/play/{res.QuestionSetId}");
+                Nav.NavigateTo($"/play/{res.QuizId}");
                 return;
             }
 
