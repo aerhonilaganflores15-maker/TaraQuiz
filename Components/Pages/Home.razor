@@ -6,6 +6,8 @@
 @inject NavigationManager Nav
 @inject Localizer L
 @inject ProgressService Progress
+@inject AiQuizGeneratorService AiGen
+@inject AiProviderRouter AiRouter
 @inject PersistentComponentState ApplicationState
 @implements IDisposable
 
@@ -142,6 +144,32 @@
     }
     .tz-weak-btn:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e) !important; transform: translateY(-1px); }
 
+    .tz-weak-ai-btn {
+        display: inline-flex; align-items: center; gap: 4px; font-family: inherit;
+        font-size: 0.74rem; font-weight: 800; padding: 4px 9px; border-radius: 8px;
+        background: linear-gradient(135deg, #fff7ed, #ffedd5); border: 1px solid #fdba74;
+        color: #c2410c; cursor: pointer; transition: all 0.15s; white-space: nowrap;
+    }
+    .tz-weak-ai-btn:hover:not(:disabled) { background: #f97316; border-color: #f97316; color: #fff; transform: translateY(-1px); }
+    .tz-weak-ai-btn:disabled { opacity: 0.6; cursor: wait; }
+    .hm-ai-left {
+        font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 99px;
+        background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;
+    }
+    .hm-weak-err {
+        margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: 0.78rem; font-weight: 700;
+        background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+    }
+    .hm-goal-bar { height: 9px; border-radius: 99px; background: #e2ece9; overflow: hidden; margin: 8px 0 6px; }
+    .hm-goal-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #0f766e, #14b8a6); transition: width 0.3s ease; }
+    .hm-goal-fill.done { background: linear-gradient(90deg, #f97316, #fb923c); }
+    .hm-leitner-bar { display: flex; height: 9px; border-radius: 99px; overflow: hidden; background: #e2ece9; gap: 1px; margin: 8px 0; }
+    .hm-leitner-seg { height: 100%; }
+    .hm-leitner-legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.73rem; font-weight: 800; color: #475569; }
+    .hm-leitner-tag { padding: 2px 7px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; }
+    .hm-leitner-tag.learn { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
+    .hm-leitner-tag.master { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+
     /* Modal Styling */
     .tz-modal-backdrop {
         position: fixed; inset: 0; z-index: 1000; background: rgba(16,42,42,0.45);
@@ -192,7 +220,8 @@
         <StreakCelebration UserId="@_p.UserId" IsAuthenticated="true" />
         <StreakHubModal UserId="@_p.UserId"
                         AutoOpen="@(OpenStreakParam == "1")"
-                        Lang="@L.Lang" />
+                        Lang="@L.Lang"
+                        OnGoalChanged="RefreshGoalAsync" />
     }
 
     if (_p.IsGuest)
@@ -411,9 +440,77 @@
                 }
             </div>
 
-            @* Accurate Weak Topics Widget *@
+            @* Daily Study Goal Widget *@
+            @if (_p.IsAuthenticated && _dailyGoal is not null)
+            {
+                <div class="tz-box">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                        <h3 style="margin:0;">🎯 Daily Study Goal</h3>
+                        <span style="font-size:0.78rem;font-weight:800;padding:3px 9px;border-radius:99px;background:@(_dailyGoal.IsReached ? "#fff7ed" : "#f0fdfa");color:@(_dailyGoal.IsReached ? "#c2410c" : "var(--tz-main,#0f766e)");border:1px solid @(_dailyGoal.IsReached ? "#fed7aa" : "#ccfbf1");">
+                            @_dailyGoal.CompletedToday / @_dailyGoal.Target
+                        </span>
+                    </div>
+                    <div class="hm-goal-bar">
+                        <div class="hm-goal-fill @(_dailyGoal.IsReached ? "done" : "")" style="width:@(_dailyGoal.ProgressPct)%"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                        <small style="margin:0;">
+                            @(_dailyGoal.IsReached
+                                ? (L.IsFilipino ? "🔥 Naabot na ang goal today!" : "🔥 Daily goal reached!")
+                                : (L.IsFilipino ? $"May {Math.Max(0, _dailyGoal.Target - _dailyGoal.CompletedToday)} pa para maabot ang goal." : $"{Math.Max(0, _dailyGoal.Target - _dailyGoal.CompletedToday)} left to reach today's goal."))
+                        </small>
+                        <a href="/settings" style="font-size:0.78rem;font-weight:800;color:var(--tz-main,#0f766e);text-decoration:none;white-space:nowrap;">
+                            @(L.IsFilipino ? "Baguhin →" : "Target →")
+                        </a>
+                    </div>
+                </div>
+            }
+
+            @* Leitner Box 1-5 Mastery Breakdown *@
+            @if (_leitner is not null && _leitner.TotalCount > 0)
+            {
+                <div class="tz-box">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                        <h3 style="margin:0;">📦 Leitner Mastery</h3>
+                        <a href="/review" style="font-size:0.78rem;font-weight:800;color:var(--tz-main,#0f766e);text-decoration:none;">
+                            Review →
+                        </a>
+                    </div>
+                    <div class="hm-leitner-bar" role="img" aria-label="Leitner mastery summary">
+                        @if (_leitner.NewCount > 0)
+                        {
+                            <div class="hm-leitner-seg" style="width:@((_leitner.NewCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#cbd5e1;" title="New: @_leitner.NewCount"></div>
+                        }
+                        @if (_leitner.LearningCount > 0)
+                        {
+                            <div class="hm-leitner-seg" style="width:@((_leitner.LearningCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#f97316;" title="Learning (Box 1–4): @_leitner.LearningCount"></div>
+                        }
+                        @if (_leitner.MasteredCount > 0)
+                        {
+                            <div class="hm-leitner-seg" style="width:@((_leitner.MasteredCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#10b981;" title="Mastered (Box 5): @_leitner.MasteredCount"></div>
+                        }
+                    </div>
+                    <div class="hm-leitner-legend">
+                        <span class="hm-leitner-tag">🆕 @_leitner.NewCount</span>
+                        <span class="hm-leitner-tag learn">📚 B1–4: @_leitner.LearningCount</span>
+                        <span class="hm-leitner-tag master">🏆 B5: @_leitner.MasteredCount</span>
+                    </div>
+                </div>
+            }
+
+            @* Accurate Weak Topics Widget + 1-Click AI Drill *@
             <div class="tz-box">
-                <h3>@L["home.weak"]</h3>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                    <h3 style="margin:0;">@L["home.weak"]</h3>
+                    @if (_aiQuotaLoaded)
+                    {
+                        <span class="hm-ai-left" title="@(L.IsFilipino ? "Natitirang AI drill ngayon" : "Remaining AI calls today")">✨ @_aiRemaining left</span>
+                    }
+                </div>
+                @if (!string.IsNullOrEmpty(_weakAiError))
+                {
+                    <div class="hm-weak-err" role="alert">@_weakAiError</div>
+                }
                 @if (_weakTopics.Count == 0)
                 {
                     <small>@L["home.weak.d"]</small>
@@ -441,6 +538,13 @@
                                     </div>
                                     <span class="tz-weak-acc">@wt.AccuracyPct%</span>
                                     <a class="tz-weak-btn" href="@practiceHref">@L["home.weak.practice"]</a>
+                                    <button type="button"
+                                            class="tz-weak-ai-btn"
+                                            disabled="@(_generatingWeakTopicId is not null)"
+                                            title="@(L.IsFilipino ? "Gumawa ng 5-item AI quiz sa topic na ito" : "Generate a focused 5-question AI drill")"
+                                            @onclick="() => PracticeWeakWithAiAsync(wt)">
+                                        @(_generatingWeakTopicId == wt.TopicId ? "⏳" : "✨ AI")
+                                    </button>
                                 </div>
                             </div>
                         }
@@ -540,7 +644,12 @@
         List<ExamPlanInfo> ExamPlans,
         List<SmartReviewSubjectInfo> SubjectStatuses,
         SmartReviewSummary? SmartReview,
-        ProgressSummary? Progress);
+        ProgressSummary? Progress,
+        DailyGoalSnapshot? DailyGoal = null,
+        LeitnerBreakdown? Leitner = null,
+        int AiRemaining = 0,
+        int AiLimit = 0,
+        bool AiQuotaLoaded = false);
 
     private ProfileInfo _p = new();
     private bool _ready;
@@ -550,6 +659,13 @@
     private List<SmartReviewSubjectInfo> _subjectStatuses = new();
     private SmartReviewSummary? _smartReview;
     private ProgressSummary? _progress;
+    private DailyGoalSnapshot? _dailyGoal;
+    private LeitnerBreakdown? _leitner;
+    private int _aiRemaining;
+    private int _aiLimit;
+    private bool _aiQuotaLoaded;
+    private int? _generatingWeakTopicId;
+    private string? _weakAiError;
 
     private bool _showExamModal;
     private bool _savingPlans;
@@ -565,7 +681,8 @@
             if (_ready)
             {
                 ApplicationState.PersistAsJson(PersistKey, new PersistedHomeState(
-                    _p, _subjects, _weakTopics, _examPlans, _subjectStatuses, _smartReview, _progress));
+                    _p, _subjects, _weakTopics, _examPlans, _subjectStatuses, _smartReview, _progress,
+                    _dailyGoal, _leitner, _aiRemaining, _aiLimit, _aiQuotaLoaded));
             }
             return Task.CompletedTask;
         });
@@ -579,6 +696,11 @@
             _subjectStatuses = restored.SubjectStatuses;
             _smartReview = restored.SmartReview;
             _progress = restored.Progress;
+            _dailyGoal = restored.DailyGoal;
+            _leitner = restored.Leitner;
+            _aiRemaining = restored.AiRemaining;
+            _aiLimit = restored.AiLimit;
+            _aiQuotaLoaded = restored.AiQuotaLoaded;
             _ready = true;
             return;
         }
@@ -614,9 +736,16 @@
         _smartReview = await Quizzes.GetSmartReviewSummaryAsync(_p.UserId);
         _weakTopics = await Quizzes.GetWeakTopicsAsync(_p.UserId, 4);
 
+        _leitner = await Quizzes.GetLeitnerBreakdownAsync(_p.UserId);
+        var (usedToday, dailyLimit, _) = await AiRouter.GetDailyAiCallQuotaAsync(_p.UserId);
+        _aiRemaining = Math.Max(0, dailyLimit - usedToday);
+        _aiLimit = dailyLimit;
+        _aiQuotaLoaded = true;
+
         if (_p.IsAuthenticated)
         {
             _progress = await Progress.GetSummaryAsync(_p.UserId, L.IsFilipino);
+            _dailyGoal = await Progress.GetDailyGoalSnapshotAsync(_p.UserId);
         }
 
         var examMap = _examPlans
@@ -740,6 +869,56 @@
         finally
         {
             _savingPlans = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RefreshGoalAsync()
+    {
+        if (!_p.IsAuthenticated || string.IsNullOrEmpty(_p.UserId)) return;
+        _dailyGoal = await Progress.GetDailyGoalSnapshotAsync(_p.UserId);
+        StateHasChanged();
+    }
+
+    private async Task PracticeWeakWithAiAsync(WeakTopicInfo wt)
+    {
+        if (string.IsNullOrEmpty(_p.UserId) || _generatingWeakTopicId is not null) return;
+        _generatingWeakTopicId = wt.TopicId;
+        _weakAiError = null;
+        StateHasChanged();
+
+        try
+        {
+            var res = await AiGen.GenerateTopicQuizFromChatAsync(
+                _p.UserId,
+                wt.TopicName,
+                wt.SubjectName,
+                "both",
+                5,
+                L.Lang);
+
+            var (usedToday, dailyLimit, _) = await AiRouter.GetDailyAiCallQuotaAsync(_p.UserId);
+            _aiRemaining = Math.Max(0, dailyLimit - usedToday);
+            _aiLimit = dailyLimit;
+            _aiQuotaLoaded = true;
+
+            if (res.Ok && res.QuestionSetId > 0)
+            {
+                Nav.NavigateTo($"/play/{res.QuestionSetId}");
+                return;
+            }
+
+            _weakAiError = res.Error == "GUEST_QUIZ_LIMIT"
+                ? (L.IsFilipino ? "Naabot na ang Guest quiz limit. Mag-sign up nang libre!" : "Guest quiz limit reached. Sign up free to create more!")
+                : (res.Error ?? (L.IsFilipino ? "Hindi nakagawa ng AI drill ngayon." : "Could not generate an AI drill right now."));
+        }
+        catch
+        {
+            _weakAiError = L.IsFilipino ? "Nagka-error sa paggawa ng AI drill." : "Failed to generate AI drill right now.";
+        }
+        finally
+        {
+            _generatingWeakTopicId = null;
             StateHasChanged();
         }
     }

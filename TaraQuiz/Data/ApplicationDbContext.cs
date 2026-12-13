@@ -40,6 +40,14 @@ namespace TaraQuiz.Data
                 .Property(u => u.IsProfilePrivate)
                 .HasDefaultValue(true);
 
+            builder.Entity<ApplicationUser>()
+                .Property(u => u.DailyGoalTarget)
+                .HasDefaultValue(15);
+
+            builder.Entity<ApplicationUser>()
+                .Property(u => u.EmailRemindersEnabled)
+                .HasDefaultValue(false);
+
             // Subject configuration
             builder.Entity<Subject>(entity =>
             {

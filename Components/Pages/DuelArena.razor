@@ -1034,7 +1034,7 @@
             var me = snap.Players.FirstOrDefault(p => p.UserId == _userId);
 
             int baseXp = 20 + (iWon ? 40 : isTie ? 20 : 0) + Math.Max(0, (me?.Score ?? 0) / 50);
-            await Progress.RecordStudyActivityStreakAsync(_userId);
+            await Progress.RecordStudyActivityStreakAsync(_userId, Math.Max(1, snap.TotalQuestions));
             _newDuelBadges = await Progress.EvaluateBadgesAsync(_userId, L.IsFilipino);
             _duelXpEarned = baseXp + (_newDuelBadges.Count * 30);
         }

@@ -208,6 +208,16 @@ public sealed class AiQuizGeneratorService
             _ => $"Create {count} questions mixing roughly half MultipleChoice and half Identification."
         };
 
+        var (usedToday, dailyLimit, isGuest) = await _router.GetDailyAiCallQuotaAsync(userId);
+        if (usedToday >= dailyLimit)
+        {
+            var isPh = string.Equals(fallbackUiLang, "ph", StringComparison.OrdinalIgnoreCase);
+            var msg = isGuest
+                ? (isPh ? $"Naabot mo na ang Guest limit ({dailyLimit} AI calls). Mag-sign up nang libre!" : $"You reached today's Guest limit ({dailyLimit} AI calls). Sign up free for more!")
+                : (isPh ? $"Naabot mo na ang daily AI limit ({dailyLimit} AI calls). Bumalik bukas (12:00 AM Manila time)!" : $"You reached today's limit ({dailyLimit} AI calls). Come back tomorrow (12:00 AM Manila time)!");
+            return new(false, 0, null, null, 0, msg);
+        }
+
         var (existingCount, guestLimit) = await _quizzes.GetQuizQuotaAsync(userId);
         if (guestLimit is int gl && existingCount >= gl)
             return new(false, 0, null, null, 0, "GUEST_QUIZ_LIMIT");

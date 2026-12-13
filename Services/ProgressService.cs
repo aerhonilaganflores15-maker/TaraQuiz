@@ -18,6 +18,18 @@ public sealed record StreakCalendarSnapshot(
     bool IsActiveToday,
     HashSet<DateOnly> ActiveDates);
 
+public sealed record DailyGoalSnapshot(
+    int CompletedToday,
+    int Target,
+    int StreakDays,
+    bool IsStreakActiveToday)
+{
+    public int ProgressPct => Target <= 0
+        ? 0
+        : Math.Clamp((int)Math.Round(CompletedToday * 100.0 / Target), 0, 100);
+    public bool IsReached => Target > 0 && CompletedToday >= Target;
+}
+
 public sealed record BadgeItem(
     string Id,
     string Icon,
@@ -233,12 +245,49 @@ public class ProgressService
         return (0, false);
     }
 
+    public static (int DisplayStreak, bool IsActiveToday) ComputeEffectiveStreakFromDates(
+        IReadOnlySet<DateOnly> dates, string? tzId)
+    {
+        if (dates.Count == 0) return (0, false);
+
+        var todayLocal = DateOnly.FromDateTime(ToUserLocal(DateTime.UtcNow, tzId).Date);
+        bool activeToday = dates.Contains(todayLocal);
+        var cursor = activeToday ? todayLocal : todayLocal.AddDays(-1);
+        if (!dates.Contains(cursor))
+            return (0, false);
+
+        int streak = 0;
+        while (dates.Contains(cursor))
+        {
+            streak++;
+            cursor = cursor.AddDays(-1);
+        }
+
+        return (streak, activeToday);
+    }
+
+    private static async Task<HashSet<DateOnly>> LoadUserStreakDatesAsync(DbConnection conn, string userId)
+    {
+        var dates = new HashSet<DateOnly>();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT `StreakDate` FROM `UserStreakDays` WHERE `UserId` = @uid;";
+        AddParam(cmd, "@uid", userId);
+        using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            if (!reader.IsDBNull(0))
+                dates.Add(DateOnly.FromDateTime(reader.GetDateTime(0)));
+        }
+        return dates;
+    }
+
     /// <summary>
-    /// Called when the user answers a quiz, Smart Review item, or Duel.
-    /// Increments/activates today's streak, records the date on the calendar,
-    /// and queues the TaraOwl celebration to play when returning to Homepage.
+    /// Called when the user finishes a quiz/exam, Smart Review, Duel, or 5+ min Reviewer reading.
+    /// Increments/activates today's streak based on consecutive UserStreakDays (resetting to 1
+    /// if the previous day was inactive), records today's date on the calendar, and queues the
+    /// TaraOwl celebration to play when returning to Homepage.
     /// </summary>
-    public async Task<StreakCheckResult> RecordStudyActivityStreakAsync(string userId)
+    public async Task<StreakCheckResult> RecordStudyActivityStreakAsync(string userId, int studyUnits = 1)
     {
         if (string.IsNullOrWhiteSpace(userId))
             return new StreakCheckResult(0, 0, false, false);
@@ -251,40 +300,12 @@ public class ProgressService
             return new StreakCheckResult(0, 0, false, false);
 
         var nowUtc = DateTime.UtcNow;
-        var todayLocal = ToUserLocal(nowUtc, user.TimeZone).Date;
-        var lastLocal = ToUserLocal(user.LastActivity, user.TimeZone).Date;
-        var todayDateOnly = DateOnly.FromDateTime(todayLocal);
+        var todayDateOnly = DateOnly.FromDateTime(ToUserLocal(nowUtc, user.TimeZone).Date);
+        var yesterdayDateOnly = todayDateOnly.AddDays(-1);
 
         int prev = user.StreakDays;
         bool justLitToday = false;
         bool isReset = false;
-
-        if (user.StreakDays <= 0)
-        {
-            user.StreakDays = 1;
-            user.LastActivity = nowUtc;
-            justLitToday = true;
-        }
-        else if (lastLocal == todayLocal)
-        {
-            // Already active today — update LastActivity timestamp only
-            user.LastActivity = nowUtc;
-        }
-        else if (lastLocal == todayLocal.AddDays(-1))
-        {
-            user.StreakDays += 1;
-            user.LastActivity = nowUtc;
-            justLitToday = true;
-        }
-        else
-        {
-            user.StreakDays = 1;
-            user.LastActivity = nowUtc;
-            justLitToday = true;
-            isReset = true;
-        }
-
-        await db.SaveChangesAsync();
 
         var conn = db.Database.GetDbConnection();
         bool openedHere = conn.State != ConnectionState.Open;
@@ -295,17 +316,34 @@ public class ProgressService
             await EnsureStreakTablesAsync(conn);
             await EnsureStreakBackfillAsync(conn, db, userId, user.TimeZone, user.StreakDays, user.LastActivity);
 
+            var existingDates = await LoadUserStreakDatesAsync(conn, userId);
+            bool hadToday = existingDates.Contains(todayDateOnly);
+            bool hadYesterday = existingDates.Contains(yesterdayDateOnly);
+            bool hadEarlierDays = existingDates.Any(d => d < todayDateOnly);
+
+            var unitsToAdd = Math.Max(1, studyUnits);
             using (var dayCmd = conn.CreateCommand())
             {
                 dayCmd.CommandText = """
                     INSERT INTO `UserStreakDays` (`UserId`, `StreakDate`, `ActivityCount`)
-                    VALUES (@uid, @dt, 1)
-                    ON DUPLICATE KEY UPDATE `ActivityCount` = `ActivityCount` + 1;
+                    VALUES (@uid, @dt, @units)
+                    ON DUPLICATE KEY UPDATE `ActivityCount` = `ActivityCount` + @units;
                     """;
                 AddParam(dayCmd, "@uid", userId);
                 AddParam(dayCmd, "@dt", todayDateOnly.ToString("yyyy-MM-dd"));
+                AddParam(dayCmd, "@units", unitsToAdd);
                 await dayCmd.ExecuteNonQueryAsync();
             }
+
+            existingDates.Add(todayDateOnly);
+            var (newStreak, _) = ComputeEffectiveStreakFromDates(existingDates, user.TimeZone);
+            if (newStreak <= 0) newStreak = 1;
+
+            justLitToday = !hadToday;
+            isReset = justLitToday && !hadYesterday && hadEarlierDays;
+
+            user.StreakDays = newStreak;
+            user.LastActivity = nowUtc;
 
             if (justLitToday)
             {
@@ -319,7 +357,7 @@ public class ProgressService
                         `UpdatedAtUtc` = @now;
                     """;
                 AddParam(celCmd, "@uid", userId);
-                AddParam(celCmd, "@days", user.StreakDays);
+                AddParam(celCmd, "@days", newStreak);
                 AddParam(celCmd, "@rst", isReset ? 1 : 0);
                 AddParam(celCmd, "@now", nowUtc);
                 await celCmd.ExecuteNonQueryAsync();
@@ -330,6 +368,7 @@ public class ProgressService
             if (openedHere) await conn.CloseAsync();
         }
 
+        await db.SaveChangesAsync();
         await EvaluateAndGrantBadgesAsync(db, userId);
         await SyncAndPruneFeedAsync(db, userId, isFilipino: false);
 
@@ -356,7 +395,7 @@ public class ProgressService
         if (user is null || user.IsGuestAccount)
             return new StreakCheckResult(0, 0, false, false);
 
-        var (displayStreak, _) = ComputeEffectiveStreak(user.StreakDays, user.LastActivity, user.TimeZone);
+        int displayStreak = 0;
 
         var conn = db.Database.GetDbConnection();
         bool openedHere = conn.State != ConnectionState.Open;
@@ -365,6 +404,10 @@ public class ProgressService
         try
         {
             await EnsureStreakTablesAsync(conn);
+            await EnsureStreakBackfillAsync(conn, db, userId, user.TimeZone, user.StreakDays, user.LastActivity);
+
+            var dates = await LoadUserStreakDatesAsync(conn, userId);
+            (displayStreak, _) = ComputeEffectiveStreakFromDates(dates, user.TimeZone);
 
             int pendingDays = 0;
             bool isReset = false;
@@ -398,15 +441,23 @@ public class ProgressService
                 AddParam(clr, "@now", DateTime.UtcNow);
                 await clr.ExecuteNonQueryAsync();
 
-                return new StreakCheckResult(pendingDays, Math.Max(0, pendingDays - 1), JustIncremented: true, IsReset: isReset);
+                var shownDays = displayStreak > 0 ? displayStreak : pendingDays;
+                return new StreakCheckResult(shownDays, Math.Max(0, shownDays - 1), JustIncremented: true, IsReset: isReset);
             }
-
-            return new StreakCheckResult(displayStreak, displayStreak, JustIncremented: false, IsReset: false);
         }
         finally
         {
             if (openedHere) await conn.CloseAsync();
         }
+
+        if (user.StreakDays != displayStreak)
+        {
+            await db.Users
+                .Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.StreakDays, displayStreak));
+        }
+
+        return new StreakCheckResult(displayStreak, displayStreak, JustIncremented: false, IsReset: false);
     }
 
     public async Task<StreakCalendarSnapshot> GetStreakSnapshotAsync(string userId)
@@ -425,9 +476,7 @@ public class ProgressService
         if (user is null || user.IsGuestAccount)
             return new StreakCalendarSnapshot(0, false, new HashSet<DateOnly>());
 
-        var (displayStreak, isActiveToday) = ComputeEffectiveStreak(user.StreakDays, user.LastActivity, user.TimeZone);
-        var dates = new HashSet<DateOnly>();
-
+        HashSet<DateOnly> dates;
         var conn = db.Database.GetDbConnection();
         bool openedHere = conn.State != ConnectionState.Open;
         if (openedHere) await conn.OpenAsync();
@@ -436,23 +485,106 @@ public class ProgressService
         {
             await EnsureStreakTablesAsync(conn);
             await EnsureStreakBackfillAsync(conn, db, userId, user.TimeZone, user.StreakDays, user.LastActivity);
-
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT `StreakDate` FROM `UserStreakDays` WHERE `UserId` = @uid;";
-            AddParam(cmd, "@uid", userId);
-            using var reader = await cmd.ExecuteReaderAsync();
-            while (await reader.ReadAsync())
-            {
-                if (!reader.IsDBNull(0))
-                    dates.Add(DateOnly.FromDateTime(reader.GetDateTime(0)));
-            }
+            dates = await LoadUserStreakDatesAsync(conn, userId);
         }
         finally
         {
             if (openedHere) await conn.CloseAsync();
         }
 
+        var (displayStreak, isActiveToday) = ComputeEffectiveStreakFromDates(dates, user.TimeZone);
+
+        // Automatically sync/reset AspNetUsers.StreakDays in DB when inactive >= 1 day or out of sync
+        if (user.StreakDays != displayStreak)
+        {
+            await db.Users
+                .Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.StreakDays, displayStreak));
+        }
+
         return new StreakCalendarSnapshot(displayStreak, isActiveToday, dates);
+    }
+
+    public async Task<(bool IsGuest, bool IsActiveToday, int StreakDays)> GetReviewerStreakStatusAsync(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return (true, false, 0);
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var isGuest = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => (bool?)u.IsGuestAccount)
+            .FirstOrDefaultAsync();
+
+        if (isGuest is null || isGuest.Value)
+            return (true, false, 0);
+
+        var snap = await GetStreakSnapshotAsync(userId);
+        return (false, snap.IsActiveToday, snap.DisplayStreakDays);
+    }
+
+    public async Task<DailyGoalSnapshot> GetDailyGoalSnapshotAsync(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return new DailyGoalSnapshot(0, 15, 0, false);
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var user = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.IsGuestAccount, u.DailyGoalTarget, u.TimeZone })
+            .FirstOrDefaultAsync();
+
+        if (user is null || user.IsGuestAccount)
+            return new DailyGoalSnapshot(0, 15, 0, false);
+
+        int target = Math.Clamp(user.DailyGoalTarget, 5, 100);
+        var todayDateOnly = DateOnly.FromDateTime(ToUserLocal(DateTime.UtcNow, user.TimeZone).Date);
+
+        int completedToday = 0;
+        var snap = await GetStreakSnapshotAsync(userId);
+
+        var conn = db.Database.GetDbConnection();
+        bool openedHere = conn.State != ConnectionState.Open;
+        if (openedHere) await conn.OpenAsync();
+        try
+        {
+            await EnsureStreakTablesAsync(conn);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT `ActivityCount`
+                FROM `UserStreakDays`
+                WHERE `UserId` = @uid AND `StreakDate` = @dt
+                LIMIT 1;
+                """;
+            AddParam(cmd, "@uid", userId);
+            AddParam(cmd, "@dt", todayDateOnly.ToString("yyyy-MM-dd"));
+            var val = await cmd.ExecuteScalarAsync();
+            if (val is not null && val != DBNull.Value)
+                completedToday = Convert.ToInt32(val);
+        }
+        finally
+        {
+            if (openedHere) await conn.CloseAsync();
+        }
+
+        return new DailyGoalSnapshot(completedToday, target, snap.DisplayStreakDays, snap.IsActiveToday);
+    }
+
+    public async Task<int> SetDailyGoalTargetAsync(string userId, int target)
+    {
+        int clamped = Math.Clamp(target, 5, 100);
+        if (string.IsNullOrWhiteSpace(userId)) return clamped;
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await db.Users
+            .Where(u => u.Id == userId && !u.IsGuestAccount)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.DailyGoalTarget, clamped));
+        return clamped;
     }
 
     // Legacy read-only fallback so existing callers never crash or inflate streak on login
@@ -655,7 +787,9 @@ public class ProgressService
                 u.FullName,
                 u.AvatarUrl,
                 u.EducationLevel,
-                u.StreakDays
+                u.StreakDays,
+                u.LastActivity,
+                u.TimeZone
             })
             .ToListAsync();
 
@@ -664,13 +798,14 @@ public class ProgressService
         {
             var name = !string.IsNullOrWhiteSpace(pu.Nickname) ? pu.Nickname! : (pu.FullName ?? "Learner");
             var av = ProfileOptions.FindAvatar(pu.AvatarUrl) ?? ProfileOptions.Avatars[0];
+            var (puStreak, _) = ComputeEffectiveStreak(pu.StreakDays, pu.LastActivity, pu.TimeZone);
             suggestions.Add(new SuggestedLearner(
                 UserId: pu.Id,
                 DisplayName: name,
                 AvatarEmoji: av.Emoji,
                 AvatarBg: av.Color,
-                Subtitle: pu.StreakDays > 0
-                    ? $"🔥 {pu.StreakDays}-day streak"
+                Subtitle: puStreak > 0
+                    ? $"🔥 {puStreak}-day streak"
                     : (isFilipino ? "Aktibong learner" : "Active learner"),
                 IsPreview: false));
         }
@@ -757,7 +892,9 @@ public class ProgressService
 
             if (user is not null)
             {
-                var (effStreak, activeToday) = ComputeEffectiveStreak(user.StreakDays, user.LastActivity, user.TimeZone);
+                await EnsureStreakTablesAsync(conn);
+                var streakDates = await LoadUserStreakDatesAsync(conn, userId);
+                var (effStreak, activeToday) = ComputeEffectiveStreakFromDates(streakDates, user.TimeZone);
                 if (effStreak > 0 && activeToday)
                 {
                     var streakTime = DateTime.SpecifyKind(user.LastActivity, DateTimeKind.Utc);
@@ -1169,12 +1306,34 @@ public class ProgressService
     {
         var uInfo = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new { u.StreakDays, u.LastActivity, u.TimeZone })
+            .Select(u => new { u.IsGuestAccount, u.StreakDays, u.LastActivity, u.TimeZone })
             .FirstOrDefaultAsync();
 
-        var (streak, _) = uInfo is null
-            ? (0, false)
-            : ComputeEffectiveStreak(uInfo.StreakDays, uInfo.LastActivity, uInfo.TimeZone);
+        int streak = 0;
+        if (uInfo is not null && !uInfo.IsGuestAccount)
+        {
+            var conn = db.Database.GetDbConnection();
+            bool openedHere = conn.State != ConnectionState.Open;
+            if (openedHere) await conn.OpenAsync();
+            try
+            {
+                await EnsureStreakTablesAsync(conn);
+                await EnsureStreakBackfillAsync(conn, db, userId, uInfo.TimeZone, uInfo.StreakDays, uInfo.LastActivity);
+                var dates = await LoadUserStreakDatesAsync(conn, userId);
+                (streak, _) = ComputeEffectiveStreakFromDates(dates, uInfo.TimeZone);
+            }
+            finally
+            {
+                if (openedHere) await conn.CloseAsync();
+            }
+
+            if (uInfo.StreakDays != streak)
+            {
+                await db.Users
+                    .Where(u => u.Id == userId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(u => u.StreakDays, streak));
+            }
+        }
 
         var attempts = await db.Attempts.AsNoTracking()
             .Where(a => a.UserId == userId && a.IsCompleted)

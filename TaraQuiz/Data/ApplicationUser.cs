@@ -32,6 +32,11 @@ namespace TaraQuiz.Data
         public bool ShowFloatingAi { get; set; } = true;
         public bool IsGuestAccount { get; set; } = false;
 
+        // Batch 9B: Daily Study Goal & Email Study Reminders
+        public int DailyGoalTarget { get; set; } = 15;
+        public bool EmailRemindersEnabled { get; set; } = false;
+        public DateTime? LastReminderSentUtc { get; set; }
+
         // Navigation properties
         public virtual ICollection<Attempt> Attempts { get; set; } = new List<Attempt>();
         public virtual ICollection<ReviewSchedule> ReviewSchedules { get; set; } = new List<ReviewSchedule>();

@@ -147,10 +147,98 @@
     @@keyframes pq-fade-in { from { opacity: 0; } to { opacity: 1; } }
     @@keyframes pq-scale-in { from { opacity: 0; transform: scale(0.93) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
 
+    /* Study Modes & Timed Bar (Batch 9B) */
+    .pq-modes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .pq-mode-btn {
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        background: #f8fafc;
+        color: #475569;
+        border-radius: 999px;
+        padding: 5px 12px;
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 800;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .pq-mode-btn:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); background: #f0fdfa; }
+    .pq-mode-btn.active { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }
+    .pq-mode-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .pq-timer-wrap { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .pq-timer-pill {
+        font-size: 0.8rem; font-weight: 900; padding: 3px 10px; border-radius: 999px;
+        background: #f0fdfa; border: 1px solid #ccfbf1; color: var(--tz-main, #0f766e); white-space: nowrap;
+    }
+    .pq-timer-pill.warn { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
+    .pq-timer-pill.danger { background: #fef2f2; border-color: #fecaca; color: #dc2626; animation: pq-pulse 0.8s infinite; }
+    .pq-timer-bar { flex: 1; height: 7px; border-radius: 999px; background: #e2ece9; overflow: hidden; }
+    .pq-timer-fill { height: 100%; border-radius: 999px; background: var(--tz-main, #0f766e); transition: width 0.35s linear, background-color 0.25s ease; }
+    .pq-timer-fill.warn { background: #f97316; }
+    .pq-timer-fill.danger { background: #ef4444; }
+    @@keyframes pq-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+
+    /* 3D Flashcard Flip */
+    .pq-fc-scene { perspective: 1100px; margin-bottom: 18px; }
+    .pq-fc-card {
+        position: relative;
+        width: 100%;
+        min-height: 230px;
+        transform-style: preserve-3d;
+        transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+        cursor: pointer;
+    }
+    .pq-fc-card.flipped { transform: rotateY(180deg); }
+    .pq-fc-face {
+        position: relative;
+        width: 100%;
+        min-height: 230px;
+        box-sizing: border-box;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+        border-radius: 20px;
+        padding: 26px 22px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 10px;
+    }
+    .pq-fc-front {
+        background: linear-gradient(145deg, #ffffff, #f4faf8);
+        border: 2px solid var(--tz-line, #dcebe7);
+        box-shadow: 0 8px 22px rgba(16, 42, 42, 0.06);
+    }
+    .pq-fc-back {
+        position: absolute;
+        inset: 0;
+        transform: rotateY(180deg);
+        background: linear-gradient(145deg, #f0fdfa, #ecfdf5);
+        border: 2px solid #5eead4;
+        box-shadow: 0 10px 26px rgba(15, 118, 110, 0.12);
+    }
+    .pq-fc-tag {
+        font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
+        padding: 3px 10px; border-radius: 999px; background: #e6f4f1; color: var(--tz-main, #0f766e);
+    }
+    .pq-fc-question { font-size: 1.25rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.4; overflow-wrap: anywhere; }
+    .pq-fc-answer { font-size: 1.32rem; font-weight: 900; color: #065f46; line-height: 1.35; overflow-wrap: anywhere; }
+    .pq-fc-hint { font-size: 0.8rem; font-weight: 700; color: #64748b; }
+    .pq-fc-actions { display: flex; gap: 10px; }
+    .pq-fc-btn {
+        flex: 1; border: 0; border-radius: 14px; padding: 14px 12px;
+        font: inherit; font-size: 0.96rem; font-weight: 800; cursor: pointer;
+        transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .pq-fc-btn:hover { transform: translateY(-2px); }
+    .pq-fc-btn.again { background: #fff7ed; border: 1.5px solid #fdba74; color: #c2410c; }
+    .pq-fc-btn.gotit { background: var(--tz-main, #0f766e); color: #fff; }
+
     @@media (max-width: 560px) {
         .pq-card { padding: 20px; }
         .pq-topic { max-width: 30%; }
-        .pq-end-actions { flex-direction: column; }
+        .pq-end-actions, .pq-fc-actions { flex-direction: column; }
         .pq-mistake-row { flex-direction: column; gap: 2px; }
     }
 </style>
@@ -199,6 +287,12 @@ else if (_phase == Phase.Done)
                 <span class="pq-speed-pill" title="@T("play.results.speed")">
                     ⚡ @F("play.results.speed.val", AvgDuration)
                 </span>
+                @if (_dailyGoal is not null)
+                {
+                    <span class="pq-speed-pill" style="@(_dailyGoal.IsReached ? "background:#ecfdf5;border-color:#a7f3d0;color:#047857;" : "")">
+                        🎯 @_dailyGoal.CompletedToday / @_dailyGoal.Target today
+                    </span>
+                }
             </div>
 
             @if (_newBadges.Count > 0)
@@ -329,8 +423,88 @@ else
                     <span>⚡ @(Lang == "ph" ? "Sagutin nang tama at mabilis (≤10s) sa unang subok para ma-master!" : "Answer accurately and fast (≤10s) on first try to master!")</span>
                 </div>
             }
+            else
+            {
+                <div class="pq-modes" role="tablist" aria-label="Study mode">
+                    <button type="button"
+                            disabled="@_checked"
+                            class="pq-mode-btn @(_mode == StudyMode.Quiz ? "active" : "")"
+                            @onclick="() => SetModeAsync(StudyMode.Quiz)">
+                        📝 Quiz
+                    </button>
+                    <button type="button"
+                            disabled="@_checked"
+                            class="pq-mode-btn @(_mode == StudyMode.Timed ? "active" : "")"
+                            @onclick="() => SetModeAsync(StudyMode.Timed)">
+                        ⏱️ Timed (20s)
+                    </button>
+                    <button type="button"
+                            disabled="@_checked"
+                            class="pq-mode-btn @(_mode == StudyMode.Flashcards ? "active" : "")"
+                            @onclick="() => SetModeAsync(StudyMode.Flashcards)">
+                        🃏 Flashcards
+                    </button>
+                </div>
 
-            <h1 class="pq-q">@currentItem.Q.Text</h1>
+                @if (_mode == StudyMode.Timed)
+                {
+                    var timerCss = _timeLeft <= 5 ? "danger" : (_timeLeft <= 10 ? "warn" : "");
+                    var timerPct = Math.Clamp((int)Math.Round(_timeLeft * 100.0 / TimedSeconds), 0, 100);
+                    <div class="pq-timer-wrap" aria-live="polite">
+                        <span class="pq-timer-pill @timerCss">⏱ @_timeLeft s</span>
+                        <div class="pq-timer-bar">
+                            <div class="pq-timer-fill @timerCss" style="width:@timerPct%"></div>
+                        </div>
+                    </div>
+                }
+            }
+
+            @if (_mode == StudyMode.Flashcards && _phase == Phase.Playing)
+            {
+                <div class="pq-fc-scene">
+                    <div class="pq-fc-card @(_fcFlipped ? "flipped" : "")"
+                         role="button"
+                         tabindex="0"
+                         @onclick="ToggleFlashcard"
+                         @onkeydown="OnFlashcardKeyDown">
+                        <div class="pq-fc-face pq-fc-front">
+                            <span class="pq-fc-tag">@(Lang == "ph" ? "Tanong" : "Question") · @(_index + 1)/@_items.Count</span>
+                            <div class="pq-fc-question">@currentItem.Q.Text</div>
+                            <span class="pq-fc-hint">👆 @(Lang == "ph" ? "I-tap para makita ang sagot" : "Tap card to reveal answer")</span>
+                        </div>
+                        <div class="pq-fc-face pq-fc-back">
+                            <span class="pq-fc-tag">@(Lang == "ph" ? "Tamang Sagot" : "Answer")</span>
+                            <div class="pq-fc-answer">@CorrectText(currentItem.Q)</div>
+                            @if (!string.IsNullOrWhiteSpace(currentItem.Q.Explanation))
+                            {
+                                <div class="pq-explain" style="margin-top:4px;">@currentItem.Q.Explanation</div>
+                            }
+                            <span class="pq-fc-hint">👆 @(Lang == "ph" ? "I-tap para bumalik" : "Tap card to flip back")</span>
+                        </div>
+                    </div>
+                </div>
+
+                @if (!_fcFlipped)
+                {
+                    <button type="button" class="pq-primary" @onclick="ToggleFlashcard">
+                        🔄 @(Lang == "ph" ? "I-flip ang Card" : "Flip Card")
+                    </button>
+                }
+                else
+                {
+                    <div class="pq-fc-actions">
+                        <button type="button" class="pq-fc-btn again" @onclick="() => RateFlashcardAsync(false)">
+                            🔁 @(Lang == "ph" ? "Practice Pa" : "Needs Practice")
+                        </button>
+                        <button type="button" class="pq-fc-btn gotit" @onclick="() => RateFlashcardAsync(true)">
+                            ✅ @(Lang == "ph" ? "Alam Ko Na!" : "Got It!")
+                        </button>
+                    </div>
+                }
+            }
+            else
+            {
+                <h1 class="pq-q">@currentItem.Q.Text</h1>
 
             @if (IsText)
             {
@@ -414,6 +588,7 @@ else
                     <button type="button" class="pq-action @(_shake ? "shake" : "")" @onclick="Hint" disabled="@(!HintAvailable)">@T("quiz.hint") (@HintsLeft)</button>
                     <button type="button" class="pq-action" @onclick="Reveal">@T("quiz.reveal")</button>
                 </div>
+            }
             }
         </div>
     </div>
@@ -519,6 +694,8 @@ else
     [Parameter] public string Lang { get; set; } = "en";
 
     private enum Phase { Loading, NotFound, Empty, Playing, Done, SmartReview, SmartReviewDone }
+    private enum StudyMode { Quiz, Timed, Flashcards }
+    private const int TimedSeconds = 20;
 
     private sealed record Item(Question Q, List<Choice> Choices);
     private sealed record Answered(Question Q, int? ChoiceId, string? Text, bool Correct, bool Revealed, int DurationSeconds);
@@ -564,6 +741,13 @@ else
     private bool _focusPending;
     private int _earnedXp;
     private List<BadgeItem> _newBadges = new();
+    private DailyGoalSnapshot? _dailyGoal;
+
+    // Batch 9B: Study Mode + Timed + Flashcard state
+    private StudyMode _mode = StudyMode.Quiz;
+    private bool _fcFlipped;
+    private int _timeLeft = TimedSeconds;
+    private CancellationTokenSource? _timerCts;
 
     private string PersistKey => $"pq_{QuizId}_{UserId}";
     private string PlayOwlPose => !_checked ? "read" : (_isCorrect ? "cheer" : "think");
@@ -634,7 +818,7 @@ else
             {
                 _started = DateTime.UtcNow;
                 _questionStarted = DateTime.UtcNow;
-                _focusPending = IsText;
+                _focusPending = IsText && _mode != StudyMode.Flashcards;
             }
             return;
         }
@@ -675,7 +859,7 @@ else
         _started = DateTime.UtcNow;
         _questionStarted = DateTime.UtcNow;
         _phase = Phase.Playing;
-        _focusPending = IsText;
+        _focusPending = IsText && _mode != StudyMode.Flashcards;
     }
 
     private Task PersistStateAsync()
@@ -788,6 +972,7 @@ else
 
     private async Task RecordAsync(bool correct, bool revealed, int? choiceId, string? text, int duration)
     {
+        StopTimer();
         _checked = true;
         _isCorrect = correct;
         _revealed = revealed;
@@ -967,12 +1152,110 @@ else
         _inputWrong = false;
         _shake = false;
         _smartFeedback = null;
+        _fcFlipped = false;
         _questionStarted = DateTime.UtcNow;
-        _focusPending = IsText;
+        _focusPending = IsText && _mode != StudyMode.Flashcards;
+        if (_phase == Phase.Playing && _mode == StudyMode.Timed)
+            StartTimer();
+        else
+            StopTimer();
+    }
+
+    private Task SetModeAsync(StudyMode nextMode)
+    {
+        if (_checked || _mode == nextMode) return Task.CompletedTask;
+        _mode = nextMode;
+        _fcFlipped = false;
+
+        if (_mode == StudyMode.Flashcards)
+        {
+            StopTimer();
+            _focusPending = false;
+        }
+        else if (_mode == StudyMode.Timed && _phase == Phase.Playing && !_checked)
+        {
+            StartTimer();
+        }
+        else
+        {
+            StopTimer();
+            _focusPending = IsText && !_checked;
+        }
+        return Task.CompletedTask;
+    }
+
+    private void ToggleFlashcard() => _fcFlipped = !_fcFlipped;
+
+    private void OnFlashcardKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key is " " or "Enter") _fcFlipped = !_fcFlipped;
+    }
+
+    private async Task RateFlashcardAsync(bool gotIt)
+    {
+        if (_phase != Phase.Playing) return;
+        var duration = Math.Max(1, (int)(DateTime.UtcNow - _questionStarted).TotalSeconds);
+        var correctChoice = Current.Choices.FirstOrDefault(c => c.IsCorrect);
+        _results.Add(new Answered(Current.Q, gotIt ? correctChoice?.Id : null, null, gotIt, false, duration));
+
+        if (IsLast)
+        {
+            await FinishAsync();
+            return;
+        }
+
+        _index++;
+        ResetQuestion();
+    }
+
+    private void StartTimer()
+    {
+        StopTimer();
+        _timeLeft = TimedSeconds;
+        var cts = new CancellationTokenSource();
+        _timerCts = cts;
+        _ = RunQuestionTimerAsync(cts, _index);
+    }
+
+    private void StopTimer()
+    {
+        if (_timerCts is null) return;
+        try { _timerCts.Cancel(); } catch { }
+        _timerCts.Dispose();
+        _timerCts = null;
+    }
+
+    private async Task RunQuestionTimerAsync(CancellationTokenSource cts, int questionIndex)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            while (await timer.WaitForNextTickAsync(cts.Token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    if (cts.IsCancellationRequested || _phase != Phase.Playing || _mode != StudyMode.Timed || _checked || _index != questionIndex)
+                        return;
+
+                    _timeLeft = Math.Max(0, _timeLeft - 1);
+                    if (_timeLeft <= 0)
+                    {
+                        _revealed = true;
+                        _lastItemDuration = TimedSeconds;
+                        await RecordAsync(false, revealed: true, choiceId: null, text: null, duration: TimedSeconds);
+                    }
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private async Task FinishAsync()
     {
+        StopTimer();
         _total = _items.Count;
         _correct = _results.Count(r => r.Correct);
         _phase = Phase.Done;
@@ -1034,7 +1317,8 @@ else
             {
                 try
                 {
-                    await ProgressSvc.RecordStudyActivityStreakAsync(UserId);
+                    await ProgressSvc.RecordStudyActivityStreakAsync(UserId, Math.Max(1, _total));
+                    _dailyGoal = await ProgressSvc.GetDailyGoalSnapshotAsync(UserId);
                     _newBadges = await ProgressSvc.EvaluateBadgesAsync(UserId, Lang == "ph");
                     _earnedXp += _newBadges.Count * 30;
                 }
@@ -1057,6 +1341,8 @@ else
 
     private void StartSmartReview()
     {
+        StopTimer();
+        _mode = StudyMode.Quiz;
         var weakIds = WeakAnswers.Select(w => w.Q.Id).Distinct().ToHashSet();
         var weakItems = _items.Where(i => weakIds.Contains(i.Q.Id)).ToList();
         if (weakItems.Count == 0) return;
@@ -1072,6 +1358,8 @@ else
 
     private void Restart()
     {
+        StopTimer();
+        _dailyGoal = null;
         _earnedXp = 0;
         _newBadges.Clear();
         _results.Clear();
@@ -1080,8 +1368,8 @@ else
         _correct = _total = 0;
         _saved = _saving = _saveFailed = false;
         _started = DateTime.UtcNow;
-        ResetQuestion();
         _phase = Phase.Playing;
+        ResetQuestion();
     }
 
     private string OptionClass(Choice c)
@@ -1183,6 +1471,7 @@ else
 
     public void Dispose()
     {
+        StopTimer();
         _persistSub.Dispose();
     }
 }

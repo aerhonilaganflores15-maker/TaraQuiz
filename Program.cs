@@ -64,6 +64,8 @@ builder.Services.AddScoped<StudyChatService>();
 builder.Services.AddSingleton<DuelService>();
 // Auto-purge idle (>24h) Guest accounts (Batch 8D)
 builder.Services.AddHostedService<GuestCleanupService>();
+// Daily Email Study Reminders (Batch 9B)
+builder.Services.AddHostedService<StudyReminderService>();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.

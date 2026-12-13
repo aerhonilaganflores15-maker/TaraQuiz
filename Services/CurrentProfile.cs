@@ -18,18 +18,26 @@ public sealed class ProfileInfo
     public bool IsStreakActiveToday { get; init; }
     public string? AvatarUrl { get; init; }
     public bool ShowFloatingAi { get; init; } = true;
+    public int DailyGoalTarget { get; init; } = 15;
+    public bool EmailRemindersEnabled { get; init; }
+
 }
 
 public sealed class CurrentProfile
 {
     private readonly IHttpContextAccessor _http;
     private readonly UserManager<ApplicationUser> _users;
+    private readonly ProgressService _progress;
     private Task<ProfileInfo>? _task;
 
-    public CurrentProfile(IHttpContextAccessor http, UserManager<ApplicationUser> users)
+    public CurrentProfile(
+        IHttpContextAccessor http,
+        UserManager<ApplicationUser> users,
+        ProgressService progress)
     {
         _http = http;
         _users = users;
+        _progress = progress;
     }
 
     public Task<ProfileInfo> GetAsync() => _task ??= LoadAsync();
@@ -42,8 +50,15 @@ public sealed class CurrentProfile
             var user = await _users.GetUserAsync(ctx.User);
             if (user is not null)
             {
-                var (displayStreak, activeToday) = ProgressService.ComputeEffectiveStreak(
-                    user.StreakDays, user.LastActivity, user.TimeZone);
+                int displayStreak = 0;
+                bool activeToday = false;
+
+                if (!user.IsGuestAccount)
+                {
+                    var snap = await _progress.GetStreakSnapshotAsync(user.Id);
+                    displayStreak = snap.DisplayStreakDays;
+                    activeToday = snap.IsActiveToday;
+                }
 
                 return new ProfileInfo
                 {
@@ -59,7 +74,9 @@ public sealed class CurrentProfile
                     StreakDays = displayStreak,
                     IsStreakActiveToday = activeToday,
                     AvatarUrl = user.AvatarUrl,
-                    ShowFloatingAi = user.ShowFloatingAi
+                    ShowFloatingAi = user.ShowFloatingAi,
+                    DailyGoalTarget = Math.Clamp(user.DailyGoalTarget, 5, 100),
+                    EmailRemindersEnabled = user.EmailRemindersEnabled
                 };
             }
         }

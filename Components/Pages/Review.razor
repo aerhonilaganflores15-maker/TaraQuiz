@@ -334,6 +334,19 @@
     .rev-ghost-btn:hover,
     .tz-shell a.rev-ghost:hover,
     .rev-ghost:hover { background: #f0fdfa; transform: translateY(-2px); text-decoration: none !important; }
+
+    /* Leitner Box 1-5 Mastery Breakdown */
+    .rev-leitner { border-top: 1px solid #eef5f3; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .rev-leitner-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 0.8rem; font-weight: 800; color: #475569; }
+    .rev-leitner-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .rev-leitner-pill { padding: 3px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 800; border: 1px solid #e2e8f0; background: #f8fafc; color: #334155; }
+    .rev-leitner-pill.learn { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
+    .rev-leitner-pill.master { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+    .rev-leitner-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: #eef5f3; gap: 1px; }
+    .rev-leitner-seg { height: 100%; transition: width 0.35s ease; }
+    .rev-leitner-boxes { display: flex; flex-wrap: wrap; gap: 6px; }
+    .rev-box-chip { font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; color: #475569; }
+
 </style>
 
 <div class="rev-shell">
@@ -406,6 +419,52 @@
                             }
                         </button>
                     }
+                </div>
+            }
+            @if (_leitner.TotalCount > 0)
+            {
+                <div class="rev-leitner">
+                    <div class="rev-leitner-top">
+                        <span>📦 Leitner Box Mastery (@_leitner.TotalCount @(L.IsFilipino ? "tanong" : "cards"))</span>
+                        <div class="rev-leitner-pills">
+                            <span class="rev-leitner-pill">🆕 @(L.IsFilipino ? "Bago" : "New"): @_leitner.NewCount</span>
+                            <span class="rev-leitner-pill learn">📚 @(L.IsFilipino ? "Pinag-aaralan" : "Learning"): @_leitner.LearningCount</span>
+                            <span class="rev-leitner-pill master">🏆 Mastered: @_leitner.MasteredCount</span>
+                        </div>
+                    </div>
+                    <div class="rev-leitner-bar" role="img" aria-label="Leitner mastery breakdown">
+                        @if (_leitner.NewCount > 0)
+                        {
+                            <div class="rev-leitner-seg" style="width:@((_leitner.NewCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#cbd5e1;" title="New: @_leitner.NewCount"></div>
+                        }
+                        @if (_leitner.Box1Count > 0)
+                        {
+                            <div class="rev-leitner-seg" style="width:@((_leitner.Box1Count * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#f97316;" title="Box 1: @_leitner.Box1Count"></div>
+                        }
+                        @if (_leitner.Box2Count > 0)
+                        {
+                            <div class="rev-leitner-seg" style="width:@((_leitner.Box2Count * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#f59e0b;" title="Box 2: @_leitner.Box2Count"></div>
+                        }
+                        @if (_leitner.Box3Count > 0)
+                        {
+                            <div class="rev-leitner-seg" style="width:@((_leitner.Box3Count * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#14b8a6;" title="Box 3: @_leitner.Box3Count"></div>
+                        }
+                        @if (_leitner.Box4Count > 0)
+                        {
+                            <div class="rev-leitner-seg" style="width:@((_leitner.Box4Count * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#0ea5e9;" title="Box 4: @_leitner.Box4Count"></div>
+                        }
+                        @if (_leitner.Box5Count > 0)
+                        {
+                            <div class="rev-leitner-seg" style="width:@((_leitner.Box5Count * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#10b981;" title="Box 5 (Mastered): @_leitner.Box5Count"></div>
+                        }
+                    </div>
+                    <div class="rev-leitner-boxes">
+                        <span class="rev-box-chip" style="border-color:#fed7aa;color:#c2410c;">Box 1: @_leitner.Box1Count</span>
+                        <span class="rev-box-chip" style="border-color:#fde68a;color:#b45309;">Box 2: @_leitner.Box2Count</span>
+                        <span class="rev-box-chip" style="border-color:#99f6e4;color:#0f766e;">Box 3: @_leitner.Box3Count</span>
+                        <span class="rev-box-chip" style="border-color:#bae6fd;color:#0369a1;">Box 4: @_leitner.Box4Count</span>
+                        <span class="rev-box-chip" style="border-color:#a7f3d0;color:#047857;">Box 5 ★: @_leitner.Box5Count</span>
+                    </div>
                 </div>
             }
         </div>
@@ -676,6 +735,7 @@
         int InitialTotal,
         int MasteredCount,
         bool SessionDone);
+        LeitnerBreakdown? Leitner = null
 
     private bool _loading = true;
     private bool _initialized;
@@ -690,6 +750,8 @@
     private int _masteredCount;
     private bool _sessionDone;
     private PersistingComponentStateSubscription _persistSub;
+
+    private LeitnerBreakdown _leitner = new(0, 0, 0, 0, 0, 0);
 
     // Per-question State
     private int _selectedChoiceId;
@@ -756,6 +818,7 @@
             _initialTotal = restored.InitialTotal;
             _masteredCount = restored.MasteredCount;
             _sessionDone = restored.SessionDone;
+            _leitner = restored.Leitner ?? new LeitnerBreakdown(0, 0, 0, 0, 0, 0);
 
             ResetQuestion();
             _initialized = true;
@@ -791,7 +854,8 @@
                 _items,
                 _initialTotal,
                 _masteredCount,
-                _sessionDone));
+                _sessionDone,
+                _leitner));
         }
         return Task.CompletedTask;
     }
@@ -812,6 +876,7 @@
     private async Task RefreshSubjectStatusesAsync()
     {
         _subjectStatuses = await Quizzes.GetSmartReviewSubjectStatusesAsync(_userId);
+        _leitner = await Quizzes.GetLeitnerBreakdownAsync(_userId, _activeSubjectId);
     }
 
     private void OnTypedInput(ChangeEventArgs e)
@@ -960,6 +1025,7 @@
             {
                 await Quizzes.RecordSmartReviewAnswerAsync(_userId, Current.QuestionId, cleanFast, duration);
                 await ProgressSvc.RecordStudyActivityStreakAsync(_userId);
+                _leitner = await Quizzes.GetLeitnerBreakdownAsync(_userId, _activeSubjectId);
             }
             catch
             {

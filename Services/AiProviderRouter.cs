@@ -756,10 +756,13 @@ public sealed class AiProviderRouter
             CreatedAt = onlineNow
         });
 
+        // Only bump LastActivity on AI calls for guest accounts (used by GuestCleanupService).
+        // Signed-in users' LastActivity / StreakDays must only advance on real study activities
+        // (completed Quiz/Exam, Smart Review, Duel, or 5+ min Reviewer reading).
         if (!string.IsNullOrWhiteSpace(userId))
         {
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-            if (user is not null)
+            if (user is not null && user.IsGuestAccount)
                 user.LastActivity = onlineNow;
         }
 

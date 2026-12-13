@@ -110,6 +110,35 @@ public static class SettingsEndpoints
             await users.UpdateAsync(user);
             return Results.Redirect("/settings?ai=saved");
         });
+
+        // ---------------- DAILY STUDY GOAL ----------------
+        group.MapPost("/daily-goal", async (
+            HttpContext ctx,
+            [FromForm] int target,
+            UserManager<ApplicationUser> users) =>
+        {
+            var user = await users.GetUserAsync(ctx.User);
+            if (user is null) return SignIn();
+
+            user.DailyGoalTarget = Math.Clamp(target, 5, 100);
+            await users.UpdateAsync(user);
+            return Results.Redirect("/settings?goal=saved");
+        });
+
+        // ---------------- EMAIL STUDY REMINDERS TOGGLE ----------------
+        group.MapPost("/email-reminders", async (
+            HttpContext ctx,
+            [FromForm] string? enabled,
+            UserManager<ApplicationUser> users) =>
+        {
+            var user = await users.GetUserAsync(ctx.User);
+            if (user is null) return SignIn();
+
+            user.EmailRemindersEnabled = enabled == "1" || string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase);
+            await users.UpdateAsync(user);
+            return Results.Redirect("/settings?rem=saved");
+        });
+
         // ---------------- DELETE ACCOUNT ----------------
         group.MapPost("/delete", async (
             HttpContext ctx,

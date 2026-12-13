@@ -34,6 +34,14 @@ else
         {
             <div class="qz-alert ok" role="status">@L["settings.ai.saved"]</div>
         }
+        @if (Goal == "saved")
+        {
+            <div class="qz-alert ok" role="status">@(L.IsFilipino ? "Na-update na ang daily study goal mo." : "Daily study goal updated.")</div>
+        }
+        @if (Rem == "saved")
+        {
+            <div class="qz-alert ok" role="status">@(L.IsFilipino ? "Na-update na ang email study reminders." : "Email study reminder preference updated.")</div>
+        }
 
         <!-- Language -->
         <section class="st-card st-lang">
@@ -42,6 +50,47 @@ else
                 <p class="st-muted">@L["settings.lang.d"]</p>
             </div>
             <LanguageMenu />
+        </section>
+
+        <!-- Daily Study Goal -->
+        <section class="st-card st-lang">
+            <div>
+                <h2>🎯 Daily Study Goal</h2>
+                <p class="st-muted">
+                    @(L.IsFilipino
+                        ? $"Target bawat araw: {_dailyGoalTarget} items (naka-sync sa Home at Streak Hub)."
+                        : $"Daily target: {_dailyGoalTarget} items/questions (synced with Home & Streak Hub).")
+                </p>
+            </div>
+            <form method="post" action="/settings/daily-goal" class="st-goal-row">
+                <AntiforgeryToken />
+                <select name="target" class="st-select" aria-label="Daily study goal target">
+                    @foreach (var opt in new[] { 5, 10, 15, 25, 40, 60 })
+                    {
+                        <option value="@opt" selected="@(_dailyGoalTarget == opt)">@opt / @(L.IsFilipino ? "araw" : "day")</option>
+                    }
+                </select>
+                <button type="submit" class="st-primary st-linkbtn">@(L.IsFilipino ? "I-save" : "Save")</button>
+            </form>
+        </section>
+
+        <!-- Email Study Reminders -->
+        <section class="st-card st-lang">
+            <div>
+                <h2>📧 @L["settings.reminders"]</h2>
+                <p class="st-muted">
+                    @(L.IsFilipino
+                        ? "Magpapadala ng paalala sa gabi (6–9 PM) kung hindi pa active ang streak mo o may due Smart Review cards."
+                        : "Send an evening email nudge (6–9 PM local) when your streak isn't lit yet or Smart Review cards are due.")
+                </p>
+            </div>
+            <form method="post" action="/settings/email-reminders">
+                <AntiforgeryToken />
+                <input type="hidden" name="enabled" value="@(_emailRemindersEnabled ? "0" : "1")" />
+                <button type="submit" class="st-primary st-linkbtn">
+                    @(_emailRemindersEnabled ? $"{L["settings.ai.on"]} · {L["settings.ai.turnoff"]}" : $"{L["settings.ai.off"]} · {L["settings.ai.turnon"]}")
+                </button>
+            </form>
         </section>
 
         <!-- TaraOwl Floating Chat Toggle -->
@@ -78,7 +127,6 @@ else
             <ul class="st-soon">
                 <li><span>🔊 @L["settings.sounds"]</span><em>@L["profile.soon"]</em></li>
                 <li><span>🎵 @L["settings.music"]</span><em>@L["profile.soon"]</em></li>
-                <li><span>📧 @L["settings.reminders"]</span><em>@L["profile.soon"]</em></li>
                 <li><span>📚 @L["settings.public"]</span><em>@L["profile.soon"]</em></li>
             </ul>
         </section>
@@ -87,7 +135,6 @@ else
         <section class="st-card st-danger" id="danger">
             <h2>⚠️ @L["settings.del.title"]</h2>
             <p class="st-muted">@L["settings.del.d"]</p>
-
             <details open="@(Del is not null)">
                 <summary class="st-danger-btn">@L["settings.del.btn"]</summary>
                 @if (DelError is not null)
@@ -113,7 +160,14 @@ else
     .st-card h2 { margin: 0 0 6px; font-size: 1.1rem; color: var(--tz-ink, #102a2a); }
     .st-muted { margin: 0 0 14px; color: #64748b; line-height: 1.5; }
     .st-lang { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; position: relative; z-index: 5; }
-    .st-lang .st-muted { margin: 0; }
+    .st-lang .st-muted { margin: 0; max-width: 440px; }
+    .st-goal-row { display: flex; align-items: center; gap: 8px; }
+    .st-select {
+        font: inherit; font-weight: 700; padding: 10px 14px;
+        border: 2px solid var(--tz-line, #dcebe7); border-radius: 12px;
+        background: #fff; color: var(--tz-ink, #102a2a); outline: none;
+    }
+    .st-select:focus { border-color: var(--tz-main, #0f766e); }
     .st-form { display: flex; flex-direction: column; gap: 6px; }
     .st-form label { font-weight: 700; font-size: 0.85rem; color: var(--tz-main, #0f766e); margin-top: 8px; }
     .st-input { box-sizing: border-box; width: 100%; font: inherit; font-weight: 600; padding: 12px 16px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; }
@@ -139,15 +193,21 @@ else
     [SupplyParameterFromQuery(Name = "pw")] public string? Pw { get; set; }
     [SupplyParameterFromQuery(Name = "del")] public string? Del { get; set; }
     [SupplyParameterFromQuery(Name = "ai")] public string? Ai { get; set; }
+    [SupplyParameterFromQuery(Name = "goal")] public string? Goal { get; set; }
+    [SupplyParameterFromQuery(Name = "rem")] public string? Rem { get; set; }
 
     private bool _guest;
     private bool _showFloatingAi = true;
+    private int _dailyGoalTarget = 15;
+    private bool _emailRemindersEnabled;
 
     protected override async Task OnInitializedAsync()
     {
         var profile = await Profiles.GetAsync();
         _guest = !profile.IsAuthenticated;
         _showFloatingAi = profile.ShowFloatingAi;
+        _dailyGoalTarget = profile.DailyGoalTarget;
+        _emailRemindersEnabled = profile.EmailRemindersEnabled;
     }
 
     private string? DelError => Del switch

@@ -786,6 +786,62 @@ public class QuizService
                 q.Topic?.Subject?.Color);
         }).ToList();
     }
+    public virtual async Task<LeitnerBreakdown> GetLeitnerBreakdownAsync(string userId, int? subjectId = null)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return new LeitnerBreakdown(0, 0, 0, 0, 0, 0);
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var qQuery = db.Questions
+            .AsNoTracking()
+            .Where(q => q.QuestionSet != null && q.QuestionSet.CreatedByUserId == userId);
+
+        if (subjectId.HasValue)
+            qQuery = qQuery.Where(q => q.Topic != null && q.Topic.SubjectId == subjectId.Value);
+
+        var qIds = await qQuery.Select(q => q.Id).ToListAsync();
+        if (qIds.Count == 0)
+            return new LeitnerBreakdown(0, 0, 0, 0, 0, 0);
+
+        var schedules = await db.ReviewSchedules
+            .AsNoTracking()
+            .Where(rs => rs.UserId == userId && qIds.Contains(rs.QuestionId))
+            .Select(rs => new { rs.QuestionId, rs.BoxNumber, rs.IsMastered, rs.LastReviewedAt })
+            .ToListAsync();
+
+        var byQ = schedules
+            .GroupBy(s => s.QuestionId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        int newCount = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0;
+
+        foreach (var qId in qIds)
+        {
+            if (!byQ.TryGetValue(qId, out var rs) || (rs.LastReviewedAt == null && !rs.IsMastered))
+            {
+                newCount++;
+                continue;
+            }
+
+            if (rs.IsMastered || rs.BoxNumber >= 5)
+            {
+                b5++;
+                continue;
+            }
+
+            switch (rs.BoxNumber)
+            {
+                case <= 1: b1++; break;
+                case 2: b2++; break;
+                case 3: b3++; break;
+                default: b4++; break;
+            }
+        }
+
+        return new LeitnerBreakdown(newCount, b1, b2, b3, b4, b5);
+    }
 }
 
 /// <summary>How a user did on one quiz so far.</summary>

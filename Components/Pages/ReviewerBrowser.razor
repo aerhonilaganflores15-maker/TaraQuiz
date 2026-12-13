@@ -4,6 +4,8 @@
 @using global::TaraQuiz.Services
 @inject ReviewerExportService ReviewerExporter
 @inject QuizService Quizzes
+@inject ProgressService ProgressSvc
+@inject IJSRuntime JS
 @inject PersistentComponentState ApplicationState
 @implements IDisposable
 
@@ -556,9 +558,32 @@ else
             </div>
 
             <div class="rv-reader-foot">
-                <span class="qz-tag">
-                    @(IsPh ? "✅ Naka-save (Libre ang pag-export)" : "✅ Saved (Free unlimited PDF exports)")
-                </span>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                    <span class="qz-tag">
+                        @(IsPh ? "✅ Naka-save (Libre ang pag-export)" : "✅ Saved (Free unlimited PDF exports)")
+                    </span>
+                    @if (_trackStreak)
+                    {
+                        @if (_streakJustLitHere)
+                        {
+                            <span class="qz-tag" style="background:#ecfdf5;border-color:#a7f3d0;color:#047857;">
+                                🔥 @(IsPh ? "Na-activate na ang streak today!" : "Today's streak activated!")
+                            </span>
+                        }
+                        else if (_streakActiveToday)
+                        {
+                            <span class="qz-tag" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c;">
+                                🔥 @(IsPh ? "Active na ang streak today" : "Today's streak active")
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="qz-tag" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c;">
+                                🔥 @(TimeSpan.FromSeconds(_studySeconds).ToString("m\\:ss")) / 5:00 @(IsPh ? "para sa streak" : "for today's streak")
+                            </span>
+                        }
+                    }
+                </div>
                 <div class="rv-dl-row">
                     <a class="rv-dl-btn pdf"
                        href="@($"/reviewers/export/{_openReviewer.Id}?format=pdf")"
@@ -661,6 +686,17 @@ else
 
     private SavedReviewerDetail? _openReviewer;
     private bool _isFullscreen;
+
+    private const int ReviewerStreakTargetSeconds = 300;
+    private string? _streakStatusUserId;
+    private bool _trackStreak;
+    private bool _streakActiveToday;
+    private bool _streakJustLitHere;
+    private bool _streakAwarding;
+    private int _studySeconds;
+    private System.Threading.Timer? _studyTimer;
+    private bool _renderedInteractive;
+    private bool _disposed;
 
     private SavedReviewerSummary? _editTarget;
     private string _editTitle = "";
@@ -788,6 +824,14 @@ else
             _loading = false;
         }
 
+        if (_streakStatusUserId != UserId)
+        {
+            _streakStatusUserId = UserId;
+            var (isGuest, activeToday, _) = await ProgressSvc.GetReviewerStreakStatusAsync(UserId);
+            _trackStreak = !isGuest;
+            _streakActiveToday = activeToday;
+        }
+
         if (!_didAutoOpen && OpenReviewerId is int openId && openId > 0)
         {
             _didAutoOpen = true;
@@ -877,14 +921,83 @@ else
         _menuOpenId = null;
         _isFullscreen = false;
         _openReviewer = await ReviewerExporter.GetByIdAsync(UserId, reviewerId);
+        if (_openReviewer is not null && _renderedInteractive)
+            StartStudyTimerIfNeeded();
     }
 
     private void ToggleFullscreen() => _isFullscreen = !_isFullscreen;
 
     private void CloseReader()
     {
+        StopStudyTimer();
         _openReviewer = null;
         _isFullscreen = false;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender || _disposed) return;
+        _renderedInteractive = true;
+        if (_openReviewer is not null)
+            StartStudyTimerIfNeeded();
+    }
+
+    private void StartStudyTimerIfNeeded()
+    {
+        if (_disposed || !_trackStreak || _streakActiveToday || _streakAwarding) return;
+        _studyTimer ??= new System.Threading.Timer(_ => _ = OnStudyTickAsync(), null, 1000, 1000);
+    }
+
+    private void StopStudyTimer()
+    {
+        _studyTimer?.Dispose();
+        _studyTimer = null;
+    }
+
+    private async Task OnStudyTickAsync()
+    {
+        if (_disposed || _openReviewer is null || !_trackStreak || _streakActiveToday || _streakAwarding)
+            return;
+
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed || _openReviewer is null || !_trackStreak || _streakActiveToday || _streakAwarding)
+                    return;
+
+                _studySeconds++;
+                if (_studySeconds >= ReviewerStreakTargetSeconds)
+                {
+                    _streakAwarding = true;
+                    StopStudyTimer();
+                    try
+                    {
+                        var res = await ProgressSvc.RecordStudyActivityStreakAsync(UserId);
+                        _streakActiveToday = true;
+                        _streakJustLitHere = true;
+
+                        var pillText = string.Format(Strings.Get("layout.streak", Lang), res.StreakDays);
+                        try
+                        {
+                            await JS.InvokeVoidAsync("taraStreakFx.updatePillState", "tzTopStreakPill", pillText, true);
+                        }
+                        catch
+                        {
+                        }
+                    }
+                    finally
+                    {
+                        _streakAwarding = false;
+                    }
+                }
+
+                StateHasChanged();
+            });
+        }
+        catch
+        {
+        }
     }
 
     private async Task OpenEditModalAsync(SavedReviewerSummary item)
@@ -1053,5 +1166,10 @@ else
         </article>
     };
 
-    public void Dispose() => _persistSub?.Dispose();
+    public void Dispose()
+    {
+        _disposed = true;
+        StopStudyTimer();
+        _persistSub?.Dispose();
+    }
 }

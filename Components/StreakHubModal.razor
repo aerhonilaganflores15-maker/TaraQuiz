@@ -1,6 +1,7 @@
 @using global::TaraQuiz.Services
 @inject ProgressService ProgressSvc
 @inject QuizService Quizzes
+@inject ReviewerExportService ReviewerExporter
 @inject StudyChatSession ChatSession
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -44,7 +45,7 @@
         transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
         animation: shmPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .shm-card.wide { max-width: 720px; }
+    .shm-card.wide { max-width: 820px; }
     .shm-card.fading {
         opacity: 0;
         transform: scale(0.96) translateY(-8px);
@@ -133,6 +134,91 @@
     .shm-ring.lit span { filter: drop-shadow(0 2px 6px rgba(249, 115, 22, 0.5)); }
     .shm-status-box b { display: block; font-size: 0.94rem; color: #102a2a; font-weight: 800; }
     .shm-status-box small { display: block; font-size: 0.8rem; color: #64748b; font-weight: 600; margin-top: 2px; }
+
+    .shm-goal-box {
+        background: #ffffff;
+        border: 1px solid var(--tz-line, #dcebe7);
+        border-radius: 16px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+    }
+    .shm-goal-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 6px;
+        font-size: 0.86rem;
+        font-weight: 800;
+        color: var(--tz-ink, #102a2a);
+    }
+    .shm-goal-badge {
+        font-size: 0.74rem;
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #f0fdfa;
+        color: var(--tz-main, #0f766e);
+        border: 1px solid #ccfbf1;
+    }
+    .shm-goal-badge.done {
+        background: #fff7ed;
+        color: #c2410c;
+        border-color: #fed7aa;
+    }
+    .shm-goal-bar {
+        height: 8px;
+        border-radius: 999px;
+        background: #e2ece9;
+        overflow: hidden;
+        margin-bottom: 8px;
+    }
+    .shm-goal-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #0f766e, #14b8a6);
+        transition: width 0.3s ease;
+    }
+    .shm-goal-fill.done {
+        background: linear-gradient(90deg, #f97316, #fb923c);
+    }
+    .shm-goal-chips {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        flex-wrap: wrap;
+        font-size: 0.76rem;
+        color: #64748b;
+        font-weight: 700;
+    }
+    .shm-goal-chip-row {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+    }
+    .shm-goal-chip {
+        border: 1px solid var(--tz-line, #dcebe7);
+        background: #f8fafc;
+        color: #475569;
+        border-radius: 8px;
+        padding: 2px 8px;
+        font: inherit;
+        font-size: 0.74rem;
+        font-weight: 800;
+        cursor: pointer;
+        transition: all 0.14s ease;
+    }
+    .shm-goal-chip:hover:not(:disabled) {
+        border-color: var(--tz-main, #0f766e);
+        color: var(--tz-main, #0f766e);
+        background: #f0fdfa;
+    }
+    .shm-goal-chip.active {
+        background: var(--tz-main, #0f766e);
+        border-color: var(--tz-main, #0f766e);
+        color: #fff;
+    }
 
     .shm-cal-box {
         background: #fff;
@@ -243,10 +329,10 @@
     .shm-cta-big:active:not(:disabled) { transform: scale(0.99); }
     .shm-cta-big:disabled { opacity: 0.7; cursor: wait; }
 
-    /* 4 Feature Cards */
+    /* 5 Feature Cards */
     .shm-feat-grid {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(5, minmax(0, 1fr));
         gap: 12px;
         padding: 6px 0;
     }
@@ -400,7 +486,7 @@
         0%   { opacity: 0; transform: scale(0.94) translateY(10px); }
         100% { opacity: 1; transform: scale(1) translateY(0); }
     }
-    @@media (max-width: 640px) {
+    @@media (max-width: 740px) {
         .shm-feat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 </style>
@@ -449,6 +535,32 @@
                             <b>@(IsPh ? "Magsagot ng 1 quiz o activity" : "Answer 1 quiz or activity")</b>
                             <small>@(IsPh ? "para umilaw ang streak mo ngayong araw" : "to light up your streak today")</small>
                         }
+                    </div>
+                </div>
+
+                <div class="shm-goal-box">
+                    <div class="shm-goal-top">
+                        <span>🎯 Daily Study Goal</span>
+                        <span class="shm-goal-badge @(_goal.IsReached ? "done" : "")">
+                            @_goal.CompletedToday / @_goal.Target @(_goal.IsReached ? (IsPh ? "· Tapos!" : "· Reached!") : "")
+                        </span>
+                    </div>
+                    <div class="shm-goal-bar">
+                        <div class="shm-goal-fill @(_goal.IsReached ? "done" : "")" style="width:@(_goal.ProgressPct)%"></div>
+                    </div>
+                    <div class="shm-goal-chips">
+                        <span>@(IsPh ? "Target/araw:" : "Daily target:")</span>
+                        <div class="shm-goal-chip-row">
+                            @foreach (var gOpt in new[] { 10, 15, 25, 40 })
+                            {
+                                <button type="button"
+                                        class="shm-goal-chip @(_goal.Target == gOpt ? "active" : "")"
+                                        disabled="@_savingGoal"
+                                        @onclick="() => SetQuickGoalAsync(gOpt)">
+                                    @gOpt
+                                </button>
+                            }
+                        </div>
                     </div>
                 </div>
 
@@ -544,6 +656,15 @@
                         <div class="shm-feat-icon" style="background:#fff7ed;color:#ea580c;">🎯</div>
                         <b>Smart Review</b>
                         <span>Master weak cards</span>
+                    </button>
+
+                    <button type="button"
+                            disabled="@_isBusy"
+                            class="@FeatureCardCss("reviewers")"
+                            @onclick='() => _selectedFeature = "reviewers"'>
+                        <div class="shm-feat-icon" style="background:#fef3c7;color:#b45309;">📖</div>
+                        <b>Reviewers</b>
+                        <span>@(IsPh ? "Magbasa 5+ min" : "Read 5+ min")</span>
                     </button>
                 </div>
 
@@ -694,6 +815,7 @@
     [Parameter] public string? UserId { get; set; }
     [Parameter] public bool AutoOpen { get; set; }
     [Parameter] public string Lang { get; set; } = "en";
+    [Parameter] public EventCallback OnGoalChanged { get; set; }
 
     private enum Step { Calendar, Features, MemorizeSubjects, MemorizeQuizzes, AiTutor }
 
@@ -731,6 +853,9 @@
     private DateOnly LocalTodayDate => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8).Date);
     private int DaysInViewMonth => DateTime.DaysInMonth(_viewMonth.Year, _viewMonth.Month);
     private int LeadingBlankCells => (int)new DateTime(_viewMonth.Year, _viewMonth.Month, 1).DayOfWeek;
+
+    private DailyGoalSnapshot _goal = new(0, 15, 0, false);
+    private bool _savingGoal;
 
     private string KeepStreakButtonText
     {
@@ -785,6 +910,7 @@
         _tutorPrompt = "";
 
         _snap = await ProgressSvc.GetStreakSnapshotAsync(UserId);
+        _goal = await ProgressSvc.GetDailyGoalSnapshotAsync(UserId);
         var items = await Quizzes.GetLibraryAsync(UserId);
         _attempts = await Quizzes.GetAttemptSummariesAsync(UserId);
 
@@ -809,6 +935,22 @@
         _isOpen = false;
     }
 
+    private async Task SetQuickGoalAsync(int target)
+{
+    if (string.IsNullOrWhiteSpace(UserId) || _savingGoal) return;
+    _savingGoal = true;
+    try
+    {
+        await ProgressSvc.SetDailyGoalTargetAsync(UserId, target);
+        _goal = await ProgressSvc.GetDailyGoalSnapshotAsync(UserId);
+        await OnGoalChanged.InvokeAsync();
+    }
+    finally
+    {
+        _savingGoal = false;
+    }
+}
+
     private void PrevMonth() => _viewMonth = _viewMonth.AddMonths(-1);
     private void NextMonth() => _viewMonth = _viewMonth.AddMonths(1);
 
@@ -830,6 +972,17 @@
             case "review":
                 await GoWithLoadingAsync("/review", IsPh ? "Binubuksan ang Smart Review..." : "Opening Smart Review...");
                 break;
+            case "reviewers":
+            {
+                var (revCount, _) = !string.IsNullOrWhiteSpace(UserId)
+                    ? await ReviewerExporter.GetReviewerQuotaAsync(UserId)
+                    : (0, null);
+                if (revCount > 0)
+                    await GoWithLoadingAsync("/reviewers", IsPh ? "Binubuksan ang mga Reviewer..." : "Opening Reviewers...");
+                else
+                    await GoWithLoadingAsync("/create-reviewer", IsPh ? "Gumawa muna ng Reviewer..." : "Opening Create Reviewer...");
+                break;
+            }
         }
     }
 

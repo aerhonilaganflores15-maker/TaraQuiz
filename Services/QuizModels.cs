@@ -175,3 +175,17 @@ public sealed record ReviewerGenerateResult(
     int UsedToday,
     int DailyLimit,
     string? Error);
+
+public sealed record LeitnerBreakdown(
+    int NewCount,
+    int Box1Count,
+    int Box2Count,
+    int Box3Count,
+    int Box4Count,
+    int Box5Count)
+{
+    public int TotalCount => NewCount + Box1Count + Box2Count + Box3Count + Box4Count + Box5Count;
+    public int LearningCount => Box1Count + Box2Count + Box3Count + Box4Count;
+    public int MasteredCount => Box5Count;
+    public int Pct(int count) => TotalCount == 0 ? 0 : (int)Math.Round(count * 100.0 / TotalCount);
+}
