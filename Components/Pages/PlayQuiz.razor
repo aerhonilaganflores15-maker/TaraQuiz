@@ -4,10 +4,10 @@
 @using global::TaraQuiz.Data
 @using global::TaraQuiz.Models
 @using global::TaraQuiz.Services
-
 @inject ApplicationDbContext Db
 @inject QuizService Quizzes
 @inject ProgressService ProgressSvc
+@inject NavigationManager Nav
 @inject PersistentComponentState ApplicationState
 @implements IDisposable
 
@@ -65,6 +65,7 @@
     .pq-action:disabled { opacity: 0.45; cursor: not-allowed; }
     .pq-action.shake { animation: pq-shake 0.35s ease-in-out; }
     @@keyframes pq-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
     .pq-score { font-size: 2.8rem; font-weight: 900; color: var(--tz-ink, #102a2a); margin: 6px 0 2px; }
     .pq-score-pct { font-size: 1.15rem; font-weight: 800; color: var(--tz-main, #0f766e); margin-bottom: 12px; }
     .pq-metrics-row { display: flex; justify-content: center; margin-bottom: 14px; }
@@ -81,30 +82,29 @@
     .pq-mistake-row small { min-width: 110px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; }
     .pq-mistake-row.bad { color: #991b1b; }
     .pq-mistake-row.good { color: #065f46; }
-    .pq-end-actions { display: flex; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
-    .pq-end-actions .pq-primary { flex: 1; min-width: 160px; }
-    .pq-ghost { flex: 1; min-width: 160px; padding: 14px; text-align: center; border: 2px solid var(--tz-main, #0f766e); border-radius: 14px; color: var(--tz-main, #0f766e); font-weight: 700; text-decoration: none; background: #fff; font: inherit; cursor: pointer; box-sizing: border-box; transition: background-color 0.15s ease; }
-    .pq-ghost:hover { background: #f0fdfa; }
+    .pq-end-actions { display: flex; gap: 12px; margin-top: 22px; }
+    .pq-end-actions .pq-primary { flex: 1; }
+    .pq-ghost { flex: 1; padding: 14px; text-align: center; border: 2px solid var(--tz-main, #0f766e); border-radius: 14px; color: var(--tz-main, #0f766e); font-weight: 700; text-decoration: none; background: #fff; cursor: pointer; font-family: inherit; font-size: 0.95rem; }
 
-    /* Floating Modals (Report + Choose Study Mode 3D Morph) */
+    /* Floating Modal */
     .pq-modal-backdrop {
         position: fixed;
         inset: 0;
         z-index: 1000;
-        background: rgba(16, 42, 42, 0.45);
+        background: rgba(16, 42, 42, 0.48);
         backdrop-filter: blur(4px);
         display: flex;
         align-items: center;
         justify-content: center;
         padding: 16px;
         perspective: 1100px;
-        animation: pq-fade-in 0.2s ease-out;
+        animation: pq-fade-in 0.18s ease-out;
     }
     .pq-modal-card {
         background: #fff;
         border: 1px solid var(--tz-line, #dcebe7);
-        border-radius: 22px;
-        box-shadow: 0 20px 50px rgba(16, 42, 42, 0.22);
+        border-radius: 24px;
+        box-shadow: 0 22px 54px rgba(16, 42, 42, 0.24);
         width: 100%;
         max-width: 480px;
         padding: 24px;
@@ -208,8 +208,8 @@
     }
     .pq-mode-locked.timed { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
     .pq-mode-locked.flash { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+    .pq-mode-locked.drill { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
     .pq-round-chip { font-size: 0.78rem; font-weight: 800; color: #64748b; }
-
     .pq-timer-wrap { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
     .pq-timer-pill {
         font-size: 0.85rem; font-weight: 900; padding: 4px 11px; border-radius: 999px;
@@ -232,7 +232,6 @@
     .pq-timer-fill.warn { background: linear-gradient(90deg, #ea580c, #fb923c); }
     .pq-timer-fill.danger { background: linear-gradient(90deg, #b91c1c, #ef4444); }
     .pq-timer-fill.paused { animation-play-state: paused; }
-
     @@keyframes pqShrinkScale { from { transform: scaleX(1); } to { transform: scaleX(0); } }
     @@keyframes pq-pulse { 0% { transform: scale(1); } 100% { transform: scale(1.05); } }
     @@keyframes pq-fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -297,7 +296,6 @@
     .pq-fc-btn:hover { transform: translateY(-2px); }
     .pq-fc-btn.again { background: #fff7ed; border: 1.5px solid #fdba74; color: #c2410c; }
     .pq-fc-btn.gotit { background: var(--tz-main, #0f766e); color: #fff; }
-
     .pq-fc-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
     .pq-fc-stat { border-radius: 18px; padding: 16px 14px; border: 1.5px solid var(--tz-line, #dcebe7); background: #f8fafc; }
     .pq-fc-stat.got { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
@@ -309,14 +307,89 @@
         padding: 4px 12px; border-radius: 999px; background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;
     }
 
+    /* Clean 2-Tier Flashcard Summary Action Layout */
+    .pq-fc-summary-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 18px;
+    }
+    .pq-fc-cta {
+        width: 100%;
+        border: 0;
+        border-radius: 16px;
+        padding: 15px 18px;
+        font: inherit;
+        font-size: 0.98rem;
+        font-weight: 800;
+        color: #fff;
+        cursor: pointer;
+        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, filter 0.16s ease;
+    }
+    .pq-fc-cta.primary {
+        background: linear-gradient(135deg, #0f766e, #115e59);
+        box-shadow: 0 8px 20px rgba(15, 118, 110, 0.24);
+    }
+    .pq-fc-cta.retry {
+        background: linear-gradient(135deg, #f97316, #ea580c);
+        box-shadow: 0 8px 20px rgba(249, 115, 22, 0.28);
+    }
+    .pq-fc-cta:hover {
+        transform: translateY(-2px);
+        filter: brightness(1.03);
+    }
+    .pq-fc-sub-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+    .pq-fc-sub {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        background: #f8fafc;
+        color: #334155 !important;
+        font: inherit;
+        font-size: 0.9rem;
+        font-weight: 700;
+        text-decoration: none !important;
+        cursor: pointer;
+        transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+    .pq-fc-sub.teal {
+        background: #f0fdfa;
+        border-color: #99f6e4;
+        color: var(--tz-main, #0f766e) !important;
+    }
+    .pq-fc-sub:hover {
+        transform: translateY(-2px);
+        border-color: var(--tz-main, #0f766e);
+        color: var(--tz-main, #0f766e) !important;
+    }
+    .pq-fc-back-link {
+        display: inline-block;
+        margin-top: 4px;
+        font-size: 0.86rem;
+        font-weight: 700;
+        color: #64748b !important;
+        text-decoration: none !important;
+        transition: color 0.15s ease;
+    }
+    .pq-fc-back-link:hover { color: var(--tz-main, #0f766e) !important; }
+
     @@media (prefers-reduced-motion: reduce) {
         .pq-modal-backdrop, .pq-modal-card, .pq-timer-pill.danger { animation: none; }
-        .pq-fc-card { transition: none; }
+        .pq-fc-card, .pq-fc-cta, .pq-fc-sub { transition: none; }
     }
     @@media (max-width: 560px) {
         .pq-card { padding: 20px; }
         .pq-topic { max-width: 30%; }
         .pq-end-actions, .pq-fc-actions { flex-direction: column; }
+        .pq-fc-sub-actions { grid-template-columns: 1fr; }
         .pq-mistake-row { flex-direction: column; gap: 2px; }
     }
 </style>
@@ -354,7 +427,6 @@ else if (_phase == Phase.Done)
             <h1>@T("play.results.title")</h1>
             <div class="pq-score">@_correct / @_total</div>
             <div class="pq-score-pct">@Percent%</div>
-
             <div class="pq-metrics-row" style="gap:8px;flex-wrap:wrap;">
                 @if (_earnedXp > 0)
                 {
@@ -372,7 +444,6 @@ else if (_phase == Phase.Done)
                     </span>
                 }
             </div>
-
             @if (_newBadges.Count > 0)
             {
                 <div style="background:#ecfdf5;border:1.5px solid #a7f3d0;border-radius:16px;padding:14px 16px;margin-bottom:14px;text-align:left;">
@@ -393,7 +464,6 @@ else if (_phase == Phase.Done)
                     </div>
                 </div>
             }
-
             @if (SmartReviewCount > 0)
             {
                 <div class="pq-review-alert-box">
@@ -407,7 +477,6 @@ else if (_phase == Phase.Done)
             {
                 <p class="pq-review-solid">@T("play.results.allmastered")</p>
             }
-
             @if (_saving)
             {
                 <p class="pq-muted">@(Lang == "ph" ? "Sine-save ang score mo…" : "Saving your score…")</p>
@@ -475,7 +544,6 @@ else if (_phase == Phase.FlashcardsDone)
                     ? (Lang == "ph" ? "Astig! Na-clear mo lahat ng cards sa deck na ito at na-sync sa Smart Review." : "Awesome! You cleared every card in this deck and synced your Smart Review schedule.")
                     : (Lang == "ph" ? "May mga cards pang kailangan i-review. Ulitin natin hanggang ma-master mo!" : "Some cards still need practice. Drill them again until every card sticks!"))
             </p>
-
             <div class="pq-fc-summary-grid">
                 <div class="pq-fc-stat got">
                     <div class="pq-fc-stat-num">✅ @_fcGotItIds.Count</div>
@@ -486,7 +554,6 @@ else if (_phase == Phase.FlashcardsDone)
                     <div class="pq-fc-stat-lbl">@(Lang == "ph" ? "Kailangan I-practice" : "Needs Practice")</div>
                 </div>
             </div>
-
             @if (_dailyGoal is not null)
             {
                 <div class="pq-metrics-row">
@@ -495,7 +562,6 @@ else if (_phase == Phase.FlashcardsDone)
                     </span>
                 </div>
             }
-
             @if (_newBadges.Count > 0)
             {
                 <div style="background:#ecfdf5;border:1.5px solid #a7f3d0;border-radius:16px;padding:14px 16px;margin-bottom:14px;text-align:left;">
@@ -517,23 +583,38 @@ else if (_phase == Phase.FlashcardsDone)
                 </div>
             }
 
-            @if (_fcRetryQueue.Count > 0)
-            {
-                <button type="button" class="pq-primary" style="margin-bottom:10px;" @onclick="DrillNeedsPracticeFlashcards">
-                    @(Lang == "ph"
-                        ? $"🔁 I-practice Ulit ang {_fcRetryQueue.Count} 'Needs Practice' Cards"
-                        : $"🔁 Practice {_fcRetryQueue.Count} 'Needs Practice' Cards Again")
-                </button>
-            }
-
-            <div class="pq-end-actions" style="margin-top:12px;">
-                <button type="button" class="pq-ghost" @onclick="RestartFlashcardsFullDeck">
-                    🃏 @(Lang == "ph" ? "Buong Deck Ulit" : "Study Full Deck")
-                </button>
-                <button type="button" class="pq-ghost" @onclick="Restart">
-                    🔄 @(Lang == "ph" ? "Palitan ang Mode" : "Switch Mode")
-                </button>
-                <a class="pq-ghost" href="/library">@T("play.results.library")</a>
+            <div class="pq-fc-summary-actions">
+                @if (_fcRetryQueue.Count > 0)
+                {
+                    <button type="button" class="pq-fc-cta retry" @onclick="DrillNeedsPracticeFlashcards">
+                        @(Lang == "ph"
+                            ? $"🔁 I-practice Ulit ang {_fcRetryQueue.Count} 'Needs Practice' Cards"
+                            : $"🔁 Practice {_fcRetryQueue.Count} 'Needs Practice' Cards Again")
+                    </button>
+                    <div class="pq-fc-sub-actions">
+                        <button type="button" class="pq-fc-sub teal" @onclick="RestartFlashcardsFullDeck">
+                            🃏 @(Lang == "ph" ? "Buong Deck Ulit" : "Study Full Deck")
+                        </button>
+                        <button type="button" class="pq-fc-sub" @onclick="Restart">
+                            🔄 @(Lang == "ph" ? "Palitan ang Mode" : "Switch Mode")
+                        </button>
+                    </div>
+                    <a class="pq-fc-back-link" href="/library">← @T("play.results.library")</a>
+                }
+                else
+                {
+                    <button type="button" class="pq-fc-cta primary" @onclick="RestartFlashcardsFullDeck">
+                        🃏 @(Lang == "ph" ? "Pag-aralan Ulit ang Buong Deck" : "Study Full Deck Again")
+                    </button>
+                    <div class="pq-fc-sub-actions">
+                        <button type="button" class="pq-fc-sub teal" @onclick="Restart">
+                            🔄 @(Lang == "ph" ? "Palitan ang Mode" : "Switch Mode")
+                        </button>
+                        <a class="pq-fc-sub" href="/library">
+                            📚 @T("play.results.library")
+                        </a>
+                    </div>
+                }
             </div>
         </div>
     </div>
@@ -547,7 +628,6 @@ else if (_phase == Phase.SmartReviewDone)
             </div>
             <h1>@T("play.results.smartreview.done")</h1>
             <p class="pq-muted" style="font-size:0.96rem;">@T("smartreview.done.msg")</p>
-
             <div class="pq-end-actions" style="margin-top: 24px;">
                 <button type="button" class="pq-primary" @onclick="Restart">@T("play.results.again")</button>
                 <a class="pq-ghost" href="/home">@T("review.back")</a>
@@ -591,8 +671,12 @@ else
             else if (_modeSelected)
             {
                 <div class="pq-session-strip">
-                    <span class="pq-mode-locked @(_mode == StudyMode.Timed ? "timed" : _mode == StudyMode.Flashcards ? "flash" : "")">
-                        @if (_mode == StudyMode.Quiz)
+                    <span class="pq-mode-locked @(_directDrill ? "drill" : _mode == StudyMode.Timed ? "timed" : _mode == StudyMode.Flashcards ? "flash" : "")">
+                        @if (_directDrill)
+                        {
+                            <span>🎯 @(Lang == "ph" ? "Weak Topic AI Drill · Multiple Choice" : "Weak Topic AI Drill · Multiple Choice")</span>
+                        }
+                        else if (_mode == StudyMode.Quiz)
                         {
                             <span>📝 @(Lang == "ph" ? "Standard Quiz · Locked" : "Standard Quiz · Locked")</span>
                         }
@@ -605,7 +689,6 @@ else
                             <span>🃏 @(Lang == "ph" ? "Flashcards (Ungraded) · Locked" : "Flashcards (Ungraded) · Locked")</span>
                         }
                     </span>
-
                     @if (_mode == StudyMode.Flashcards)
                     {
                         <span class="pq-round-chip">
@@ -631,12 +714,13 @@ else
                 }
             }
 
-            @if (_mode == StudyMode.Flashcards && _phase == Phase.Playing && _modeSelected)
+            @if (_phase == Phase.Playing && _modeSelected && _mode == StudyMode.Flashcards)
             {
                 <div class="pq-fc-scene">
                     <div class="pq-fc-card @(_fcFlipped ? "flipped" : "")"
                          role="button"
                          tabindex="0"
+                         aria-label="Flip flashcard"
                          @onclick="ToggleFlashcard"
                          @onkeydown="OnFlashcardKeyDown">
                         <div class="pq-fc-face pq-fc-front">
@@ -684,7 +768,6 @@ else
                         <span class="pq-clue-tag">@T("play.clue")</span>
                         <span class="pq-clue-text">@ClueText</span>
                     </div>
-
                     <div class="pq-input-wrap">
                         <input @ref="_input" class="pq-text-input @(_inputWrong ? "wrong" : "")"
                                placeholder="@T("play.type")"
@@ -755,7 +838,6 @@ else
                             @T("play.check")
                         </button>
                     }
-
                     <div class="pq-actions">
                         <button type="button" class="pq-action @(_shake ? "shake" : "")" @onclick="Hint" disabled="@(!HintAvailable)">@T("quiz.hint") (@HintsLeft)</button>
                         <button type="button" class="pq-action" @onclick="Reveal">@T("quiz.reveal")</button>
@@ -775,7 +857,7 @@ else
     </div>
 }
 
-@if (_phase == Phase.Playing && !_modeSelected)
+@if (_phase == Phase.Playing && !_modeSelected && !_directDrill)
 {
     <div class="pq-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pq-mode-modal-title">
         <div class="pq-modal-card pq-mode-modal-card">
@@ -783,11 +865,11 @@ else
                 <div style="display:flex;align-items:center;gap:12px;">
                     <TaraOwlMascot Pose="read" Anim="read" Size="52" />
                     <div>
-                        <h3 id="pq-mode-modal-title" style="margin:0;font-size:1.22rem;font-weight:900;color:var(--tz-ink,#102a2a);">
-                            @(Lang == "ph" ? "Piliin ang Study Mode" : "Choose Study Mode")
+                        <h3 id="pq-mode-modal-title" style="margin:0;font-size:1.2rem;font-weight:900;color:var(--tz-ink,#102a2a);">
+                            @(Lang == "ph" ? "Pumili ng Study Mode" : "Choose Study Mode")
                         </h3>
-                        <p style="margin:3px 0 0;font-size:0.84rem;color:#64748b;">
-                            @_topicLabel · @_items.Count @(Lang == "ph" ? "tanong" : "items")
+                        <p style="margin:2px 0 0;font-size:0.84rem;color:#64748b;">
+                            @_topicLabel · @_items.Count @(Lang == "ph" ? "tanong" : "questions")
                         </p>
                     </div>
                 </div>
@@ -953,10 +1035,8 @@ else
 
     private enum Phase { Loading, NotFound, Empty, Playing, Done, FlashcardsDone, SmartReview, SmartReviewDone }
     private enum StudyMode { Quiz, Timed, Flashcards }
-
     private sealed record Item(Question Q, List<Choice> Choices);
     private sealed record Answered(Question Q, int? ChoiceId, string? Text, bool Correct, bool Revealed, int DurationSeconds);
-
     private sealed record PersistedPlayChoice(int Id, string Text, bool IsCorrect, int QuestionId);
     private sealed record PersistedPlayQuestion(int Id, string Text, string? Explanation, QuestionType Type, List<PersistedPlayChoice> Choices);
     private sealed record PersistedPlayState(
@@ -995,11 +1075,9 @@ else
     private readonly HashSet<int> _wrongIds = new();
     private int _wrongCount;
     private bool _inputWrong, _shake;
-
     private DateTime _started = DateTime.UtcNow;
     private DateTime _questionStarted = DateTime.UtcNow;
     private int _lastItemDuration;
-
     private int _correct, _total;
     private bool _saved, _saving, _saveFailed;
     private ElementReference _input;
@@ -1008,9 +1086,10 @@ else
     private List<BadgeItem> _newBadges = new();
     private DailyGoalSnapshot? _dailyGoal;
 
-    // Mode Selection + Timed + Flashcard state
+    // Mode Selection + Direct Drill + Timed + Flashcard state
     private StudyMode _mode = StudyMode.Quiz;
     private bool _modeSelected;
+    private bool _directDrill;
     private bool _fcFlipped;
     private int _timeLeft = TimedSeconds;
     private int _timerGen;
@@ -1021,7 +1100,6 @@ else
     private string PlayOwlAnim => !_checked ? "read" : (_isCorrect ? "cheer" : "think");
     private int MaxTries => IsText ? 3 : 2;
     private int TriesLeft => Math.Max(0, MaxTries - _wrongCount);
-
     private string T(string key) => Strings.Get(key, Lang);
     private string F(string key, params object[] args) => string.Format(Strings.Get(key, Lang), args);
 
@@ -1046,7 +1124,6 @@ else
             : (_items.Count == 0 ? 0 : (int)Math.Round((_index + 1) * 100.0 / _items.Count));
 
     private int Percent => _total == 0 ? 0 : (int)Math.Round(_correct * 100.0 / _total);
-
     private List<Answered> Mistakes => _results.Where(r => !r.Correct || r.Revealed).ToList();
     private List<Answered> HesitantAnswers => _results.Where(r => r.Correct && !r.Revealed && r.DurationSeconds > FastThresholdSeconds).ToList();
     private List<Answered> WeakAnswers => _results.Where(r => !r.Correct || r.Revealed || r.DurationSeconds > FastThresholdSeconds).ToList();
@@ -1060,6 +1137,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        _directDrill = Nav.Uri.Contains("direct=1", StringComparison.OrdinalIgnoreCase);
+
         if (ApplicationState.TryTakeFromJson<PersistedPlayState>(PersistKey, out var restored) &&
             restored is not null &&
             restored.QuizId == QuizId &&
@@ -1085,9 +1164,13 @@ else
                         })
                         .ToList()))
                 .ToList();
-
             _fcDeck = _items.ToList();
             _phase = restored.InitialPhase;
+            if (_directDrill && _phase == Phase.Playing && _items.Count > 0)
+            {
+                _mode = StudyMode.Quiz;
+                _modeSelected = true;
+            }
             return;
         }
 
@@ -1128,6 +1211,12 @@ else
         _started = DateTime.UtcNow;
         _questionStarted = DateTime.UtcNow;
         _phase = Phase.Playing;
+
+        if (_directDrill)
+        {
+            _mode = StudyMode.Quiz;
+            _modeSelected = true;
+        }
     }
 
     private Task PersistStateAsync()
@@ -1167,7 +1256,6 @@ else
     private void StartWithMode(StudyMode mode)
     {
         if (_items.Count == 0) return;
-
         StopTimer();
         _mode = mode;
         _modeSelected = true;
@@ -1203,7 +1291,6 @@ else
         _wrongCount++;
         if (_wrongCount >= MaxTries)
             await RecordAsync(false, revealed: false, choiceId: c.Id, text: null, duration: _lastItemDuration);
-
         await ShakeAsync();
     }
 
@@ -1226,7 +1313,6 @@ else
         _inputWrong = true;
         if (_wrongCount >= MaxTries)
             await RecordAsync(false, revealed: false, choiceId: correctChoice?.Id, text: _typed.Trim(), duration: _lastItemDuration);
-
         await ShakeAsync();
     }
 
@@ -1350,7 +1436,6 @@ else
         if (!HintAvailable) return;
         _hintLevel++;
         if (IsText) return;
-
         var wrong = Current.Choices.Where(c => !c.IsCorrect && !_gone.Contains(c.Id) && !_wrongIds.Contains(c.Id)).ToList();
         if (wrong.Count > 0)
             _gone.Add(wrong[Random.Shared.Next(wrong.Count)].Id);
@@ -1465,7 +1550,6 @@ else
     private async Task RateFlashcardAsync(bool gotIt)
     {
         if (_phase != Phase.Playing || _mode != StudyMode.Flashcards) return;
-
         var card = Current;
         var duration = Math.Max(1, (int)(DateTime.UtcNow - _questionStarted).TotalSeconds);
 
@@ -1533,7 +1617,6 @@ else
     private void DrillNeedsPracticeFlashcards()
     {
         if (_fcRetryQueue.Count == 0) return;
-
         _fcDeck = _fcRetryQueue.ToList();
         _fcRetryQueue.Clear();
         _fcRound++;
@@ -1719,7 +1802,15 @@ else
         _fcNeedsPracticeIds.Clear();
         _fcRound = 1;
         _fcStreakSynced = false;
-        _modeSelected = false;
+        if (_directDrill)
+        {
+            _mode = StudyMode.Quiz;
+            _modeSelected = true;
+        }
+        else
+        {
+            _modeSelected = false;
+        }
         _index = 0;
         _correct = _total = 0;
         _saved = _saving = _saveFailed = false;
