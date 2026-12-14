@@ -32,8 +32,6 @@ public static class SettingsEndpoints
             var code = PasswordCodes.Issue(user.Id);
             var lang = Localizer.Normalize(user.PreferredLanguage);
 
-            // EmailSender returns false when nothing was sent. The 4th value is what it writes in the
-            // Output window when no email is set up yet, so while testing you can read the code there.
             var sent = await mail.SendAsync(
                 user.Email,
                 Strings.Get("email.code.subject", lang),
@@ -61,7 +59,7 @@ public static class SettingsEndpoints
 
             return PasswordCodes.Verify(user.Id, code) switch
             {
-                CodeCheck.Ok => Results.Redirect("/settings/password"),       // the page now shows step 3
+                CodeCheck.Ok => Results.Redirect("/settings/password"),
                 CodeCheck.Expired => Fail("expired"),
                 CodeCheck.Locked => Fail("locked"),
                 _ => Fail("code")
@@ -79,24 +77,21 @@ public static class SettingsEndpoints
             var user = await users.GetUserAsync(ctx.User);
             if (user is null) return SignIn();
 
-            // Nobody can skip the code: step 3 only works after step 2 was passed.
             if (!PasswordCodes.IsVerified(user.Id)) return Results.Redirect("/settings/password");
-
             if (string.IsNullOrEmpty(password) || password != confirm) return Fail("mismatch");
 
-            // The new password must be different from the old one.
             if (await users.CheckPasswordAsync(user, password)) return Fail("same");
 
             var token = await users.GeneratePasswordResetTokenAsync(user);
-            var result = await users.ResetPasswordAsync(user, token, password);   // also applies the password rules
+            var result = await users.ResetPasswordAsync(user, token, password);
             if (!result.Succeeded)
                 return Fail(result.Errors.Any(e => e.Code.StartsWith("Password")) ? "weak" : "generic");
 
             PasswordCodes.Clear(user.Id);
-            await signIn.RefreshSignInAsync(user);   // keep this person signed in on this device
-
+            await signIn.RefreshSignInAsync(user);
             return Results.Redirect("/settings?pw=done");
         });
+
         // ---------------- FLOATING AI CHAT TOGGLE ----------------
         group.MapPost("/floating-ai", async (
             HttpContext ctx,
@@ -108,6 +103,7 @@ public static class SettingsEndpoints
 
             user.ShowFloatingAi = show == "1" || string.Equals(show, "true", StringComparison.OrdinalIgnoreCase);
             await users.UpdateAsync(user);
+
             return Results.Redirect("/settings?ai=saved");
         });
 
@@ -122,6 +118,7 @@ public static class SettingsEndpoints
 
             user.DailyGoalTarget = Math.Clamp(target, 5, 100);
             await users.UpdateAsync(user);
+
             return Results.Redirect("/settings?goal=saved");
         });
 
@@ -136,7 +133,23 @@ public static class SettingsEndpoints
 
             user.EmailRemindersEnabled = enabled == "1" || string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase);
             await users.UpdateAsync(user);
+
             return Results.Redirect("/settings?rem=saved");
+        });
+
+        // ---------------- PUBLIC / PRIVATE LIBRARY TOGGLE (Batch 10) ----------------
+        group.MapPost("/library-privacy", async (
+            HttpContext ctx,
+            [FromForm] string? enabled,
+            UserManager<ApplicationUser> users) =>
+        {
+            var user = await users.GetUserAsync(ctx.User);
+            if (user is null || user.IsGuestAccount) return SignIn();
+
+            user.IsLibraryPublic = enabled == "1" || string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase);
+            await users.UpdateAsync(user);
+
+            return Results.Redirect("/settings?lib=saved");
         });
 
         // ---------------- DELETE ACCOUNT ----------------
@@ -159,23 +172,19 @@ public static class SettingsEndpoints
 
             await using var tx = await db.Database.BeginTransactionAsync();
 
-            // Topics and subjects are shared, so remember which ones this person used.
             var topicIds = await db.QuestionSets
                 .Where(q => q.CreatedByUserId == user.Id && q.TopicId != null)
                 .Select(q => q.TopicId!.Value)
                 .Distinct()
                 .ToListAsync();
-
             var subjectIds = await db.Topics
                 .Where(t => topicIds.Contains(t.Id))
                 .Select(t => t.SubjectId)
                 .Distinct()
                 .ToListAsync();
 
-            // The quizzes (their questions and choices go with them). Attempts, answers, badges, etc. go with the account.
             await db.QuestionSets.Where(q => q.CreatedByUserId == user.Id).ExecuteDeleteAsync();
 
-            // Clean up topics and subjects that nobody uses anymore.
             await db.Topics
                 .Where(t => topicIds.Contains(t.Id) && !t.QuestionSets.Any())
                 .ExecuteDeleteAsync();
@@ -197,7 +206,6 @@ public static class SettingsEndpoints
     }
 
     private static IResult SignIn() => Results.Redirect("/auth?mode=signin&returnUrl=%2Fsettings");
-
     private static IResult Fail(string error) => Results.Redirect($"/settings/password?err={error}");
 
     private static string BuildCodeEmail(string lang, string code)
@@ -206,8 +214,7 @@ public static class SettingsEndpoints
         var body = System.Net.WebUtility.HtmlEncode(Strings.Get("email.code.body", lang));
         var safeCode = System.Net.WebUtility.HtmlEncode(code);
 
-        return $@"
-<!DOCTYPE html>
+        return $@"<!DOCTYPE html>
 <html lang=""{lang}"">
 <head><meta charset=""UTF-8"" /><meta name=""viewport"" content=""width=device-width, initial-scale=1.0"" /></head>
 <body style=""margin:0;padding:0;background-color:#f4faf8;font-family:'Segoe UI',Arial,sans-serif;color:#102a2a;"">

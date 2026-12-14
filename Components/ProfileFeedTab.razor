@@ -1,5 +1,6 @@
 @using System.Globalization
 @inject ProgressService ProgressSvc
+@inject SocialService SocialSvc
 @inject PersistentComponentState ApplicationState
 @implements IDisposable
 
@@ -11,11 +12,13 @@
         gap: 18px;
         align-items: start;
     }
+
     .pft-side {
         display: flex;
         flex-direction: column;
         gap: 16px;
     }
+
     .pft-card {
         background: #fff;
         border: 1px solid var(--tz-line, #dcebe7);
@@ -23,13 +26,16 @@
         padding: 22px;
         box-shadow: 0 8px 24px rgba(16, 42, 42, 0.05);
     }
+
     .pft-loading { text-align: center; color: #64748b; font-weight: 700; padding: 34px; }
+
     .pft-head h3 {
         margin: 0 0 4px;
         font-size: 1.14rem;
         font-weight: 900;
         color: var(--tz-ink, #102a2a);
     }
+
     .pft-sub {
         margin: 0 0 14px;
         font-size: 0.87rem;
@@ -44,6 +50,7 @@
         gap: 8px;
         margin-bottom: 16px;
     }
+
     .pft-filters button.pft-filter {
         appearance: none;
         -webkit-appearance: none;
@@ -63,12 +70,14 @@
         white-space: nowrap;
         transition: all 0.15s ease;
     }
+
     .pft-filters button.pft-filter:hover {
         border-color: #0f766e;
         background: #f0fdfa;
         color: #0f766e;
         transform: translateY(-1px);
     }
+
     .pft-filters button.pft-filter.on {
         background: #0f766e;
         border-color: #0f766e;
@@ -82,6 +91,7 @@
         flex-direction: column;
         gap: 10px;
     }
+
     .pft-item {
         display: flex;
         align-items: flex-start;
@@ -92,11 +102,13 @@
         background: #fff;
         transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
+
     .pft-item:hover {
         transform: translateY(-2px);
         border-color: #99f6e4;
         box-shadow: 0 6px 16px rgba(15, 118, 110, 0.08);
     }
+
     .pft-icon {
         width: 42px;
         height: 42px;
@@ -107,6 +119,7 @@
         flex-shrink: 0;
         background: #f0fdfa;
     }
+
     .pft-icon.tone-amber { background: #fef3c7; }
     .pft-icon.tone-emerald { background: #dcfce7; }
     .pft-icon.tone-teal { background: #f0fdfa; }
@@ -114,6 +127,7 @@
     .pft-icon.tone-purple { background: #f5f3ff; }
 
     .pft-item-body { flex: 1; min-width: 0; }
+
     .pft-item-meta {
         display: flex;
         align-items: center;
@@ -123,6 +137,7 @@
         font-size: 0.78rem;
         color: #64748b;
     }
+
     .pft-mini-avatar {
         width: 20px;
         height: 20px;
@@ -132,8 +147,10 @@
         font-size: 0.72rem;
         flex-shrink: 0;
     }
+
     .pft-author { color: var(--tz-ink, #102a2a); font-weight: 800; }
     .pft-time { color: #64748b; font-weight: 600; }
+
     .pft-item-title {
         font-weight: 800;
         font-size: 0.95rem;
@@ -141,6 +158,7 @@
         line-height: 1.35;
         overflow-wrap: anywhere;
     }
+
     .pft-item-detail {
         margin-top: 3px;
         font-size: 0.84rem;
@@ -158,70 +176,62 @@
         font-weight: 800;
         background: #f0fdfa;
         color: #0f766e;
-        border: 1px solid #ccfbf1;
     }
-    .pft-pill.tone-amber { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
-    .pft-pill.tone-emerald { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
-    .pft-pill.tone-indigo { background: #eef2ff; color: #4338ca; border-color: #c7d2fe; }
-    .pft-pill.tone-purple { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+
+    .pft-pill.tone-amber { background: #fef3c7; color: #b45309; }
+    .pft-pill.tone-emerald { background: #dcfce7; color: #166534; }
+    .pft-pill.tone-indigo { background: #eef2ff; color: #3730a3; }
+    .pft-pill.tone-purple { background: #f5f3ff; color: #6d28d9; }
+
+    .pft-empty {
+        text-align: center;
+        padding: 30px 14px;
+        color: #64748b;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+    }
 
     /* Sidebar Cards */
     .pft-card-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        margin-bottom: 14px;
+        gap: 8px;
+        margin-bottom: 12px;
     }
+
     .pft-card-head h3 {
         margin: 0;
-        font-size: 1.02rem;
+        font-size: 1.04rem;
         font-weight: 900;
         color: var(--tz-ink, #102a2a);
-        line-height: 1.25;
     }
-    .pft-soon {
-        white-space: nowrap;
-        flex-shrink: 0;
-        padding: 4px 10px;
+
+    .pft-count {
+        padding: 3px 10px;
         border-radius: 999px;
-        background: #fef3c7;
-        border: 1px solid #fde68a;
-        color: #b45309;
         font-size: 0.72rem;
         font-weight: 800;
-        line-height: 1.2;
+        background: #f0fdfa;
+        color: #0f766e;
+        border: 1px solid #99f6e4;
     }
 
     .pft-friend-empty {
-        background: #f4faf8;
-        border: 1.5px dashed #cde5df;
+        text-align: center;
+        padding: 18px 10px;
+        background: #f8fafc;
+        border: 1.5px dashed #cbd5e1;
         border-radius: 16px;
-        padding: 18px 16px;
-        text-align: center;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 10px;
-    }
-    .pft-friend-empty p {
-        margin: 0;
-        font-size: 0.83rem;
         color: #64748b;
+        font-size: 0.85rem;
         line-height: 1.45;
-        font-weight: 600;
-    }
-
-    .pft-empty {
-        text-align: center;
-        padding: 28px 16px;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 10px;
-        color: #64748b;
-        font-size: 0.9rem;
-        font-weight: 600;
+        gap: 8px;
     }
 
     .pft-suggest-list {
@@ -229,55 +239,56 @@
         flex-direction: column;
         gap: 10px;
     }
+
     .pft-suggest {
         display: flex;
         align-items: center;
         gap: 10px;
         padding: 10px 12px;
-        border-radius: 14px;
         border: 1.5px solid #e6f2ef;
-        background: #fafdfb;
+        border-radius: 14px;
+        background: #fbfefd;
     }
-    .pft-suggest-avatar {
-        width: 38px;
-        height: 38px;
-        border-radius: 50%;
-        display: grid;
-        place-items: center;
-        font-size: 1.25rem;
-        flex-shrink: 0;
-    }
+
     .pft-suggest-info { flex: 1; min-width: 0; }
     .pft-suggest-name {
+        display: block;
         font-weight: 800;
-        font-size: 0.88rem;
+        font-size: 0.9rem;
         color: var(--tz-ink, #102a2a);
+        text-decoration: none !important;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
+    .pft-suggest-name:hover { color: #0f766e; }
+
     .pft-suggest-sub {
         font-size: 0.76rem;
         color: #64748b;
-        font-weight: 600;
-        line-height: 1.3;
-    }
-    .pft-add {
-        appearance: none;
-        -webkit-appearance: none;
-        flex-shrink: 0;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .pft-add {
         padding: 6px 12px;
         border-radius: 999px;
         border: 1.5px solid #0f766e;
-        background: #fff;
-        color: #0f766e;
-        font-family: inherit;
+        background: #0f766e;
+        color: #fff;
+        font: inherit;
         font-size: 0.78rem;
         font-weight: 800;
-        cursor: not-allowed;
-        opacity: 0.7;
+        cursor: pointer;
+        text-decoration: none !important;
+        flex-shrink: 0;
+        transition: all 0.14s ease;
     }
+
+    .pft-add:hover { background: #0c5c56; }
+    .pft-add.ghost { background: #fff; color: #0f766e; border-color: #cbd5e1; }
+    .pft-add.ghost:hover { border-color: #0f766e; background: #f0fdfa; }
 
     @@media (max-width: 820px) {
         .pft-grid { grid-template-columns: 1fr; }
@@ -288,49 +299,37 @@
     @if (_loading)
     {
         <div class="pft-card pft-loading">
-            <span>@(IsFilipino ? "Kinukuha ang iyong activity feed…" : "Loading your activity feed…")</span>
+            @(IsFilipino ? "Inaayos ang timeline mo..." : "Loading your study feed...")
         </div>
     }
     else if (_feed is not null)
     {
         <div class="pft-grid">
             <!-- Left: Activity Feed -->
-            <section class="pft-card pft-feed-card">
+            <section class="pft-card">
                 <div class="pft-head">
-                    <div>
-                        <h3>📣 @(IsFilipino ? "Activity Feed" : "Activity Feed")</h3>
-                        <p class="pft-sub">
-                            @(IsFilipino
-                                ? "Mga level-up, na-unlock na badge, streak, at milestones mo."
-                                : "Your level-ups, unlocked badges, streaks, and study milestones.")
-                        </p>
-                    </div>
+                    <h3>📣 @(IsFilipino ? "Activity Feed Mo" : "Your Activity Feed")</h3>
+                    <p class="pft-sub">
+                        @(IsFilipino
+                            ? "Lahat ng panalo sa quiz, level ups, badges, at streak milestones mo!"
+                            : "Your recent quiz completions, level-ups, unlocked badges, and streak milestones.")
+                    </p>
                 </div>
 
                 <div class="pft-filters" role="tablist" aria-label="Feed filters">
-                    <button type="button"
-                            class="pft-filter @(_filter == "all" ? "on" : "")"
-                            @onclick='() => _filter = "all"'>
-                        @(IsFilipino ? "Lahat" : "All") (@_feed.Events.Count)
+                    <button type="button" class="pft-filter @(_filter == "all" ? "on" : "")" @onclick='() => _filter = "all"'>
+                        ✨ @(IsFilipino ? "Lahat" : "All")
                     </button>
-                    <button type="button"
-                            class="pft-filter @(_filter == "levelup" ? "on" : "")"
-                            @onclick='() => _filter = "levelup"'>
+                    <button type="button" class="pft-filter @(_filter == "levelup" ? "on" : "")" @onclick='() => _filter = "levelup"'>
                         ⚡ @(IsFilipino ? "Level Ups" : "Level Ups")
                     </button>
-                    <button type="button"
-                            class="pft-filter @(_filter == "badge" ? "on" : "")"
-                            @onclick='() => _filter = "badge"'>
+                    <button type="button" class="pft-filter @(_filter == "badge" ? "on" : "")" @onclick='() => _filter = "badge"'>
                         🏅 @(IsFilipino ? "Badges" : "Badges")
                     </button>
-                    <button type="button"
-                            class="pft-filter @(_filter == "streak" ? "on" : "")"
-                            @onclick='() => _filter = "streak"'>
+                    <button type="button" class="pft-filter @(_filter == "streak" ? "on" : "")" @onclick='() => _filter = "streak"'>
                         🔥 @(IsFilipino ? "Streaks" : "Streaks")
                     </button>
-                    <button type="button"
-                            class="pft-filter @(_filter == "study" ? "on" : "")"
-                            @onclick='() => _filter = "study"'>
+                    <button type="button" class="pft-filter @(_filter == "study" ? "on" : "")" @onclick='() => _filter = "study"'>
                         📘 @(IsFilipino ? "Quizzes & Duels" : "Quizzes & Duels")
                     </button>
                 </div>
@@ -375,46 +374,79 @@
                 }
             </section>
 
-            <!-- Right: Friend List + People You May Know -->
+            <!-- Right: Live Friend List + People You May Know -->
             <aside class="pft-side">
                 <section class="pft-card">
                     <div class="pft-card-head">
-                        <h3>👥 @(IsFilipino ? "Friend List" : "Friend List")</h3>
-                        <span class="pft-soon">@(IsFilipino ? "Malapit na" : "Coming soon")</span>
+                        <h3>👥 @(IsFilipino ? "Mga Kaibigan" : "Friends")</h3>
+                        <span class="pft-count">@_friends.Count</span>
                     </div>
-                    <div class="pft-friend-empty">
-                        <TaraOwlMascot Pose="wave" Anim="idle" Size="54" />
-                        <p>
-                            @(IsFilipino
-                                ? "Dito lalabas ang mga kaibigan mo sa TaraQuiz para madaling mag-hamon ng Duel at mag-share ng quiz!"
-                                : "Your TaraQuiz friends list will appear here soon so you can challenge friends to Duels and share quiz libraries!")
-                        </p>
-                    </div>
+
+                    @if (_friends.Count == 0)
+                    {
+                        <div class="pft-friend-empty">
+                            <TaraOwlMascot Pose="wave" Anim="idle" Size="50" />
+                            <p style="margin:0;">
+                                @(IsFilipino
+                                    ? "Mag-follow at mag-follow back sa mga learners para maging Friends at makapag-chat o mag-share ng quiz!"
+                                    : "Follow other learners who follow you back to become Friends, chat, and share study libraries!")
+                            </p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="pft-suggest-list">
+                            @foreach (var f in _friends.Take(6))
+                            {
+                                <div class="pft-suggest">
+                                    <UserAvatarFrame Emoji="@f.AvatarEmoji" BgColor="@f.AvatarBg" FrameKey="@f.FrameKey" Size="38" />
+                                    <div class="pft-suggest-info">
+                                        <a class="pft-suggest-name" href="/u/@Uri.EscapeDataString(f.Handle)">@f.DisplayName</a>
+                                        <div class="pft-suggest-sub">@f.Subtitle</div>
+                                    </div>
+                                    <a class="pft-add ghost" href="/chat/@f.UserId" title="Chat">💬</a>
+                                </div>
+                            }
+                        </div>
+                    }
                 </section>
 
                 <section class="pft-card">
                     <div class="pft-card-head">
                         <h3>✨ @(IsFilipino ? "Mga Baka Kilala Mo" : "People You May Know")</h3>
-                        <span class="pft-soon">@(IsFilipino ? "Malapit na" : "Coming soon")</span>
                     </div>
-                    <div class="pft-suggest-list">
-                        @foreach (var s in _feed.Suggestions)
-                        {
-                            <div class="pft-suggest">
-                                <div class="pft-suggest-avatar" style="background:@s.AvatarBg">@s.AvatarEmoji</div>
-                                <div class="pft-suggest-info">
-                                    <div class="pft-suggest-name">@s.DisplayName</div>
-                                    <div class="pft-suggest-sub">@s.Subtitle</div>
+
+                    @if (_suggestions.Count == 0)
+                    {
+                        <div class="pft-friend-empty">
+                            <p style="margin:0;">
+                                @(IsFilipino
+                                    ? "Wala pang bagong suggestions sa ngayon. Subukan ang Find Friends!"
+                                    : "No new learner suggestions right now. Try Find Friends above!")
+                            </p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="pft-suggest-list">
+                            @foreach (var s in _suggestions)
+                            {
+                                <div class="pft-suggest">
+                                    <UserAvatarFrame Emoji="@s.AvatarEmoji" BgColor="@s.AvatarBg" FrameKey="@s.FrameKey" Size="38" />
+                                    <div class="pft-suggest-info">
+                                        <a class="pft-suggest-name" href="/u/@Uri.EscapeDataString(s.Handle)">@s.DisplayName</a>
+                                        <div class="pft-suggest-sub">@s.Subtitle</div>
+                                    </div>
+                                    <button type="button"
+                                            class="pft-add @(s.IsFollowing ? "ghost" : "")"
+                                            disabled="@_busyFollowIds.Contains(s.UserId)"
+                                            @onclick="() => ToggleFollowSuggestionAsync(s)">
+                                        @(s.IsFollowing ? "Following" : "+ Follow")
+                                    </button>
                                 </div>
-                                <button type="button"
-                                        class="pft-add"
-                                        disabled
-                                        title="@(IsFilipino ? "Malapit na" : "Coming soon")">
-                                    + @(IsFilipino ? "Add" : "Add")
-                                </button>
-                            </div>
-                        }
-                    </div>
+                            }
+                        </div>
+                    }
                 </section>
             </aside>
         </div>
@@ -430,15 +462,20 @@
 
     private sealed record PersistedProfileFeedState(
         string Key,
-        ProfileFeedSnapshot Feed);
+        ProfileFeedSnapshot Feed,
+        List<SocialUserCard> Friends,
+        List<SocialUserCard> Suggestions);
 
     private bool _loading = true;
     private ProfileFeedSnapshot? _feed;
+    private List<SocialUserCard> _friends = new();
+    private List<SocialUserCard> _suggestions = new();
+    private readonly HashSet<string> _busyFollowIds = new(StringComparer.Ordinal);
     private string _filter = "all";
     private string _loadedKey = "";
     private PersistingComponentStateSubscription _persistSub;
 
-    private string PersistKey => $"pft_{UserId}_{(IsFilipino ? "ph" : "en")}";
+    private string PersistKey => $"pft2_{UserId}_{(IsFilipino ? "ph" : "en")}";
     private string AuthorLabel => string.IsNullOrWhiteSpace(DisplayName) ? "TaraQuizzer" : DisplayName;
 
     private List<FeedEventItem> FilteredEvents
@@ -482,6 +519,8 @@
             restored.Key == key)
         {
             _feed = restored.Feed;
+            _friends = restored.Friends;
+            _suggestions = restored.Suggestions;
             _loadedKey = key;
             _loading = false;
             return;
@@ -491,15 +530,34 @@
             _loading = true;
 
         _feed = await ProgressSvc.GetFeedAsync(UserId, IsFilipino);
+        _friends = await SocialSvc.GetFriendsListAsync(UserId);
+        _suggestions = await SocialSvc.GetPeopleYouMayKnowAsync(UserId, 5);
         _loadedKey = key;
         _loading = false;
+    }
+
+    private async Task ToggleFollowSuggestionAsync(SocialUserCard card)
+    {
+        if (_busyFollowIds.Contains(card.UserId)) return;
+        _busyFollowIds.Add(card.UserId);
+
+        if (card.IsFollowing)
+            await SocialSvc.UnfollowUserAsync(UserId, card.UserId);
+        else
+            await SocialSvc.FollowUserAsync(UserId, card.UserId);
+
+        _friends = await SocialSvc.GetFriendsListAsync(UserId);
+        _suggestions = await SocialSvc.GetPeopleYouMayKnowAsync(UserId, 5);
+        _busyFollowIds.Remove(card.UserId);
     }
 
     private Task PersistStateAsync()
     {
         if (_feed is not null && !string.IsNullOrEmpty(_loadedKey))
         {
-            ApplicationState.PersistAsJson(PersistKey, new PersistedProfileFeedState(_loadedKey, _feed));
+            ApplicationState.PersistAsJson(
+                PersistKey,
+                new PersistedProfileFeedState(_loadedKey, _feed, _friends, _suggestions));
         }
         return Task.CompletedTask;
     }

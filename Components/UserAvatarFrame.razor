@@ -1,0 +1,91 @@
+<style>
+    .uaf-wrap {
+        position: relative;
+        display: inline-grid;
+        place-items: center;
+        border-radius: 50%;
+        flex-shrink: 0;
+        padding: 3px;
+        background: #e2e8f0;
+        box-shadow: 0 3px 10px rgba(16, 42, 42, 0.08);
+    }
+
+    .uaf-wrap.uaf-common {
+        background: linear-gradient(135deg, #cbd5e1 0%, #94a3b8 100%);
+    }
+
+    .uaf-wrap.uaf-epic {
+        background: linear-gradient(135deg, #0d9488 0%, #6366f1 50%, #a855f7 100%);
+        box-shadow: 0 4px 14px rgba(99, 102, 241, 0.28);
+    }
+
+    .uaf-wrap.uaf-legend {
+        background: conic-gradient(from 0deg, #f59e0b, #f97316, #ec4899, #eab308, #f59e0b);
+        box-shadow: 0 6px 18px rgba(245, 158, 11, 0.38);
+        animation: uafLegendGlow 4s linear infinite;
+    }
+
+    @@keyframes uafLegendGlow {
+        from { filter: hue-rotate(0deg); }
+        to { filter: hue-rotate(360deg); }
+    }
+
+    .uaf-inner {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        border: 2.5px solid #ffffff;
+        user-select: none;
+        line-height: 1;
+    }
+
+    .uaf-badge {
+        position: absolute;
+        bottom: -2px;
+        right: -2px;
+        padding: 1px 5px;
+        border-radius: 999px;
+        font-size: 0.62rem;
+        font-weight: 900;
+        background: #0f766e;
+        color: #fff;
+        border: 2px solid #fff;
+        line-height: 1.1;
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .uaf-wrap.uaf-legend { animation: none; }
+    }
+</style>
+
+<div class="uaf-wrap @FrameCss"
+     style="width:@(Size)px;height:@(Size)px;"
+     aria-hidden="true">
+    <div class="uaf-inner"
+         style="background:@BgColor;font-size:@(FontPx)px;">
+        @Emoji
+    </div>
+    @if (!string.IsNullOrWhiteSpace(BadgeText))
+    {
+        <span class="uaf-badge">@BadgeText</span>
+    }
+</div>
+
+@code {
+    [Parameter] public string Emoji { get; set; } = "🦉";
+    [Parameter] public string BgColor { get; set; } = "#e6f4f1";
+    [Parameter] public string FrameKey { get; set; } = "common";
+    [Parameter] public int Size { get; set; } = 48;
+    [Parameter] public string? BadgeText { get; set; }
+
+    private int FontPx => Math.Max(14, (int)Math.Round(Size * 0.48));
+
+    private string FrameCss => (FrameKey ?? "common").Trim().ToLowerInvariant() switch
+    {
+        "epic" => "uaf-epic",
+        "legend" => "uaf-legend",
+        _ => "uaf-common"
+    };
+}

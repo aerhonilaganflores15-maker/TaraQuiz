@@ -11,10 +11,12 @@
         animation: stMorphIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
         transform-origin: center top;
     }
+
     @@keyframes stMorphIn {
         from { opacity: 0; transform: perspective(1100px) translate3d(0, 12px, -16px) rotateX(3deg) scale(0.985); }
         to { opacity: 1; transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) scale(1); }
     }
+
     .st-page h1 { margin: 0 0 4px; color: var(--tz-ink, #102a2a); }
     .st-sub { margin: 0 0 22px; color: #64748b; }
     .st-card { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px; padding: 22px 24px; margin-bottom: 18px; }
@@ -26,7 +28,6 @@
     .st-card:has(.lang-wrap[open]) { position: relative; z-index: 40 !important; }
     .st-goal-row { display: flex; align-items: center; gap: 8px; }
 
-    /* Custom SSR dropdown matching LanguageMenu & TaraDropdown aesthetic */
     .st-dd { position: relative; display: inline-block; }
     .st-dd summary { list-style: none; cursor: pointer; }
     .st-dd summary::-webkit-details-marker { display: none; }
@@ -69,10 +70,12 @@
         transform-origin: top center;
         animation: stDdOpen 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
+
     @@keyframes stDdOpen {
         from { opacity: 0; transform: perspective(900px) translate3d(0, -6px, -10px) rotateX(6deg) scale(0.97); }
         to { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) rotateX(0deg) scale(1); }
     }
+
     .st-dd-opt {
         display: flex;
         align-items: center;
@@ -101,8 +104,22 @@
     .st-input:focus { outline: none; border-color: var(--tz-main, #0f766e); }
     .st-primary { margin-top: 12px; padding: 12px 22px; border: none; border-radius: 14px; background: var(--tz-main, #0f766e); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
     .st-primary:hover { background: #115e59; }
+    .st-primary.muted-btn { background: #334155; }
+    .st-primary.muted-btn:hover { background: #1e293b; }
     .st-linkbtn { display: inline-block; margin-top: 0; text-decoration: none; white-space: nowrap; }
     .st-error { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fef2f2; color: #991b1b; font-weight: 600; }
+
+    .st-pill-state {
+        display: inline-block;
+        margin-top: 6px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 800;
+    }
+    .st-pill-state.pub { background: #dcfce7; color: #166534; }
+    .st-pill-state.priv { background: #f1f5f9; color: #475569; }
+
     .st-soon { list-style: none; margin: 8px 0 0; padding: 0; }
     .st-soon li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--tz-line, #dcebe7); color: #94a3b8; font-weight: 600; }
     .st-soon li:last-child { border-bottom: none; }
@@ -159,6 +176,10 @@ else
         {
             <div class="qz-alert ok" role="status">@(L.IsFilipino ? "Na-update na ang email study reminders." : "Email study reminder preference updated.")</div>
         }
+        @if (Lib == "saved")
+        {
+            <div class="qz-alert ok" role="status">@(L.IsFilipino ? "Na-update na ang library visibility mo." : "Library visibility updated.")</div>
+        }
 
         <!-- Language -->
         <section class="st-card st-lang">
@@ -167,6 +188,32 @@ else
                 <p class="st-muted">@L["settings.lang.d"]</p>
             </div>
             <LanguageMenu />
+        </section>
+
+        <!-- Public vs Private Library (Batch 10) -->
+        <section class="st-card st-lang">
+            <div>
+                <h2>📚 @L["settings.public"]</h2>
+                <p class="st-muted">
+                    @(L.IsFilipino
+                        ? "Kapag Public, makikita at malalaro ng mga kaibigan at learners sa Home Discovery at Profile mo ang iyong mga subject at quiz (hiwalay sa Profile Privacy)."
+                        : "When Public, friends and learners can discover and play your subjects & quizzes via Home Discovery, Chat shares, and your public profile (separate from Profile Privacy).")
+                </p>
+                <span class="st-pill-state @(_isLibraryPublic ? "pub" : "priv")">
+                    @(_isLibraryPublic
+                        ? (L.IsFilipino ? "🌍 Public Library (Naka-open)" : "🌍 Public Library (Visible)")
+                        : (L.IsFilipino ? "🔒 Private Library (Ikaw lang)" : "🔒 Private Library (Only you)"))
+                </span>
+            </div>
+            <form method="post" action="/settings/library-privacy">
+                <AntiforgeryToken />
+                <input type="hidden" name="enabled" value="@(_isLibraryPublic ? "0" : "1")" />
+                <button type="submit" class="st-primary st-linkbtn @(_isLibraryPublic ? "" : "muted-btn")">
+                    @(_isLibraryPublic
+                        ? (L.IsFilipino ? "Gawing Private" : "Make Private")
+                        : (L.IsFilipino ? "Gawing Public" : "Make Public"))
+                </button>
+            </form>
         </section>
 
         <!-- Daily Study Goal -->
@@ -239,7 +286,7 @@ else
             </form>
         </section>
 
-        <!-- Change password: opens its own page -->
+        <!-- Change password -->
         <section class="st-card st-lang" id="password">
             <div>
                 <h2>🔐 @L["settings.pw"]</h2>
@@ -258,7 +305,6 @@ else
             <ul class="st-soon">
                 <li><span>🔊 @L["settings.sounds"]</span><em>@L["profile.soon"]</em></li>
                 <li><span>🎵 @L["settings.music"]</span><em>@L["profile.soon"]</em></li>
-                <li><span>📚 @L["settings.public"]</span><em>@L["profile.soon"]</em></li>
             </ul>
         </section>
 
@@ -289,11 +335,13 @@ else
     [SupplyParameterFromQuery(Name = "ai")] public string? Ai { get; set; }
     [SupplyParameterFromQuery(Name = "goal")] public string? Goal { get; set; }
     [SupplyParameterFromQuery(Name = "rem")] public string? Rem { get; set; }
+    [SupplyParameterFromQuery(Name = "lib")] public string? Lib { get; set; }
 
     private bool _guest;
     private bool _showFloatingAi = true;
     private int _dailyGoalTarget = 15;
     private bool _emailRemindersEnabled;
+    private bool _isLibraryPublic;
 
     protected override async Task OnInitializedAsync()
     {
@@ -302,6 +350,7 @@ else
         _showFloatingAi = profile.ShowFloatingAi;
         _dailyGoalTarget = profile.DailyGoalTarget;
         _emailRemindersEnabled = profile.EmailRemindersEnabled;
+        _isLibraryPublic = profile.IsLibraryPublic;
     }
 
     private string? DelError => Del switch

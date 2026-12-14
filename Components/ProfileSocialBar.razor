@@ -1,0 +1,499 @@
+@inject SocialService SocialSvc
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<style>
+    .psb-stats {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        margin-top: 10px;
+        color: #4a5568;
+        font-size: 0.92rem;
+    }
+
+    .psb-stat-btn {
+        border: none;
+        background: #f8fafc;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 999px;
+        padding: 4px 12px;
+        font: inherit;
+        font-size: 0.86rem;
+        font-weight: 700;
+        color: #334155;
+        cursor: pointer;
+        transition: all 0.14s ease;
+    }
+
+    .psb-stat-btn:hover {
+        border-color: #0f766e;
+        background: #f0fdfa;
+        color: #0f766e;
+        transform: translateY(-1px);
+    }
+
+    .psb-stat-btn b { color: var(--tz-ink, #102a2a); }
+
+    .psb-pill {
+        padding: 4px 11px;
+        border-radius: 999px;
+        background: #f4faf8;
+        border: 1.5px solid #dcebe7;
+        font-size: 0.8rem;
+        font-weight: 800;
+        color: #475569;
+    }
+
+    .psb-pill.pub { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .psb-pill.coins { background: #fef9c3; border-color: #fde047; color: #854d0e; }
+
+    .psb-actions {
+        margin-top: 14px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .psb-copy-toast {
+        font-size: 0.82rem;
+        font-weight: 800;
+        color: #0f766e;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        padding: 5px 12px;
+        border-radius: 999px;
+    }
+
+    /* Modals */
+    .psb-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: rgba(15, 23, 42, 0.52);
+        backdrop-filter: blur(4px);
+        display: grid;
+        place-items: center;
+        padding: 18px;
+    }
+
+    .psb-modal {
+        width: 100%;
+        max-width: 540px;
+        max-height: 82vh;
+        display: flex;
+        flex-direction: column;
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 24px;
+        box-shadow: 0 24px 54px rgba(15, 23, 42, 0.24);
+        overflow: hidden;
+        animation: psbIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @@keyframes psbIn {
+        from { opacity: 0; transform: translateY(10px) scale(0.97); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .psb-mhead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 18px 22px;
+        border-bottom: 1.5px solid #e6f2ef;
+    }
+
+    .psb-mhead h3 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 900;
+        color: var(--tz-ink, #102a2a);
+    }
+
+    .psb-close {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 1.5px solid #dcebe7;
+        background: #f8fafc;
+        color: #475569;
+        font-weight: 900;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+    }
+
+    .psb-close:hover { background: #fee2e2; border-color: #fecaca; color: #b91c1c; }
+
+    .psb-mtabs {
+        display: flex;
+        gap: 8px;
+        padding: 12px 22px 0;
+    }
+
+    .psb-mtab {
+        border: 1.5px solid #dcebe7;
+        background: #f8fafc;
+        color: #475569;
+        border-radius: 999px;
+        padding: 6px 14px;
+        font: inherit;
+        font-size: 0.84rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    .psb-mtab.on {
+        background: #0f766e;
+        border-color: #0f766e;
+        color: #fff;
+    }
+
+    .psb-search-row {
+        display: flex;
+        gap: 8px;
+        padding: 14px 22px 0;
+    }
+
+    .psb-search-input {
+        flex: 1;
+        padding: 10px 14px;
+        border: 2px solid #dcebe7;
+        border-radius: 14px;
+        font: inherit;
+        font-weight: 600;
+        color: var(--tz-ink, #102a2a);
+    }
+
+    .psb-search-input:focus { outline: none; border-color: #0f766e; }
+
+    .psb-mbody {
+        padding: 16px 22px 22px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .psb-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border: 1.5px solid #e6f2ef;
+        border-radius: 16px;
+        background: #fbfefd;
+    }
+
+    .psb-rinfo { flex: 1; min-width: 0; }
+    .psb-rname {
+        display: block;
+        font-weight: 800;
+        color: var(--tz-ink, #102a2a);
+        text-decoration: none !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .psb-rname:hover { color: #0f766e; }
+    .psb-rsub { font-size: 0.78rem; color: #64748b; font-weight: 600; }
+
+    .psb-rbtns { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+
+    .psb-btn {
+        border: 1.5px solid #0f766e;
+        background: #0f766e;
+        color: #fff;
+        border-radius: 999px;
+        padding: 6px 12px;
+        font: inherit;
+        font-size: 0.78rem;
+        font-weight: 800;
+        cursor: pointer;
+        text-decoration: none !important;
+        white-space: nowrap;
+    }
+
+    .psb-btn.ghost {
+        background: #fff;
+        color: #0f766e;
+        border-color: #cbd5e1;
+    }
+
+    .psb-btn.ghost:hover { border-color: #0f766e; background: #f0fdfa; }
+
+    .psb-empty {
+        text-align: center;
+        padding: 26px 12px;
+        color: #64748b;
+        font-weight: 600;
+    }
+</style>
+
+<div class="psb-stats">
+    <button type="button" class="psb-stat-btn" @onclick='() => OpenConnectionsModal("followers")'>
+        <b>@_counts.Followers</b> @(IsFilipino ? "Followers" : "Followers")
+    </button>
+    <button type="button" class="psb-stat-btn" @onclick='() => OpenConnectionsModal("following")'>
+        <b>@_counts.Following</b> @(IsFilipino ? "Following" : "Following")
+    </button>
+    <button type="button" class="psb-stat-btn" @onclick='() => OpenConnectionsModal("friends")'>
+        <b>@_counts.Friends</b> 🤝 @(IsFilipino ? "Friends" : "Friends")
+    </button>
+    <span class="psb-pill">
+        @(IsProfilePrivate ? "🔒 " + L["profile.private"] : "🌍 " + L["profile.public"])
+    </span>
+    <span class="psb-pill @(IsLibraryPublic ? "pub" : "")">
+        @(IsLibraryPublic
+            ? (IsFilipino ? "📚 Public Library" : "📚 Public Library")
+            : (IsFilipino ? "📚 Private Library" : "📚 Private Library"))
+    </span>
+    <span class="psb-pill coins">
+        🪙 @TaraCoins TaraCoins
+    </span>
+</div>
+
+<div class="psb-actions">
+    <button type="button" class="qz-btn ghost" @onclick="OpenFindModal">
+        🔍 @(IsFilipino ? "Maghanap ng Kaibigan" : "Find Friends")
+    </button>
+    <button type="button" class="qz-btn ghost" @onclick="CopyProfileLinkAsync">
+        🔗 @(IsFilipino ? "I-share ang Profile" : "Share Profile")
+    </button>
+    <a class="qz-btn ghost" href="/chat">💬 @(IsFilipino ? "Study Chat" : "Study Chat")</a>
+    <a class="qz-btn ghost" href="/leaderboard">🏆 @(IsFilipino ? "Leaderboard" : "Leaderboard")</a>
+
+    @if (_copiedNotice)
+    {
+        <span class="psb-copy-toast" role="status">
+            ✅ @(IsFilipino ? $"Na-copy na: /u/{Handle}" : $"Copied link: /u/{Handle}")
+        </span>
+    }
+</div>
+
+@if (_showConnectionsModal)
+{
+    <div class="psb-backdrop" @onclick="CloseModals">
+        <div class="psb-modal" @onclick:stopPropagation="true" role="dialog" aria-modal="true">
+            <div class="psb-mhead">
+                <h3>👥 @(IsFilipino ? "Mga Koneksyon" : "Connections")</h3>
+                <button type="button" class="psb-close" @onclick="CloseModals" aria-label="Close">✕</button>
+            </div>
+            <div class="psb-mtabs">
+                <button type="button" class="psb-mtab @(_connMode == "friends" ? "on" : "")" @onclick='() => SwitchConnModeAsync("friends")'>
+                    🤝 Friends (@_counts.Friends)
+                </button>
+                <button type="button" class="psb-mtab @(_connMode == "followers" ? "on" : "")" @onclick='() => SwitchConnModeAsync("followers")'>
+                    Followers (@_counts.Followers)
+                </button>
+                <button type="button" class="psb-mtab @(_connMode == "following" ? "on" : "")" @onclick='() => SwitchConnModeAsync("following")'>
+                    Following (@_counts.Following)
+                </button>
+            </div>
+            <div class="psb-mbody">
+                @if (_modalLoading)
+                {
+                    <div class="psb-empty">@(IsFilipino ? "Naglo-load..." : "Loading...")</div>
+                }
+                else if (_connList.Count == 0)
+                {
+                    <div class="psb-empty">
+                        @(_connMode == "friends"
+                            ? (IsFilipino ? "Wala pang mutual friends. Mag-follow back para maging Friends!" : "No mutual friends yet. Follow back someone who follows you!")
+                            : (IsFilipino ? "Wala pang laman ang listahang ito." : "Nothing here yet."))
+                    </div>
+                }
+                else
+                {
+                    @foreach (var u in _connList)
+                    {
+                        <div class="psb-row">
+                            <UserAvatarFrame Emoji="@u.AvatarEmoji" BgColor="@u.AvatarBg" FrameKey="@u.FrameKey" Size="44" />
+                            <div class="psb-rinfo">
+                                <a class="psb-rname" href="/u/@Uri.EscapeDataString(u.Handle)">@u.DisplayName</a>
+                                <div class="psb-rsub">@u.Subtitle @(u.IsFriend ? "· 🤝 Friends" : u.FollowsYou ? "· Follows you" : "")</div>
+                            </div>
+                            <div class="psb-rbtns">
+                                <a class="psb-btn ghost" href="/chat/@u.UserId" title="Chat">💬</a>
+                                <button type="button"
+                                        class="psb-btn @(u.IsFollowing ? "ghost" : "")"
+                                        disabled="@_busyIds.Contains(u.UserId)"
+                                        @onclick="() => ToggleFollowAsync(u)">
+                                    @(u.IsFollowing ? "Following" : "+ Follow")
+                                </button>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@if (_showFindModal)
+{
+    <div class="psb-backdrop" @onclick="CloseModals">
+        <div class="psb-modal" @onclick:stopPropagation="true" role="dialog" aria-modal="true">
+            <div class="psb-mhead">
+                <h3>🔍 @(IsFilipino ? "Maghanap ng Kaibigan" : "Find Friends")</h3>
+                <button type="button" class="psb-close" @onclick="CloseModals" aria-label="Close">✕</button>
+            </div>
+            <div class="psb-search-row">
+                <input type="text"
+                       class="psb-search-input"
+                       placeholder="@(IsFilipino ? "I-type ang nickname o pangalan..." : "Search by nickname or name...")"
+                       value="@_searchQuery"
+                       @oninput="OnSearchInputAsync" />
+                <button type="button" class="psb-btn" @onclick="RunSearchAsync">
+                    @(IsFilipino ? "Hanap" : "Search")
+                </button>
+            </div>
+            <div class="psb-mbody">
+                @if (_modalLoading)
+                {
+                    <div class="psb-empty">@(IsFilipino ? "Naghahanap..." : "Searching...")</div>
+                }
+                else if (_searchResults.Count == 0)
+                {
+                    <div class="psb-empty">
+                        @(IsFilipino
+                            ? "Walang nahanap na public learner. Siguraduhing hindi private ang profile nila."
+                            : "No matching public learners found.")
+                    </div>
+                }
+                else
+                {
+                    @foreach (var u in _searchResults)
+                    {
+                        <div class="psb-row">
+                            <UserAvatarFrame Emoji="@u.AvatarEmoji" BgColor="@u.AvatarBg" FrameKey="@u.FrameKey" Size="44" />
+                            <div class="psb-rinfo">
+                                <a class="psb-rname" href="/u/@Uri.EscapeDataString(u.Handle)">@u.DisplayName</a>
+                                <div class="psb-rsub">@u.Subtitle @(u.IsFriend ? "· 🤝 Friends" : "")</div>
+                            </div>
+                            <div class="psb-rbtns">
+                                <a class="psb-btn ghost" href="/chat/@u.UserId" title="Chat">💬</a>
+                                <button type="button"
+                                        class="psb-btn @(u.IsFollowing ? "ghost" : "")"
+                                        disabled="@_busyIds.Contains(u.UserId)"
+                                        @onclick="() => ToggleFollowAsync(u)">
+                                    @(u.IsFollowing ? "Following" : "+ Follow")
+                                </button>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string UserId { get; set; } = "";
+    [Parameter] public string Handle { get; set; } = "";
+    [Parameter] public bool IsProfilePrivate { get; set; }
+    [Parameter] public bool IsLibraryPublic { get; set; }
+    [Parameter] public int TaraCoins { get; set; }
+    [Parameter] public FollowCounts InitialCounts { get; set; } = new(0, 0, 0);
+    [Parameter] public bool IsFilipino { get; set; }
+
+    private FollowCounts _counts = new(0, 0, 0);
+    private bool _copiedNotice;
+    private bool _showConnectionsModal;
+    private bool _showFindModal;
+    private bool _modalLoading;
+    private string _connMode = "friends";
+    private string _searchQuery = "";
+    private List<SocialUserCard> _connList = new();
+    private List<SocialUserCard> _searchResults = new();
+    private readonly HashSet<string> _busyIds = new(StringComparer.Ordinal);
+
+    protected override void OnParametersSet()
+    {
+        if (_counts.Followers == 0 && _counts.Following == 0 && _counts.Friends == 0)
+            _counts = InitialCounts;
+    }
+
+    private async Task OpenConnectionsModal(string mode)
+    {
+        _connMode = mode;
+        _showFindModal = false;
+        _showConnectionsModal = true;
+        await LoadConnectionsAsync();
+    }
+
+    private async Task SwitchConnModeAsync(string mode)
+    {
+        _connMode = mode;
+        await LoadConnectionsAsync();
+    }
+
+    private async Task LoadConnectionsAsync()
+    {
+        _modalLoading = true;
+        _connList = await SocialSvc.GetConnectionsListAsync(UserId, UserId, _connMode);
+        _modalLoading = false;
+    }
+
+    private async Task OpenFindModal()
+    {
+        _showConnectionsModal = false;
+        _showFindModal = true;
+        await RunSearchAsync();
+    }
+
+    private async Task OnSearchInputAsync(ChangeEventArgs e)
+    {
+        _searchQuery = e.Value?.ToString() ?? "";
+        await RunSearchAsync();
+    }
+
+    private async Task RunSearchAsync()
+    {
+        _modalLoading = true;
+        _searchResults = await SocialSvc.SearchUsersAsync(UserId, _searchQuery, 20);
+        _modalLoading = false;
+    }
+
+    private async Task ToggleFollowAsync(SocialUserCard card)
+    {
+        if (_busyIds.Contains(card.UserId)) return;
+        _busyIds.Add(card.UserId);
+
+        if (card.IsFollowing)
+            await SocialSvc.UnfollowUserAsync(UserId, card.UserId);
+        else
+            await SocialSvc.FollowUserAsync(UserId, card.UserId);
+
+        _counts = await SocialSvc.GetFollowCountsAsync(UserId);
+        if (_showConnectionsModal) await LoadConnectionsAsync();
+        if (_showFindModal) await RunSearchAsync();
+
+        _busyIds.Remove(card.UserId);
+    }
+
+    private void CloseModals()
+    {
+        _showConnectionsModal = false;
+        _showFindModal = false;
+    }
+
+    private async Task CopyProfileLinkAsync()
+    {
+        var url = $"{Nav.BaseUri.TrimEnd('/')}/u/{Uri.EscapeDataString(Handle)}";
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", url);
+        }
+        catch { }
+
+        _copiedNotice = true;
+        StateHasChanged();
+        await Task.Delay(2600);
+        _copiedNotice = false;
+    }
+}

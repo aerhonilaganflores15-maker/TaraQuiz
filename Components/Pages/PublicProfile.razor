@@ -1,0 +1,362 @@
+@page "/u/{Identifier}"
+@rendermode InteractiveServer
+@using System.Security.Claims
+@inject AuthenticationStateProvider Auth
+@inject SocialService SocialSvc
+@inject StudyMessagingService MessagingSvc
+@inject NavigationManager Nav
+
+<PageTitle>@(_profile?.DisplayName ?? "Profile") - TaraQuiz</PageTitle>
+
+<style>
+    .up-page { max-width: 900px; margin: 0 auto; padding-bottom: 60px; }
+    .up-card {
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 24px;
+        padding: 26px;
+        box-shadow: 0 12px 30px rgba(16, 42, 42, 0.06);
+        margin-bottom: 20px;
+    }
+
+    .up-head {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 20px;
+        align-items: center;
+    }
+
+    .up-info h1 { margin: 0 0 4px; font-size: 1.65rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
+    .up-handle { color: #64748b; font-size: 0.9rem; font-weight: 700; margin-bottom: 6px; }
+    .up-sub { margin: 0 0 3px; color: #475569; font-weight: 600; font-size: 0.92rem; }
+
+    .up-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .up-pill {
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 800;
+        border: 1.5px solid #dcebe7;
+        background: #f8fafc;
+        color: #334155;
+    }
+    .up-pill.lv { background: #f0fdfa; border-color: #99f6e4; color: #0f766e; }
+    .up-pill.xp { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
+    .up-pill.streak { background: #fef3c7; border-color: #fde68a; color: #b45309; }
+    .up-pill.coins { background: #fef9c3; border-color: #fde047; color: #854d0e; }
+
+    .up-actions {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        padding-top: 8px;
+        border-top: 1px solid #eef5f3;
+    }
+
+    .up-stat-strip {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .up-stat-box {
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 18px;
+        padding: 14px 16px;
+        text-align: center;
+    }
+
+    .up-stat-box b { display: block; font-size: 1.35rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
+    .up-stat-box span { font-size: 0.8rem; font-weight: 700; color: #64748b; }
+
+    .up-subj-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+        gap: 14px;
+    }
+
+    .up-subj-card {
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-left: 6px solid #0f766e;
+        border-radius: 18px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        box-shadow: 0 4px 14px rgba(16, 42, 42, 0.04);
+    }
+
+    .up-subj-card h3 { margin: 0; font-size: 1.06rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
+    .up-subj-meta { font-size: 0.82rem; font-weight: 700; color: #64748b; }
+
+    .up-quiz-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+    .up-quiz-link {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 9px 12px;
+        border-radius: 12px;
+        border: 1.5px solid #e6f2ef;
+        background: #f8fafc;
+        color: var(--tz-ink, #102a2a) !important;
+        text-decoration: none !important;
+        font-size: 0.86rem;
+        font-weight: 700;
+        transition: all 0.14s ease;
+    }
+    .up-quiz-link:hover { border-color: #0f766e; background: #f0fdfa; color: #0f766e !important; }
+
+    .up-empty {
+        text-align: center;
+        padding: 40px 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        color: #64748b;
+    }
+
+    @@media (max-width: 640px) {
+        .up-head { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+        .up-pills, .up-actions { justify-content: center; }
+        .up-stat-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+</style>
+
+<div class="up-page">
+    @if (_loading)
+    {
+        <div class="up-card up-empty">
+            <p>Loading profile...</p>
+        </div>
+    }
+    else if (_profile is null)
+    {
+        <div class="up-card up-empty">
+            <TaraOwlMascot Pose="think" Anim="idle" Size="72" />
+            <h2>@(L.IsFilipino ? "Hindi nahanap ang profile" : "Profile not found")</h2>
+            <p>@(L.IsFilipino ? "Baka mali ang link o wala na ang account na ito." : "This learner handle does not exist.")</p>
+            <a class="qz-btn primary" href="/home">@(L.IsFilipino ? "Balik sa Home" : "Back to Home")</a>
+        </div>
+    }
+    else if (_profile.IsBlockedByMe || _profile.HasBlockedMe)
+    {
+        <div class="up-card up-empty">
+            <TaraOwlMascot Pose="think" Anim="idle" Size="68" />
+            <h2>@(L.IsFilipino ? "Hindi available ang profile na ito" : "Profile unavailable")</h2>
+            @if (_profile.IsBlockedByMe && _viewerIsSignedIn)
+            {
+                <button type="button" class="qz-btn ghost" @onclick="UnblockAsync">
+                    @(L.IsFilipino ? "I-unblock ang user" : "Unblock user")
+                </button>
+            }
+            <a class="qz-btn primary" href="/home">@(L.IsFilipino ? "Balik sa Home" : "Back to Home")</a>
+        </div>
+    }
+    else if (!_profile.CanViewProfile)
+    {
+        <div class="up-card up-empty">
+            <UserAvatarFrame Emoji="@_profile.AvatarEmoji" BgColor="@_profile.AvatarBg" FrameKey="@_profile.FrameKey" Size="86" />
+            <h2>🔒 @_profile.DisplayName</h2>
+            <p>
+                @(L.IsFilipino
+                    ? "Naka-Private ang profile na ito."
+                    : "This learner's profile is set to Private.")
+            </p>
+            <a class="qz-btn primary" href="/home">@(L.IsFilipino ? "Balik sa Home" : "Back to Home")</a>
+        </div>
+    }
+    else
+    {
+        <section class="up-card up-head">
+            <UserAvatarFrame Emoji="@_profile.AvatarEmoji" BgColor="@_profile.AvatarBg" FrameKey="@_profile.FrameKey" Size="98" />
+            <div class="up-info">
+                <h1>@_profile.DisplayName</h1>
+                <div class="up-handle">@("@" + _profile.Handle)</div>
+                @if (!string.IsNullOrWhiteSpace(CountryName))
+                {
+                    <p class="up-sub">🌍 @CountryName</p>
+                }
+                <div class="up-pills">
+                    <span class="up-pill lv">⚡ Lv @_profile.Level · @_profile.RankTitle</span>
+                    <span class="up-pill xp">✨ @_profile.TotalXp XP</span>
+                    <span class="up-pill streak">🔥 @_profile.StreakDays-day streak</span>
+                    <span class="up-pill coins">🪙 @_profile.TaraCoins TaraCoins</span>
+                </div>
+            </div>
+
+            <div class="up-actions">
+                <span class="up-pill"><b>@_profile.Counts.Followers</b> Followers</span>
+                <span class="up-pill"><b>@_profile.Counts.Following</b> Following</span>
+                <span class="up-pill"><b>@_profile.Counts.Friends</b> 🤝 Friends</span>
+
+                @if (_profile.IsOwnProfile)
+                {
+                    <a class="qz-btn primary" href="/profile" style="margin-left:auto;">
+                        @(L.IsFilipino ? "Pumunta sa Profile Ko" : "Open My Profile")
+                    </a>
+                }
+                else if (_viewerIsSignedIn)
+                {
+                    <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button"
+                                class="qz-btn @(_profile.IsFollowing ? "ghost" : "primary")"
+                                disabled="@_busy"
+                                @onclick="ToggleFollowAsync">
+                            @(_profile.IsFriend
+                                ? "🤝 Friends"
+                                : (_profile.IsFollowing ? "✓ Following" : "+ Follow"))
+                        </button>
+                        <a class="qz-btn ghost" href="/chat/@_profile.UserId">💬 @(L.IsFilipino ? "Chat" : "Message")</a>
+                        <button type="button" class="qz-btn ghost" disabled="@_busy" @onclick="BlockAsync">
+                            🚫 @(L.IsFilipino ? "I-block" : "Block")
+                        </button>
+                        <button type="button" class="qz-btn ghost" disabled="@_busy" @onclick="ReportAsync">
+                            🚩 @(L.IsFilipino ? "I-report" : "Report")
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <a class="qz-btn primary" href="/auth?mode=signin" style="margin-left:auto;">
+                        @(L.IsFilipino ? "Mag-sign in para mag-follow o chat" : "Sign in to Follow or Chat")
+                    </a>
+                }
+            </div>
+        </section>
+
+        @if (!string.IsNullOrWhiteSpace(_notice))
+        {
+            <div class="qz-alert ok" role="status" style="margin-bottom:16px;">@_notice</div>
+        }
+
+        <div class="up-stat-strip">
+            <div class="up-stat-box"><b>@_profile.QuizzesCompleted</b><span>Quizzes Done</span></div>
+            <div class="up-stat-box"><b>@_profile.DuelsPlayed</b><span>Duels Played</span></div>
+            <div class="up-stat-box"><b>@_profile.DuelWins</b><span>Duel Wins</span></div>
+            <div class="up-stat-box"><b>@_profile.TotalXp</b><span>Total XP</span></div>
+        </div>
+
+        <section class="up-card">
+            <h2 style="margin:0 0 12px;font-weight:900;">📚 @(L.IsFilipino ? "Public Library" : "Public Study Library")</h2>
+
+            @if (!_profile.CanViewLibrary)
+            {
+                <div class="up-empty" style="padding:22px 10px;">
+                    <p style="margin:0;">
+                        @(L.IsFilipino
+                            ? "🔒 Naka-private ang library ng learner na ito."
+                            : "🔒 This learner's study library is currently private.")
+                    </p>
+                </div>
+            }
+            else if (_profile.PublicSubjects.Count == 0)
+            {
+                <div class="up-empty" style="padding:22px 10px;">
+                    <p style="margin:0;">
+                        @(L.IsFilipino
+                            ? "Wala pang public quizzes na naka-publish dito."
+                            : "No public quizzes published yet.")
+                    </p>
+                </div>
+            }
+            else
+            {
+                <div class="up-subj-grid">
+                    @foreach (var subj in _profile.PublicSubjects)
+                    {
+                        <article class="up-subj-card" style="border-left-color:@subj.SubjectColor;">
+                            <div>
+                                <h3>@subj.SubjectName</h3>
+                                <div class="up-subj-meta">@subj.QuizCount quizzes · @subj.QuestionCount questions</div>
+                            </div>
+                            <div class="up-quiz-list">
+                                @foreach (var q in subj.Quizzes.Take(5))
+                                {
+                                    <a class="up-quiz-link" href="/play/@q.QuizId">
+                                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">@q.Title</span>
+                                        <span style="color:#0f766e;flex-shrink:0;">▶ Play (@q.QuestionCount)</span>
+                                    </a>
+                                }
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter] public string Identifier { get; set; } = "";
+
+    private bool _loading = true;
+    private bool _busy;
+    private bool _viewerIsSignedIn;
+    private string? _viewerId;
+    private string? _notice;
+    private PublicProfileView? _profile;
+
+    private string CountryName => ProfileOptions.FindCountry(_profile?.Country)?.Name ?? "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        var state = await Auth.GetAuthenticationStateAsync();
+        var user = state.User;
+        bool isGuest = user.HasClaim("tq_guest", "1");
+        _viewerId = user.Identity?.IsAuthenticated == true && !isGuest
+            ? user.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            : null;
+        _viewerIsSignedIn = !string.IsNullOrWhiteSpace(_viewerId);
+
+        _profile = await SocialSvc.GetPublicProfileAsync(_viewerId, Identifier);
+        _loading = false;
+    }
+
+    private async Task ToggleFollowAsync()
+    {
+        if (_profile is null || string.IsNullOrWhiteSpace(_viewerId) || _busy) return;
+        _busy = true;
+        if (_profile.IsFollowing)
+            await SocialSvc.UnfollowUserAsync(_viewerId, _profile.UserId);
+        else
+            await SocialSvc.FollowUserAsync(_viewerId, _profile.UserId);
+
+        _profile = await SocialSvc.GetPublicProfileAsync(_viewerId, Identifier);
+        _busy = false;
+    }
+
+    private async Task BlockAsync()
+    {
+        if (_profile is null || string.IsNullOrWhiteSpace(_viewerId) || _busy) return;
+        _busy = true;
+        await MessagingSvc.BlockUserAsync(_viewerId, _profile.UserId, "Blocked from public profile");
+        _profile = await SocialSvc.GetPublicProfileAsync(_viewerId, Identifier);
+        _busy = false;
+    }
+
+    private async Task UnblockAsync()
+    {
+        if (_profile is null || string.IsNullOrWhiteSpace(_viewerId) || _busy) return;
+        _busy = true;
+        await MessagingSvc.UnblockUserAsync(_viewerId, _profile.UserId);
+        _profile = await SocialSvc.GetPublicProfileAsync(_viewerId, Identifier);
+        _busy = false;
+    }
+
+    private async Task ReportAsync()
+    {
+        if (_profile is null || string.IsNullOrWhiteSpace(_viewerId) || _busy) return;
+        _busy = true;
+        await MessagingSvc.ReportChatAsync(_viewerId, _profile.UserId, null, "Reported from public profile page.");
+        _notice = L.IsFilipino ? "Naipadala ang report mo. Salamat!" : "Report submitted. Thank you for keeping TaraQuiz safe.";
+        _busy = false;
+    }
+}
