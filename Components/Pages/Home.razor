@@ -403,6 +403,53 @@
         border-color: #0f766e;
         background: #f0fdfa;
     }
+    .hm-disc-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .hm-disc-viewall-btn {
+        border: 1.5px solid #99f6e4;
+        background: #f0fdfa;
+        color: #0f766e;
+        border-radius: 99px;
+        padding: 4px 12px;
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 800;
+        cursor: pointer;
+        transition: all 0.14s ease;
+    }
+    .hm-disc-viewall-btn:hover {
+        background: #ccfbf1;
+        border-color: #0f766e;
+        transform: translateY(-1px);
+    }
+    .hm-disc-search {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 10px 14px;
+        border: 2px solid #dcebe7;
+        border-radius: 14px;
+        font: inherit;
+        font-weight: 600;
+        color: var(--tz-ink, #102a2a);
+        background: #ffffff;
+        margin-bottom: 12px;
+    }
+    .hm-disc-search:focus {
+        outline: none;
+        border-color: #0f766e;
+    }
+    .hm-disc-modal-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 12px;
+        max-height: 54vh;
+        overflow-y: auto;
+        padding-right: 4px;
+    }
 
     @@media (prefers-reduced-motion: reduce) {
         .tz-modal-backdrop, .tz-modal-card, .hm-gen-modal-bg, .hm-gen-modal-card, .hm-fly-runner, .hm-fly-fill {
@@ -552,7 +599,15 @@
                 <div class="hm-disc-wrap">
                     <div class="hm-disc-head">
                         <h2>👥 @(L.IsFilipino ? "Subjects na inaral ng friends mo recently" : "Subjects your friends studied recently")</h2>
-                        <a class="hm-disc-more" href="/profile">@(L.IsFilipino ? "Find Friends →" : "Find Friends →")</a>
+                        <div class="hm-disc-actions">
+                            @if (_friendDiscovery.Count > 0)
+                            {
+                                <button type="button" class="hm-disc-viewall-btn" @onclick='() => OpenDiscoveryModal("friends")'>
+                                    @(L.IsFilipino ? $"View all ({_friendDiscovery.Count})" : $"View all ({_friendDiscovery.Count})")
+                                </button>
+                            }
+                            <a class="hm-disc-more" href="/profile">Find Friends →</a>
+                        </div>
                     </div>
                     @if (_friendDiscovery.Count == 0)
                     {
@@ -568,7 +623,7 @@
                     else
                     {
                         <div class="hm-disc-grid">
-                            @foreach (var d in _friendDiscovery)
+                            @foreach (var d in _friendDiscovery.Take(3))
                             {
                                 <button type="button"
                                         class="hm-disc-card"
@@ -576,7 +631,7 @@
                                         @onclick="() => _activeDiscovery = d">
                                     <div>
                                         <div class="hm-disc-title">@d.SubjectName</div>
-                                        <div class="hm-disc-meta">@d.QuizCount quizzes · @d.QuestionCount Qs</div>
+                                        <div class="hm-disc-meta">@d.QuizCount @(d.QuizCount == 1 ? "quiz" : "quizzes") · @d.QuestionCount Qs</div>
                                     </div>
                                     <div class="hm-disc-owner">
                                         <span class="hm-disc-owner-left">
@@ -595,10 +650,18 @@
             <div class="hm-disc-wrap">
                 <div class="hm-disc-head">
                     <h2>🔥 @(L.IsFilipino ? "Mga sikat na subjects kamakailan" : "Subjects popular recently")</h2>
-                    @if (_p.IsAuthenticated)
-                    {
-                        <a class="hm-disc-more" href="/leaderboard">🏆 Leaderboard →</a>
-                    }
+                    <div class="hm-disc-actions">
+                        @if (_popularDiscovery.Count > 0)
+                        {
+                            <button type="button" class="hm-disc-viewall-btn" @onclick='() => OpenDiscoveryModal("popular")'>
+                                @(L.IsFilipino ? $"View all ({_popularDiscovery.Count})" : $"View all ({_popularDiscovery.Count})")
+                            </button>
+                        }
+                        @if (_p.IsAuthenticated)
+                        {
+                            <a class="hm-disc-more" href="/leaderboard">🏆 Leaderboard →</a>
+                        }
+                    </div>
                 </div>
                 @if (_popularDiscovery.Count == 0)
                 {
@@ -617,7 +680,7 @@
                 else
                 {
                     <div class="hm-disc-grid">
-                        @foreach (var d in _popularDiscovery)
+                        @foreach (var d in _popularDiscovery.Take(3))
                         {
                             <button type="button"
                                     class="hm-disc-card"
@@ -626,7 +689,7 @@
                                 <div>
                                     <div class="hm-disc-title">@d.SubjectName</div>
                                     <div class="hm-disc-meta">
-                                        @d.QuizCount quizzes · @d.QuestionCount Qs@(d.StudiedCount > 0 ? $" · 🔥 {d.StudiedCount} plays" : "")
+                                        @d.QuizCount @(d.QuizCount == 1 ? "quiz" : "quizzes") · @d.QuestionCount Qs@(d.StudiedCount > 0 ? $" · 🔥 {d.StudiedCount} plays" : "")
                                     </div>
                                 </div>
                                 <div class="hm-disc-owner">
@@ -1005,6 +1068,74 @@
     </div>
 }
 
+@if (_discoveryModalKind is not null)
+{
+    var modalList = FilteredDiscoveryModalItems;
+    var isFriendsModal = _discoveryModalKind == "friends";
+    <div class="tz-modal-backdrop" @onclick="CloseDiscoveryModal">
+        <div class="tz-modal-card" style="max-width:780px;" @onclick:stopPropagation="true" role="dialog" aria-modal="true">
+            <div class="tz-modal-head">
+                <div>
+                    <h3 style="margin:0;font-size:1.22rem;font-weight:900;color:var(--tz-ink,#102a2a);">
+                        @(isFriendsModal
+                            ? (L.IsFilipino ? "👥 Subjects na inaral ng friends mo recently" : "👥 Subjects your friends studied recently")
+                            : (L.IsFilipino ? "🔥 Mga sikat na subjects kamakailan" : "🔥 Subjects popular recently"))
+                    </h3>
+                    <p style="margin:3px 0 0;font-size:0.84rem;color:#64748b;font-weight:600;">
+                        @(L.IsFilipino ? "Pumili ng subject para makita at masagutan ang mga public quizzes." : "Pick a subject to browse and play its public quizzes.")
+                    </p>
+                </div>
+                <button type="button" class="tz-modal-close" @onclick="CloseDiscoveryModal" aria-label="Close">✕</button>
+            </div>
+
+            <input type="text"
+                   class="hm-disc-search"
+                   placeholder="@(L.IsFilipino ? "🔍 Mag-search ng subject o classmate..." : "🔍 Search by subject or creator...")"
+                   @bind="_discoverySearch"
+                   @bind:event="oninput" />
+
+            @if (modalList.Count == 0)
+            {
+                <div class="hm-disc-empty" style="justify-content:center;">
+                    <span>@(L.IsFilipino ? "Walang tugmang subject sa search mo." : "No matching subjects found.")</span>
+                </div>
+            }
+            else
+            {
+                <div class="hm-disc-modal-grid">
+                    @foreach (var d in modalList)
+                    {
+                        <button type="button"
+                                class="hm-disc-card"
+                                style="--spine-color:@d.SubjectColor"
+                                @onclick="() => _activeDiscovery = d">
+                            <div>
+                                <div class="hm-disc-title">@d.SubjectName</div>
+                                <div class="hm-disc-meta">
+                                    @d.QuizCount @(d.QuizCount == 1 ? "quiz" : "quizzes") · @d.QuestionCount Qs@(!isFriendsModal && d.StudiedCount > 0 ? $" · 🔥 {d.StudiedCount} plays" : "")
+                                </div>
+                            </div>
+                            <div class="hm-disc-owner">
+                                <span class="hm-disc-owner-left">
+                                    <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
+                                    <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
+                                </span>
+                                <span style="color:#0f766e;flex-shrink:0;">@(isFriendsModal ? "Play →" : "Browse →")</span>
+                            </div>
+                        </button>
+                    }
+                </div>
+            }
+
+            <div class="tz-modal-actions">
+                <button type="button" class="tz-modal-btn-ghost" @onclick="CloseDiscoveryModal">
+                    @(L.IsFilipino ? "Isara" : "Close")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
 @if (_activeDiscovery is not null)
 {
     <div class="tz-modal-backdrop" @onclick="() => _activeDiscovery = null">
@@ -1021,7 +1152,7 @@
                         </h3>
                         <p style="margin:2px 0 0;font-size:0.84rem;color:#64748b;font-weight:700;">
                             by <a href="/u/@Uri.EscapeDataString(_activeDiscovery.OwnerHandle)" style="color:#0f766e;">@_activeDiscovery.OwnerDisplayName</a>
-                            · @_activeDiscovery.QuizCount quizzes
+                            · @_activeDiscovery.QuizCount @(_activeDiscovery.QuizCount == 1 ? "quiz" : "quizzes")
                         </p>
                     </div>
                 </div>
@@ -1091,6 +1222,35 @@
     private List<DiscoverySubjectRow> _friendDiscovery = new();
     private List<DiscoverySubjectRow> _popularDiscovery = new();
     private DiscoverySubjectRow? _activeDiscovery;
+    private string? _discoveryModalKind;
+    private string _discoverySearch = "";
+    private bool _disposed;
+
+    private List<DiscoverySubjectRow> FilteredDiscoveryModalItems
+    {
+        get
+        {
+            var srcList = _discoveryModalKind == "friends" ? _friendDiscovery : _popularDiscovery;
+            var q = _discoverySearch.Trim();
+            if (q.Length == 0) return srcList;
+            return srcList
+                .Where(d => d.SubjectName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                         || d.OwnerDisplayName.Contains(q, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    private void OpenDiscoveryModal(string kind)
+    {
+        _discoverySearch = "";
+        _discoveryModalKind = kind;
+    }
+
+    private void CloseDiscoveryModal()
+    {
+        _discoveryModalKind = null;
+        _discoverySearch = "";
+    }
     private List<WeakTopicInfo> _weakTopics = new();
     private List<ExamPlanInfo> _examPlans = new();
     private List<SmartReviewSubjectInfo> _subjectStatuses = new();
@@ -1116,6 +1276,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        SocialSvc.SocialChanged += OnSocialChanged;
+
         _persistSub = ApplicationState.RegisterOnPersisting(() =>
         {
             if (_ready)
@@ -1196,10 +1358,10 @@
         {
             _progress = await Progress.GetSummaryAsync(_p.UserId, L.IsFilipino);
             _dailyGoal = await Progress.GetDailyGoalSnapshotAsync(_p.UserId);
-            _friendDiscovery = await SocialSvc.GetFriendRecentSubjectsAsync(_p.UserId, 6);
+            _friendDiscovery = await SocialSvc.GetFriendRecentSubjectsAsync(_p.UserId, 50);
         }
 
-        _popularDiscovery = await SocialSvc.GetPopularPublicSubjectsAsync(_p.IsAuthenticated ? _p.UserId : null, 6);
+        _popularDiscovery = await SocialSvc.GetPopularPublicSubjectsAsync(_p.IsAuthenticated ? _p.UserId : null, 50);
 
         var examMap = _examPlans
             .Where(p => p.SubjectId.HasValue)
@@ -1385,5 +1547,31 @@
         }
     }
 
-    public void Dispose() => _persistSub.Dispose();
+    private void OnSocialChanged(string affectedUserId)
+    {
+        if (_disposed || !_ready) return;
+        if (!string.IsNullOrEmpty(_p.UserId) && affectedUserId != _p.UserId && affectedUserId != "*")
+            return;
+
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            try
+            {
+                if (_p.IsAuthenticated && !string.IsNullOrEmpty(_p.UserId))
+                    _friendDiscovery = await SocialSvc.GetFriendRecentSubjectsAsync(_p.UserId, 50);
+
+                _popularDiscovery = await SocialSvc.GetPopularPublicSubjectsAsync(_p.IsAuthenticated ? _p.UserId : null, 50);
+                StateHasChanged();
+            }
+            catch { }
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        SocialSvc.SocialChanged -= OnSocialChanged;
+        _persistSub.Dispose();
+    }
 }

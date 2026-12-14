@@ -1,0 +1,331 @@
+@inject SocialService SocialSvc
+@inject NavigationManager Nav
+@implements IDisposable
+
+<style>
+    .tz-notif-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .tz-notif-btn {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        background: #ffffff;
+        color: var(--tz-ink, #102a2a);
+        display: grid;
+        place-items: center;
+        font-size: 1.12rem;
+        cursor: pointer;
+        transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .tz-notif-btn:hover,
+    .tz-notif-btn.open {
+        border-color: var(--tz-main, #0f766e);
+        background: #f0fdfa;
+        transform: translateY(-1px);
+    }
+
+    .tz-notif-badge {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: #f97316;
+        color: #ffffff;
+        border: 2px solid #ffffff;
+        font-size: 0.68rem;
+        font-weight: 900;
+        display: grid;
+        place-items: center;
+        line-height: 1;
+    }
+
+    .tz-notif-clickout {
+        position: fixed;
+        inset: 0;
+        z-index: 48;
+        background: transparent;
+    }
+
+    .tz-notif-pop {
+        position: absolute;
+        right: 0;
+        top: 48px;
+        width: min(340px, 88vw);
+        background: #ffffff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 18px;
+        box-shadow: 0 16px 38px rgba(16, 42, 42, 0.16);
+        z-index: 50;
+        overflow: hidden;
+        animation: tzNotifIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @@keyframes tzNotifIn {
+        from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .tz-notif-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 12px 14px;
+        border-bottom: 1.5px solid #e6f2ef;
+    }
+
+    .tz-notif-head b {
+        font-size: 0.94rem;
+        font-weight: 900;
+        color: var(--tz-ink, #102a2a);
+    }
+
+    .tz-notif-markall {
+        border: none;
+        background: transparent;
+        color: #0f766e;
+        font: inherit;
+        font-size: 0.78rem;
+        font-weight: 800;
+        cursor: pointer;
+        padding: 3px 6px;
+        border-radius: 8px;
+    }
+
+    .tz-notif-markall:hover { background: #f0fdfa; }
+
+    .tz-notif-list {
+        max-height: 340px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        padding: 6px;
+        gap: 4px;
+    }
+
+    .tz-notif-item {
+        width: 100%;
+        border: none;
+        background: transparent;
+        border-radius: 12px;
+        padding: 9px 10px;
+        text-align: left;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        cursor: pointer;
+        transition: background-color 0.12s ease;
+    }
+
+    .tz-notif-item:hover { background: #f4faf8; }
+    .tz-notif-item.unread { background: #f0fdfa; }
+
+    .tz-notif-copy { flex: 1; min-width: 0; }
+    .tz-notif-text {
+        font-size: 0.84rem;
+        line-height: 1.35;
+        color: var(--tz-ink, #102a2a);
+        overflow-wrap: anywhere;
+    }
+
+    .tz-notif-time {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #64748b;
+        margin-top: 2px;
+    }
+
+    .tz-notif-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #f97316;
+        margin-top: 6px;
+        flex-shrink: 0;
+    }
+
+    .tz-notif-empty {
+        padding: 26px 14px;
+        text-align: center;
+        color: #64748b;
+        font-size: 0.84rem;
+        font-weight: 600;
+    }
+</style>
+
+<div class="tz-notif-wrap">
+    <button type="button"
+            class="tz-notif-btn @(_open ? "open" : "")"
+            title="@(IsFilipino ? "Mga Notification" : "Notifications")"
+            aria-label="@(IsFilipino ? "Mga Notification" : "Notifications")"
+            @onclick="ToggleAsync">
+        <span aria-hidden="true">🔔</span>
+        @if (_unread > 0)
+        {
+            <span class="tz-notif-badge">@(_unread > 9 ? "9+" : _unread.ToString())</span>
+        }
+    </button>
+
+    @if (_open)
+    {
+        <div class="tz-notif-clickout" @onclick="() => _open = false"></div>
+        <div class="tz-notif-pop" role="dialog" aria-label="Notifications" @onclick:stopPropagation="true">
+            <div class="tz-notif-head">
+                <b>🔔 @(IsFilipino ? "Notifications" : "Notifications")</b>
+                @if (_unread > 0)
+                {
+                    <button type="button" class="tz-notif-markall" @onclick="MarkAllReadAsync">
+                        @(IsFilipino ? "Mark all read" : "Mark all read")
+                    </button>
+                }
+            </div>
+
+            <div class="tz-notif-list">
+                @if (_loading)
+                {
+                    <div class="tz-notif-empty">@(IsFilipino ? "Naglo-load..." : "Loading...")</div>
+                }
+                else if (_items.Count == 0)
+                {
+                    <div class="tz-notif-empty">
+                        @(IsFilipino
+                            ? "Wala pang notifications. Dito lalabas ang mga bagong followers at messages!"
+                            : "No notifications yet. New followers, friends & study messages will appear here!")
+                    </div>
+                }
+                else
+                {
+                    @foreach (var n in _items)
+                    {
+                        <button type="button"
+                                class="tz-notif-item @(!n.IsRead ? "unread" : "")"
+                                @onclick="() => OpenNotificationAsync(n)">
+                            <UserAvatarFrame Emoji="@n.ActorEmoji"
+                                             BgColor="@n.ActorBg"
+                                             FrameKey="@n.ActorFrameKey"
+                                             Size="34" />
+                            <div class="tz-notif-copy">
+                                <div class="tz-notif-text">
+                                    <b>@n.ActorDisplayName</b> @n.Body
+                                </div>
+                                <div class="tz-notif-time">@RelativeTime(n.CreatedAtUtc)</div>
+                            </div>
+                            @if (!n.IsRead)
+                            {
+                                <span class="tz-notif-dot" aria-label="Unread"></span>
+                            }
+                        </button>
+                    }
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string UserId { get; set; } = "";
+    [Parameter] public bool IsFilipino { get; set; }
+
+    private bool _open;
+    private bool _loading;
+    private int _unread;
+    private List<UserNotificationItem> _items = new();
+    private string _loadedUserId = "";
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        SocialSvc.SocialChanged += OnSocialChanged;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(UserId) && _loadedUserId != UserId)
+        {
+            _loadedUserId = UserId;
+            await RefreshCountAndListAsync();
+        }
+    }
+
+    private void OnSocialChanged(string affectedUserId)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(UserId) || affectedUserId != UserId) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            await RefreshCountAndListAsync();
+            if (!_disposed) StateHasChanged();
+        });
+    }
+
+    private async Task RefreshCountAndListAsync()
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(UserId)) return;
+        try
+        {
+            _unread = await SocialSvc.GetUnreadNotificationCountAsync(UserId);
+            if (_open)
+                _items = await SocialSvc.GetNotificationsAsync(UserId, 15);
+        }
+        catch { }
+    }
+
+    private async Task ToggleAsync()
+    {
+        _open = !_open;
+        if (_open && !string.IsNullOrWhiteSpace(UserId))
+        {
+            _loading = true;
+            try
+            {
+                _items = await SocialSvc.GetNotificationsAsync(UserId, 15);
+                _unread = await SocialSvc.GetUnreadNotificationCountAsync(UserId);
+            }
+            finally
+            {
+                _loading = false;
+            }
+        }
+    }
+
+    private async Task MarkAllReadAsync()
+    {
+        if (string.IsNullOrWhiteSpace(UserId)) return;
+        await SocialSvc.MarkAllNotificationsReadAsync(UserId);
+        await RefreshCountAndListAsync();
+    }
+
+    private async Task OpenNotificationAsync(UserNotificationItem item)
+    {
+        _open = false;
+        if (!item.IsRead && !string.IsNullOrWhiteSpace(UserId))
+            await SocialSvc.MarkNotificationReadAsync(UserId, item.Id);
+        if (!string.IsNullOrWhiteSpace(item.LinkUrl))
+            Nav.NavigateTo(item.LinkUrl);
+    }
+
+    private string RelativeTime(DateTime utc)
+    {
+        var diff = DateTime.UtcNow - utc;
+        if (diff.TotalMinutes < 1) return IsFilipino ? "Ngayon lang" : "Just now";
+        if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes}m ago";
+        if (diff.TotalHours < 24) return $"{(int)diff.TotalHours}h ago";
+        return $"{(int)diff.TotalDays}d ago";
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        SocialSvc.SocialChanged -= OnSocialChanged;
+    }
+}

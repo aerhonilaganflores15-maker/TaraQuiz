@@ -5,11 +5,13 @@
 @inject SocialService SocialSvc
 @inject StudyMessagingService MessagingSvc
 @inject NavigationManager Nav
+@implements IDisposable
 
 <PageTitle>@(_profile?.DisplayName ?? "Profile") - TaraQuiz</PageTitle>
 
 <style>
     .up-page { max-width: 900px; margin: 0 auto; padding-bottom: 60px; }
+
     .up-card {
         background: #fff;
         border: 1.5px solid var(--tz-line, #dcebe7);
@@ -69,7 +71,6 @@
         padding: 14px 16px;
         text-align: center;
     }
-
     .up-stat-box b { display: block; font-size: 1.35rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
     .up-stat-box span { font-size: 0.8rem; font-weight: 700; color: #64748b; }
 
@@ -194,7 +195,7 @@
             <div class="up-actions">
                 <span class="up-pill"><b>@_profile.Counts.Followers</b> Followers</span>
                 <span class="up-pill"><b>@_profile.Counts.Following</b> Following</span>
-                <span class="up-pill"><b>@_profile.Counts.Friends</b> 🤝 Friends</span>
+                <span class="up-pill"><b>@_profile.Counts.Friends</b> Friends</span>
 
                 @if (_profile.IsOwnProfile)
                 {
@@ -210,7 +211,7 @@
                                 disabled="@_busy"
                                 @onclick="ToggleFollowAsync">
                             @(_profile.IsFriend
-                                ? "🤝 Friends"
+                                ? "✓ Friends"
                                 : (_profile.IsFollowing ? "✓ Following" : "+ Follow"))
                         </button>
                         <a class="qz-btn ghost" href="/chat/@_profile.UserId">💬 @(L.IsFilipino ? "Chat" : "Message")</a>
@@ -274,7 +275,7 @@
                         <article class="up-subj-card" style="border-left-color:@subj.SubjectColor;">
                             <div>
                                 <h3>@subj.SubjectName</h3>
-                                <div class="up-subj-meta">@subj.QuizCount quizzes · @subj.QuestionCount questions</div>
+                                <div class="up-subj-meta">@(subj.QuizCount == 1 ? "1 quiz" : $"{subj.QuizCount} quizzes") · @subj.QuestionCount questions</div>
                             </div>
                             <div class="up-quiz-list">
                                 @foreach (var q in subj.Quizzes.Take(5))
@@ -304,6 +305,28 @@
     private PublicProfileView? _profile;
 
     private string CountryName => ProfileOptions.FindCountry(_profile?.Country)?.Name ?? "";
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        SocialSvc.SocialChanged += OnSocialChanged;
+    }
+
+    private void OnSocialChanged(string affectedUserId)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(_viewerId)) return;
+        if (affectedUserId != _viewerId && affectedUserId != _profile?.UserId) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            try
+            {
+                _profile = await SocialSvc.GetPublicProfileAsync(_viewerId, Identifier);
+                if (!_disposed) StateHasChanged();
+            }
+            catch { }
+        });
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -358,5 +381,11 @@
         await MessagingSvc.ReportChatAsync(_viewerId, _profile.UserId, null, "Reported from public profile page.");
         _notice = L.IsFilipino ? "Naipadala ang report mo. Salamat!" : "Report submitted. Thank you for keeping TaraQuiz safe.";
         _busy = false;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        SocialSvc.SocialChanged -= OnSocialChanged;
     }
 }

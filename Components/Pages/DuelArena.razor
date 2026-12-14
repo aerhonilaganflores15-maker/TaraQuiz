@@ -383,80 +383,47 @@
         </div>
 
         <div class="da-card da-settings-bar">
-            @if (_room.AmIHost && (_mySubjects.Count > 0 || _myQuizzes.Count > 0))
+            @if (_room.AmIHost && _mySubjects.Count > 0)
             {
-                var isSubjectDeck = _room.SubjectId.HasValue && _room.SubjectId.Value > 0;
+                var activeSubjectId = _room.SubjectId is > 0 ? _room.SubjectId.Value : _mySubjects[0].SubjectId;
 
                 <div class="da-deck-bar">
-                    <div class="da-mini-tabs">
-                        @if (_mySubjects.Count > 0)
+                    <span class="da-count-lbl" style="font-size:.84rem;color:var(--tz-ink);">
+                        📚 @T("Subject Pool (Multiple Choice)", "Subject Pool (Multiple Choice)")
+                    </span>
+
+                    <div class="da-count-pills">
+                        <span class="da-count-lbl">@T("Questions:", "Tanong:")</span>
+                        @foreach (var cnt in _questionCountChoices)
                         {
                             <button type="button"
-                                    class="@(isSubjectDeck ? "on" : "")"
+                                    class="@(_room.RequestedQuestionCount == cnt ? "on" : "")"
                                     disabled="@_busy"
-                                    @onclick="SwitchToSubjectDeckAsync">
-                                📚 @T("By Subject (MC)", "Per Subject (MC)")
-                            </button>
-                        }
-                        @if (_myQuizzes.Count > 0)
-                        {
-                            <button type="button"
-                                    class="@(!isSubjectDeck ? "on" : "")"
-                                    disabled="@_busy"
-                                    @onclick="SwitchToQuizDeckAsync">
-                                📝 @T("Single Quiz", "Isang Quiz")
+                                    @onclick="() => UpdateHostSettingsAsync(0, _room.MaxPlayers, _room.Mode, activeSubjectId, cnt)">
+                                @cnt
                             </button>
                         }
                     </div>
-
-                    @if (isSubjectDeck)
-                    {
-                        <div class="da-count-pills">
-                            <span class="da-count-lbl">@T("Questions:", "Tanong:")</span>
-                            @foreach (var cnt in _questionCountChoices)
-                            {
-                                <button type="button"
-                                        class="@(_room.RequestedQuestionCount == cnt ? "on" : "")"
-                                        disabled="@_busy"
-                                        @onclick="() => UpdateHostSettingsAsync(0, _room.MaxPlayers, _room.Mode, _room.SubjectId, cnt)">
-                                    @cnt
-                                </button>
-                            }
-                        </div>
-                    }
                 </div>
 
                 <div class="da-settings-grid">
                     <div class="qz-field" style="margin:0;">
-                        @if (isSubjectDeck && _mySubjects.Count > 0)
-                        {
-                            <span>@T("Subject Pool", "Subject Pool") (@_room.TotalQuestions @T("qs", "tanong"))</span>
-                            <TaraDropdown Value="@((_room.SubjectId ?? 0).ToString())"
-                                          ValueChanged="@OnHostSubjectChangedAsync"
-                                          Options="@HostSubjectOptions"
-                                          Searchable="@(_mySubjects.Count > 6)"
-                                          Disabled="@_busy"
-                                          Placeholder="@T("Select a subject...", "Pumili ng subject...")" />
-                        }
-                        else
-                        {
-                            <span>@T("Quiz", "Quiz") (@_room.TotalQuestions @T("qs", "tanong"))</span>
-                            <TaraDropdown Value="@_room.QuizSetId.ToString()"
-                                          ValueChanged="@OnHostQuizChangedAsync"
-                                          Options="@HostQuizOptions"
-                                          Searchable="@(_myQuizzes.Count > 6)"
-                                          Disabled="@_busy"
-                                          Placeholder="@T("Select a quiz...", "Pumili ng quiz...")" />
-                        }
+                        <span>@T("Subject Pool", "Subject Pool") (@_room.TotalQuestions @T("qs", "tanong"))</span>
+                        <TaraDropdown Value="@activeSubjectId.ToString()"
+                                      ValueChanged="@OnHostSubjectChangedAsync"
+                                      Options="@HostSubjectOptions"
+                                      Searchable="@(_mySubjects.Count > 6)"
+                                      Disabled="@_busy"
+                                      Placeholder="@T("Select a subject...", "Pumili ng subject...")" />
                     </div>
 
                     <div class="qz-field" style="margin:0;">
                         <span>@T("Format", "Format")</span>
                         <div class="da-pill-toggle">
                             <button type="button" class="@(_room.MaxPlayers == 2 ? "on" : "")"
-                                    @onclick="() => UpdateHostSettingsAsync(_room.QuizSetId, 2, _room.Mode, _room.SubjectId, _room.RequestedQuestionCount)">1v1</button>
+                                    @onclick="() => UpdateHostSettingsAsync(0, 2, _room.Mode, activeSubjectId, _room.RequestedQuestionCount)">1v1</button>
                             <button type="button" class="@(_room.MaxPlayers == 4 ? "on" : "")"
-                                    @onclick="() => UpdateHostSettingsAsync(_room.QuizSetId, 4, _room.Mode, _room.SubjectId, _room.RequestedQuestionCount)">🔥 FFA (4)</button>
+                                    @onclick="() => UpdateHostSettingsAsync(0, 4, _room.Mode, activeSubjectId, _room.RequestedQuestionCount)">🔥 FFA (4)</button>
                         </div>
                     </div>
 
@@ -464,9 +431,9 @@
                         <span>@T("Mode", "Mode")</span>
                         <div class="da-pill-toggle">
                             <button type="button" class="@(_room.Mode == "race" ? "on" : "")"
-                                    @onclick='() => UpdateHostSettingsAsync(_room.QuizSetId, _room.MaxPlayers, "race", _room.SubjectId, _room.RequestedQuestionCount)'>⚡ Race</button>
+                                    @onclick='() => UpdateHostSettingsAsync(0, _room.MaxPlayers, "race", activeSubjectId, _room.RequestedQuestionCount)'>⚡ Race</button>
                             <button type="button" class="@(_room.Mode == "steal" ? "on" : "")"
-                                    @onclick='() => UpdateHostSettingsAsync(_room.QuizSetId, _room.MaxPlayers, "steal", _room.SubjectId, _room.RequestedQuestionCount)'>🎯 Steal</button>
+                                    @onclick='() => UpdateHostSettingsAsync(0, _room.MaxPlayers, "steal", activeSubjectId, _room.RequestedQuestionCount)'>🎯 Steal</button>
                         </div>
                     </div>
                 </div>
@@ -1060,7 +1027,6 @@
     private sealed record PersistedDuelArenaState(
         string UserId,
         List<DuelSubjectOption> MySubjects,
-        List<DuelQuizOption> MyQuizzes,
         string RouteCode,
         string? ActiveRoomCode,
         string? Error);
@@ -1084,7 +1050,6 @@
     private string _copiedKind = "";
 
     private List<DuelSubjectOption> _mySubjects = new();
-    private List<DuelQuizOption> _myQuizzes = new();
     private string? _activeRoomCode;
     private DuelRoomSnapshot? _room;
     private int _lastQuestionIndex = -1;
@@ -1096,9 +1061,6 @@
 
     private IReadOnlyList<(string Value, string Label)> HostSubjectOptions =>
         _mySubjects.Select(s => (s.SubjectId.ToString(), $"{s.SubjectName} ({s.McQuestionCount} MC)")).ToList();
-
-    private IReadOnlyList<(string Value, string Label)> HostQuizOptions =>
-        _myQuizzes.Select(q => (q.Id.ToString(), $"{q.Title} ({q.QuestionCount})")).ToList();
 
     private string RouteUpper => RoomCode?.Trim().ToUpperInvariant() ?? "";
     private string PersistKey => $"da_{RouteUpper}";
@@ -1121,7 +1083,6 @@
         {
             _userId = restored.UserId;
             _mySubjects = restored.MySubjects;
-            _myQuizzes = restored.MyQuizzes;
             _activeRoomCode = restored.ActiveRoomCode;
             _error = restored.Error;
             Duels.RoomUpdated += OnRoomUpdated;
@@ -1148,7 +1109,6 @@
 
         Duels.RoomUpdated += OnRoomUpdated;
         _mySubjects = await Duels.GetHostSubjectsAsync(_userId);
-        _myQuizzes = await Duels.GetHostQuizzesAsync(_userId);
     }
 
     private Task PersistStateAsync()
@@ -1158,7 +1118,6 @@
             ApplicationState.PersistAsJson(PersistKey, new PersistedDuelArenaState(
                 _userId,
                 _mySubjects,
-                _myQuizzes,
                 RouteUpper,
                 _activeRoomCode,
                 _error));
@@ -1301,34 +1260,11 @@
         finally { _busy = false; }
     }
 
-    private async Task SwitchToSubjectDeckAsync()
-    {
-        if (_room is null || _mySubjects.Count == 0 || (_room.SubjectId.HasValue && _room.SubjectId.Value > 0))
-            return;
-
-        int cnt = _room.RequestedQuestionCount is 5 or 10 or 15 or 20 ? _room.RequestedQuestionCount : 10;
-        await UpdateHostSettingsAsync(0, _room.MaxPlayers, _room.Mode, _mySubjects[0].SubjectId, cnt);
-    }
-
-    private async Task SwitchToQuizDeckAsync()
-    {
-        if (_room is null || _myQuizzes.Count == 0 || (!_room.SubjectId.HasValue || _room.SubjectId.Value <= 0))
-            return;
-
-        await UpdateHostSettingsAsync(_myQuizzes[0].Id, _room.MaxPlayers, _room.Mode, null, null);
-    }
-
     private async Task OnHostSubjectChangedAsync(string? value)
     {
         if (_room is null || !int.TryParse(value, out var sId) || sId == _room.SubjectId) return;
         int cnt = _room.RequestedQuestionCount > 0 ? _room.RequestedQuestionCount : 10;
         await UpdateHostSettingsAsync(0, _room.MaxPlayers, _room.Mode, sId, cnt);
-    }
-
-    private async Task OnHostQuizChangedAsync(string? value)
-    {
-        if (_room is null || !int.TryParse(value, out var qId) || qId == _room.QuizSetId) return;
-        await UpdateHostSettingsAsync(qId, _room.MaxPlayers, _room.Mode, null, null);
     }
 
     private async Task UpdateHostSettingsAsync(

@@ -62,11 +62,11 @@ public class UserChatMessage
     public string Body { get; set; } = string.Empty;
 
     [MaxLength(20)]
-    public string? SharedType { get; set; } // "quiz" | "subject" | null
+    public string? SharedType { get; set; } // "subject" | "reviewer" | "quiz" | null
 
     public int? SharedQuizSetId { get; set; }
-
     public int? SharedSubjectId { get; set; }
+    public int? SharedReviewerId { get; set; }
 
     [MaxLength(160)]
     public string? SharedTitle { get; set; }
@@ -77,7 +77,6 @@ public class UserChatMessage
     public int? SharedQuestionCount { get; set; }
 
     public DateTime SentAtUtc { get; set; } = DateTime.UtcNow;
-
     public bool IsRead { get; set; }
 
     [ForeignKey(nameof(SenderId))]
@@ -85,6 +84,39 @@ public class UserChatMessage
 
     [ForeignKey(nameof(RecipientId))]
     public virtual ApplicationUser Recipient { get; set; } = null!;
+}
+
+public class UserNotification
+{
+    [Key]
+    public int Id { get; set; }
+
+    [Required, MaxLength(255)]
+    public string UserId { get; set; } = string.Empty;
+
+    [MaxLength(255)]
+    public string? ActorUserId { get; set; }
+
+    [Required, MaxLength(30)]
+    public string Kind { get; set; } = "info"; // "follow" | "friend" | "chat"
+
+    [Required, MaxLength(140)]
+    public string Title { get; set; } = string.Empty;
+
+    [MaxLength(220)]
+    public string? Body { get; set; }
+
+    [MaxLength(200)]
+    public string? LinkUrl { get; set; }
+
+    public bool IsRead { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    [ForeignKey(nameof(UserId))]
+    public virtual ApplicationUser User { get; set; } = null!;
+
+    [ForeignKey(nameof(ActorUserId))]
+    public virtual ApplicationUser? ActorUser { get; set; }
 }
 
 public class CoinTransaction
@@ -96,7 +128,6 @@ public class CoinTransaction
     public string UserId { get; set; } = string.Empty;
 
     public int Amount { get; set; }
-
     public int BalanceAfter { get; set; }
 
     [Required, MaxLength(40)]

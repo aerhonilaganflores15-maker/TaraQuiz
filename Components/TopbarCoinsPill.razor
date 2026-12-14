@@ -1,0 +1,50 @@
+@inject SocialService SocialSvc
+@implements IDisposable
+
+<a class="tz-pill tz-coins-pill" href="leaderboard" title="TaraCoins & Leaderboard">
+    🪙 @_coins
+</a>
+
+@code {
+    [Parameter] public string UserId { get; set; } = "";
+    [Parameter] public int InitialCoins { get; set; }
+
+    private int _coins;
+    private string _loadedUserId = "";
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        SocialSvc.SocialChanged += OnSocialChanged;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_loadedUserId != UserId)
+        {
+            _loadedUserId = UserId;
+            _coins = InitialCoins;
+        }
+    }
+
+    private void OnSocialChanged(string affectedUserId)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(UserId) || affectedUserId != UserId) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            try
+            {
+                _coins = await SocialSvc.GetCoinBalanceAsync(UserId);
+                if (!_disposed) StateHasChanged();
+            }
+            catch { }
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        SocialSvc.SocialChanged -= OnSocialChanged;
+    }
+}

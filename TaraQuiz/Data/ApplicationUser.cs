@@ -65,5 +65,6 @@ namespace TaraQuiz.Data
         public virtual ICollection<UserChatMessage> SentChatMessages { get; set; } = new List<UserChatMessage>();
         public virtual ICollection<UserChatMessage> ReceivedChatMessages { get; set; } = new List<UserChatMessage>();
         public virtual ICollection<CoinTransaction> CoinTransactions { get; set; } = new List<CoinTransaction>();
+        public virtual ICollection<UserNotification> Notifications { get; set; } = new List<UserNotification>();
     }
 }

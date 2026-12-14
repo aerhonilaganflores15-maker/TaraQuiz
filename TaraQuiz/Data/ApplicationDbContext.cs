@@ -37,6 +37,7 @@ namespace TaraQuiz.Data
         public DbSet<UserBlock> UserBlocks { get; set; }
         public DbSet<UserChatMessage> UserChatMessages { get; set; }
         public DbSet<CoinTransaction> CoinTransactions { get; set; }
+        public DbSet<UserNotification> UserNotifications { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -85,12 +86,10 @@ namespace TaraQuiz.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Name).IsRequired().HasMaxLength(100);
                 entity.Property(e => e.Description).HasMaxLength(500);
-
                 entity.HasOne(t => t.Subject)
                     .WithMany(s => s.Topics)
                     .HasForeignKey(t => t.SubjectId)
                     .OnDelete(DeleteBehavior.Cascade);
-
                 entity.HasIndex(e => new { e.SubjectId, e.Name });
             });
 
@@ -347,12 +346,13 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.Status).HasMaxLength(30).HasDefaultValue("lobby");
                 entity.Property(e => e.SubjectName).HasMaxLength(100);
                 entity.Property(e => e.QuestionCount).HasDefaultValue(10);
-                entity.HasIndex(e => e.HostUserId);
-                entity.HasIndex(e => new { e.HostUserId, e.CreatedAtUtc });
 
-                entity.HasOne(d => d.HostUser)
+                entity.HasIndex(e => e.RoomCode).IsUnique();
+                entity.HasIndex(e => new { e.HostUserId, e.CreatedAt });
+
+                entity.HasOne(dr => dr.HostUser)
                     .WithMany(u => u.HostedDuelRooms)
-                    .HasForeignKey(d => d.HostUserId)
+                    .HasForeignKey(dr => dr.HostUserId)
                     .OnDelete(DeleteBehavior.SetNull);
             });
 
@@ -487,6 +487,31 @@ namespace TaraQuiz.Data
                     .WithMany(u => u.ReceivedChatMessages)
                     .HasForeignKey(m => m.RecipientId)
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // UserNotification configuration (Batch 10 Polish)
+            builder.Entity<UserNotification>(entity =>
+            {
+                entity.ToTable("UserNotifications");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.UserId).IsRequired().HasMaxLength(255);
+                entity.Property(e => e.ActorUserId).HasMaxLength(255);
+                entity.Property(e => e.Kind).IsRequired().HasMaxLength(30);
+                entity.Property(e => e.Title).IsRequired().HasMaxLength(140);
+                entity.Property(e => e.Body).HasMaxLength(220);
+                entity.Property(e => e.LinkUrl).HasMaxLength(200);
+                entity.Property(e => e.IsRead).HasDefaultValue(false);
+                entity.HasIndex(e => new { e.UserId, e.IsRead, e.CreatedAtUtc });
+
+                entity.HasOne(n => n.User)
+                    .WithMany(u => u.Notifications)
+                    .HasForeignKey(n => n.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(n => n.ActorUser)
+                    .WithMany()
+                    .HasForeignKey(n => n.ActorUserId)
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
             // CoinTransaction configuration (Batch 10)

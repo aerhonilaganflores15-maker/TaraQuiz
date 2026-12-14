@@ -6,6 +6,7 @@
 @inject StudyMessagingService MessagingSvc
 @inject SocialService SocialSvc
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 @implements IDisposable
 
 <PageTitle>Study Chat - TaraQuiz</PageTitle>
@@ -303,8 +304,35 @@
         flex-shrink: 0;
     }
 
-    .sc-send:hover { background: #0c5c56; }
-    .sc-send:disabled { opacity: 0.55; cursor: not-allowed; }
+    .sc-send:hover:not(:disabled) { background: #0c5c56; }
+    .sc-send:disabled { background: #94a3b8; opacity: 0.72; cursor: not-allowed; }
+
+    .sc-subj-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-height: 52vh;
+        overflow-y: auto;
+    }
+
+    .sc-subj-quiz {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 11px 13px;
+        border: 1.5px solid #dcebe7;
+        border-radius: 14px;
+        background: #f9fcfb;
+        text-decoration: none !important;
+        color: var(--tz-ink, #102a2a) !important;
+        transition: all 0.14s ease;
+    }
+
+    .sc-subj-quiz:hover {
+        border-color: #0f766e;
+        background: #f0fdfa;
+    }
 
     /* Report modal */
     .sc-mback {
@@ -432,7 +460,7 @@
                                     <div class="sc-peer-name">@_activePeer.PeerDisplayName</div>
                                 }
                                 <div class="sc-peer-sub">
-                                    @(_activePeer.IsFriend ? "🤝 Mutual Friends" : "Study Chat")
+                                    @(_activePeer.IsFriend ? "Mutual Friends" : "Study Chat")
                                 </div>
                             </div>
                         </div>
@@ -456,15 +484,15 @@
                         </div>
                     </header>
 
-                    <div class="sc-messages">
+                    <div class="sc-messages" @ref="_messagesEl">
                         @if (_messages.Count == 0)
                         {
                             <div class="sc-empty">
                                 <TaraOwlMascot Pose="cheer" Anim="idle" Size="64" />
                                 <p style="margin:0;font-size:0.9rem;">
                                     @(L.IsFilipino
-                                        ? $"Simulan ang pag-aaral kasama si {_activePeer.PeerDisplayName}! Mag-hi o mag-share ng quiz."
-                                        : $"Start studying with {_activePeer.PeerDisplayName}! Say hi or share a quiz.")
+                                        ? $"Simulan ang pag-aaral kasama si {_activePeer.PeerDisplayName}! Mag-hi o mag-share ng subject o reviewer."
+                                        : $"Start studying with {_activePeer.PeerDisplayName}! Say hi or share a subject or reviewer.")
                                 </p>
                             </div>
                         }
@@ -476,7 +504,8 @@
                                             PeerHandle="@_activePeer.PeerHandle"
                                             FrameKey="@(msg.IsMine ? "common" : _activePeer.PeerFrameKey)"
                                             IsFilipino="@L.IsFilipino"
-                                            OnReport="m => OpenReportModal(m)" />
+                                            OnReport="m => OpenReportModal(m)"
+                                            OnOpenSharedSubject="OpenSharedSubjectAsync" />
                             }
                         }
                     </div>
@@ -491,36 +520,17 @@
                         <div class="sc-share-drawer">
                             <div class="sc-stabs">
                                 <div style="display:flex;gap:6px;">
-                                    <button type="button" class="sc-stab @(_shareTab == "quiz" ? "on" : "")" @onclick='() => _shareTab = "quiz"'>
-                                        📝 Quizzes (@_shareQuizzes.Count)
-                                    </button>
                                     <button type="button" class="sc-stab @(_shareTab == "subject" ? "on" : "")" @onclick='() => _shareTab = "subject"'>
                                         📚 Subjects (@_shareSubjects.Count)
+                                    </button>
+                                    <button type="button" class="sc-stab @(_shareTab == "reviewer" ? "on" : "")" @onclick='() => _shareTab = "reviewer"'>
+                                        📖 Reviewers (@_shareReviewers.Count)
                                     </button>
                                 </div>
                                 <button type="button" class="sc-sm-btn" @onclick="() => _showShareDrawer = false">✕</button>
                             </div>
 
-                            @if (_shareTab == "quiz")
-                            {
-                                @if (_shareQuizzes.Count == 0)
-                                {
-                                    <small style="color:#64748b;">@(L.IsFilipino ? "Wala ka pang quizzes na maise-share." : "You don't have any quizzes to share yet.")</small>
-                                }
-                                else
-                                {
-                                    <div class="sc-slist">
-                                        @foreach (var q in _shareQuizzes.Take(12))
-                                        {
-                                            <button type="button" class="sc-sitem" disabled="@_sending" @onclick='() => SendShareAsync("quiz", q.QuizId)'>
-                                                <b>@q.Title</b>
-                                                <small>@q.SubjectName · @q.QuestionCount Qs</small>
-                                            </button>
-                                        }
-                                    </div>
-                                }
-                            }
-                            else
+                            @if (_shareTab == "subject")
                             {
                                 @if (_shareSubjects.Count == 0)
                                 {
@@ -529,11 +539,30 @@
                                 else
                                 {
                                     <div class="sc-slist">
-                                        @foreach (var s in _shareSubjects.Take(12))
+                                        @foreach (var s in _shareSubjects.Take(24))
                                         {
                                             <button type="button" class="sc-sitem" disabled="@_sending" @onclick='() => SendShareAsync("subject", s.SubjectId)'>
                                                 <b>@s.Name</b>
-                                                <small>@s.QuizCount quizzes · @s.QuestionCount Qs</small>
+                                                <small>@s.QuizCount @(s.QuizCount == 1 ? "quiz" : "quizzes") · @s.QuestionCount Qs</small>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            }
+                            else
+                            {
+                                @if (_shareReviewers.Count == 0)
+                                {
+                                    <small style="color:#64748b;">@(L.IsFilipino ? "Wala ka pang reviewers na maise-share." : "You don't have any saved reviewers to share yet.")</small>
+                                }
+                                else
+                                {
+                                    <div class="sc-slist">
+                                        @foreach (var r in _shareReviewers.Take(24))
+                                        {
+                                            <button type="button" class="sc-sitem" disabled="@_sending" @onclick='() => SendShareAsync("reviewer", r.ReviewerId)'>
+                                                <b>@r.Title</b>
+                                                <small>@r.SubjectName</small>
                                             </button>
                                         }
                                     </div>
@@ -555,7 +584,7 @@
                         <form class="sc-composer" @onsubmit="SendTextAsync">
                             <button type="button"
                                     class="sc-attach-btn @(_showShareDrawer ? "on" : "")"
-                                    title="@(L.IsFilipino ? "Mag-share ng Quiz o Subject" : "Share a Quiz or Subject")"
+                                    title="@(L.IsFilipino ? "Mag-share ng Subject o Reviewer" : "Share a Subject or Reviewer")"
                                     @onclick="ToggleShareDrawerAsync">
                                 📎
                             </button>
@@ -563,7 +592,8 @@
                                    class="sc-input"
                                    maxlength="800"
                                    placeholder="@(L.IsFilipino ? "Mag-type ng safe study message..." : "Write a respectful study message...")"
-                                   @bind="_draft" />
+                                   @bind="_draft"
+                                   @bind:event="oninput" />
                             <button type="submit" class="sc-send" disabled="@(_sending || string.IsNullOrWhiteSpace(_draft))">
                                 @(_sending ? "..." : (L.IsFilipino ? "Ipadala" : "Send")) ➤
                             </button>
@@ -598,6 +628,66 @@
     </div>
 }
 
+@if (_sharedSubjectModal is not null || _loadingSharedSubject || !string.IsNullOrEmpty(_sharedSubjectError))
+{
+    <div class="sc-mback" @onclick="CloseSharedSubjectModal">
+        <div class="sc-mcard" style="max-width:540px;" @onclick:stopPropagation="true" role="dialog" aria-modal="true">
+            @if (_loadingSharedSubject)
+            {
+                <div style="padding:20px;text-align:center;color:#64748b;font-weight:700;">
+                    @(L.IsFilipino ? "Binubuksan ang shared subject..." : "Loading shared subject quizzes...")
+                </div>
+            }
+            else if (!string.IsNullOrEmpty(_sharedSubjectError))
+            {
+                <h3 style="margin:0;font-weight:900;">📚 @(L.IsFilipino ? "Hindi available" : "Unavailable")</h3>
+                <p style="margin:0;font-size:0.9rem;color:#64748b;font-weight:600;">@_sharedSubjectError</p>
+                <div style="display:flex;justify-content:flex-end;">
+                    <button type="button" class="qz-btn ghost" @onclick="CloseSharedSubjectModal">@(L.IsFilipino ? "Isara" : "Close")</button>
+                </div>
+            }
+            else if (_sharedSubjectModal is not null)
+            {
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                        <UserAvatarFrame Emoji="@_sharedSubjectModal.OwnerAvatarEmoji"
+                                         BgColor="@_sharedSubjectModal.OwnerAvatarBg"
+                                         FrameKey="@_sharedSubjectModal.OwnerFrameKey"
+                                         Size="40" />
+                        <div style="min-width:0;">
+                            <h3 style="margin:0;font-weight:900;font-size:1.12rem;color:var(--tz-ink,#102a2a);">@_sharedSubjectModal.SubjectName</h3>
+                            <p style="margin:2px 0 0;font-size:0.82rem;color:#64748b;font-weight:700;">
+                                by @_sharedSubjectModal.OwnerDisplayName · @_sharedSubjectModal.QuizCount @(_sharedSubjectModal.QuizCount == 1 ? "quiz" : "quizzes")
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" class="sc-sm-btn" @onclick="CloseSharedSubjectModal" aria-label="Close">✕</button>
+                </div>
+
+                <div class="sc-subj-list">
+                    @foreach (var q in _sharedSubjectModal.Quizzes)
+                    {
+                        <a class="sc-subj-quiz" href="/play/@q.QuizId">
+                            <div style="min-width:0;">
+                                <div style="font-weight:800;color:var(--tz-ink,#102a2a);">@q.Title</div>
+                                @if (!string.IsNullOrWhiteSpace(q.TopicName))
+                                {
+                                    <div style="font-size:0.78rem;color:#64748b;font-weight:600;">@q.TopicName</div>
+                                }
+                            </div>
+                            <span style="font-weight:900;color:#0f766e;white-space:nowrap;">▶ Play (@q.QuestionCount)</span>
+                        </a>
+                    }
+                </div>
+
+                <div style="display:flex;justify-content:flex-end;">
+                    <button type="button" class="qz-btn ghost" @onclick="CloseSharedSubjectModal">@(L.IsFilipino ? "Isara" : "Close")</button>
+                </div>
+            }
+        </div>
+    </div>
+}
+
 @code {
     [Parameter] public string? PeerId { get; set; }
 
@@ -614,13 +704,21 @@
     private List<ChatMessageItem> _messages = new();
 
     private bool _showShareDrawer;
-    private string _shareTab = "quiz";
-    private List<ShareableQuizOption> _shareQuizzes = new();
+    private string _shareTab = "subject";
     private List<ShareableSubjectOption> _shareSubjects = new();
+    private List<ShareableReviewerOption> _shareReviewers = new();
+
+    private DiscoverySubjectRow? _sharedSubjectModal;
+    private bool _loadingSharedSubject;
+    private string? _sharedSubjectError;
 
     private bool _showReportModal;
     private int? _reportingMsgId;
     private string _reportReason = "";
+
+    private ElementReference _messagesEl;
+    private bool _shouldScrollBottom;
+    private bool _disposed;
 
     private List<ChatThreadPreview> FilteredThreads => string.IsNullOrWhiteSpace(_threadFilter)
         ? _threads
@@ -629,6 +727,7 @@
     protected override async Task OnInitializedAsync()
     {
         MessagingSvc.ConversationUpdated += OnConversationUpdated;
+        SocialSvc.SocialChanged += OnSocialChanged;
 
         var state = await Auth.GetAuthenticationStateAsync();
         bool isGuest = state.User.HasClaim("tq_guest", "1");
@@ -689,17 +788,21 @@
     {
         _activePeer = peer;
         _alertText = null;
-        _messages = await MessagingSvc.GetMessagesAsync(_userId, peer.PeerUserId);
+        _messages = (await MessagingSvc.GetMessagesAsync(_userId, peer.PeerUserId))
+            .GroupBy(m => m.Id)
+            .Select(g => g.First())
+            .ToList();
         await LoadThreadsAsync();
         _activePeer = _threads.FirstOrDefault(t => t.PeerUserId == peer.PeerUserId) ?? peer;
+        _shouldScrollBottom = true;
     }
 
     private async Task ToggleShareDrawerAsync()
     {
         _showShareDrawer = !_showShareDrawer;
-        if (_showShareDrawer && _shareQuizzes.Count == 0 && _shareSubjects.Count == 0)
+        if (_showShareDrawer)
         {
-            (_shareQuizzes, _shareSubjects) = await MessagingSvc.GetShareableItemsAsync(_userId);
+            (_shareSubjects, _shareReviewers) = await MessagingSvc.GetShareableItemsAsync(_userId);
         }
     }
 
@@ -731,7 +834,9 @@
         if (res.Ok && res.Message is not null)
         {
             if (clearDraft) _draft = "";
-            _messages.Add(res.Message);
+            if (_messages.All(m => m.Id != res.Message.Id))
+                _messages.Add(res.Message);
+            _shouldScrollBottom = true;
             return;
         }
 
@@ -788,17 +893,62 @@
         _alertText = L.IsFilipino ? "✅ Naipadala ang safety report mo. Salamat!" : "✅ Report submitted for review. Thank you!";
     }
 
+    private async Task OpenSharedSubjectAsync(ChatMessageItem msg)
+    {
+        if (!msg.SharedSubjectId.HasValue || string.IsNullOrEmpty(_userId)) return;
+        _loadingSharedSubject = true;
+        _sharedSubjectError = null;
+        _sharedSubjectModal = null;
+        try
+        {
+            _sharedSubjectModal = await SocialSvc.GetSharedSubjectForChatAsync(_userId, msg.SenderId, msg.SharedSubjectId.Value);
+            if (_sharedSubjectModal is null)
+            {
+                _sharedSubjectError = L.IsFilipino
+                    ? "Hindi na available o walang quizzes ang subject na ito."
+                    : "This shared subject has no available quizzes.";
+            }
+        }
+        finally
+        {
+            _loadingSharedSubject = false;
+        }
+    }
+
+    private void CloseSharedSubjectModal()
+    {
+        _sharedSubjectModal = null;
+        _sharedSubjectError = null;
+        _loadingSharedSubject = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed) return;
+        if (_shouldScrollBottom && _messages.Count > 0)
+        {
+            _shouldScrollBottom = false;
+            try { await JS.InvokeVoidAsync("taraChatFx.scrollBottom", _messagesEl); } catch { }
+        }
+    }
+
     private void OnConversationUpdated(string senderId, string recipientId)
     {
-        if (senderId != _userId && recipientId != _userId) return;
+        if (_disposed || (senderId != _userId && recipientId != _userId)) return;
         _ = InvokeAsync(async () =>
         {
+            if (_disposed) return;
             try
             {
                 await LoadThreadsAsync();
                 if (_activePeer is not null && (_activePeer.PeerUserId == senderId || _activePeer.PeerUserId == recipientId))
                 {
-                    _messages = await MessagingSvc.GetMessagesAsync(_userId, _activePeer.PeerUserId);
+                    var latest = await MessagingSvc.GetMessagesAsync(_userId, _activePeer.PeerUserId);
+                    int prevLastId = _messages.Count > 0 ? _messages[^1].Id : 0;
+                    _messages = latest.GroupBy(m => m.Id).Select(g => g.First()).ToList();
+                    int newLastId = _messages.Count > 0 ? _messages[^1].Id : 0;
+                    if (newLastId > prevLastId)
+                        _shouldScrollBottom = true;
                     _activePeer = _threads.FirstOrDefault(t => t.PeerUserId == _activePeer.PeerUserId) ?? _activePeer;
                 }
                 StateHasChanged();
@@ -807,8 +957,27 @@
         });
     }
 
+    private void OnSocialChanged(string affectedUserId)
+    {
+        if (_disposed || string.IsNullOrEmpty(_userId) || affectedUserId != _userId) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            try
+            {
+                await LoadThreadsAsync();
+                if (_activePeer is not null)
+                    _activePeer = _threads.FirstOrDefault(t => t.PeerUserId == _activePeer.PeerUserId) ?? _activePeer;
+                StateHasChanged();
+            }
+            catch { }
+        });
+    }
+
     public void Dispose()
     {
+        _disposed = true;
         MessagingSvc.ConversationUpdated -= OnConversationUpdated;
+        SocialSvc.SocialChanged -= OnSocialChanged;
     }
 }

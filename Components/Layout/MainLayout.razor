@@ -9,75 +9,91 @@
         transform: translateY(-1px);
         box-shadow: 0 4px 12px rgba(15, 118, 110, 0.12);
     }
+
     .tz-shell a.tz-pill:active {
         transform: translateY(0) scale(0.98);
     }
+
     .tz-streak-btn {
         cursor: pointer;
         font-family: inherit;
         transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
     }
+
     .tz-pill.tz-streak-active {
         background: #fff7ed;
         border-color: #fdba74;
         color: #c2410c !important;
         font-weight: 800;
     }
+
     .tz-pill.tz-streak-active .tz-streak-flame {
         display: inline-block;
         filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.7));
         animation: tzFlameGlow 1.5s ease-in-out infinite alternate;
         transition: transform 0.15s ease;
     }
+
     .tz-pill.tz-streak-idle {
         background: #f1f5f9;
         border-color: #cbd5e1;
         color: #64748b !important;
     }
+
     .tz-pill.tz-streak-idle .tz-streak-flame {
         display: inline-block;
         filter: grayscale(100%) opacity(0.5);
         transition: transform 0.15s ease, filter 0.15s ease;
     }
+
     .tz-shell .tz-streak-btn:hover {
         transform: translateY(-1px);
     }
+
     .tz-shell .tz-streak-btn.tz-streak-idle:hover {
         background: #fff;
         border-color: var(--tz-main, #0f766e);
         color: var(--tz-main, #0f766e) !important;
         box-shadow: 0 4px 12px rgba(15, 118, 110, 0.12);
     }
+
     .tz-shell .tz-streak-btn.tz-streak-idle:hover .tz-streak-flame {
         filter: grayscale(0%) opacity(1);
         transform: scale(1.12);
     }
+
     .tz-shell .tz-streak-btn.tz-streak-active:hover {
         background: #ffedd5;
         border-color: #f97316;
         color: #c2410c !important;
         box-shadow: 0 4px 14px rgba(249, 115, 22, 0.22);
     }
+
     .tz-shell .tz-streak-btn.tz-streak-active:hover .tz-streak-flame {
         transform: scale(1.16);
     }
+
     .tz-shell .tz-streak-btn:active {
         transform: translateY(0) scale(0.98);
     }
+
     .tz-shell .tz-streak-btn:focus-visible,
     .tz-shell a.tz-pill:focus-visible {
         outline: 2px solid var(--tz-main, #0f766e);
         outline-offset: 2px;
     }
+
     .tz-pill.tz-streak-landed {
         animation: tzStreakLand 0.65s cubic-bezier(0.22, 1, 0.36, 1);
     }
+
     .tz-pill.tz-coins-pill {
         background: #fef9c3;
         border-color: #fde047;
         color: #854d0e !important;
         font-weight: 900;
     }
+
     .tz-nav-badge {
         margin-left: auto;
         padding: 1px 7px;
@@ -87,15 +103,18 @@
         font-size: 0.72rem;
         font-weight: 900;
     }
+
     @@media (max-width: 700px) {
         .tz-nav { overflow-x: auto; gap: 2px; }
         .tz-nav a { flex-shrink: 0; padding: 8px 8px; }
         .tz-nav-badge { margin-left: 0; font-size: 0.65rem; padding: 0 5px; }
     }
+
     @@keyframes tzFlameGlow {
         from { transform: scale(1) rotate(-3deg); }
         to   { transform: scale(1.12) rotate(3deg); }
     }
+
     @@keyframes tzStreakLand {
         0%   { transform: scale(1); }
         40%  { transform: scale(1.18); background: #ffedd5; border-color: #f97316; color: #c2410c; box-shadow: 0 0 22px rgba(249, 115, 22, 0.55); }
@@ -116,10 +135,7 @@
                 <NavLink href="chat">
                     <i>💬</i>
                     <span>Chat</span>
-                    @if (_unreadChat > 0)
-                    {
-                        <span class="tz-nav-badge">@_unreadChat</span>
-                    }
+                    <SidebarChatBadge @rendermode="InteractiveServer" UserId="@_p.UserId" InitialUnread="@_unreadChat" />
                 </NavLink>
                 <NavLink href="leaderboard"><i>🏆</i><span>Ranks</span></NavLink>
             }
@@ -143,9 +159,7 @@
                     <span class="tz-streak-flame" aria-hidden="true">🔥</span>
                     <span class="tz-streak-text">@StreakTextOnly</span>
                 </button>
-                <a class="tz-pill tz-coins-pill" href="leaderboard" title="TaraCoins & Leaderboard">
-                    🪙 @_p.TaraCoins
-                </a>
+                <TopbarCoinsPill @rendermode="InteractiveServer" UserId="@_p.UserId" InitialCoins="@_p.TaraCoins" />
             }
             else
             {
@@ -155,10 +169,15 @@
                 </span>
             }
             <a class="tz-pill" href="duel">@L["layout.duelroom"]</a>
-            @if (!_p.IsAuthenticated)
+            @if (_p.IsAuthenticated)
+            {
+                <TopbarNotificationBell @rendermode="InteractiveServer" UserId="@_p.UserId" IsFilipino="@L.IsFilipino" />
+            }
+            else
             {
                 <LanguageMenu />
             }
+
             <details class="tz-user">
                 <summary aria-label="@(L["layout.account"])">
                     <span class="tz-avatar">@AvatarGlyph</span>
@@ -169,8 +188,6 @@
                     {
                         <small><b>@DisplayName</b><br />@_p.Email</small>
                         <a href="profile">@L["layout.myprofile"]</a>
-                        <a href="chat">💬 Study Chat</a>
-                        <a href="leaderboard">🏆 Leaderboard</a>
                         <a href="settings">@L["layout.settings"]</a>
                         <form action="/auth/logout" method="post">
                             <AntiforgeryToken />

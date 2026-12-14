@@ -2,7 +2,6 @@
 @rendermode InteractiveServer
 @using System.Security.Claims
 @inject DuelService Duels
-@inject SocialService SocialSvc
 @inject NavigationManager Nav
 @inject AuthenticationStateProvider Auth
 @inject PersistentComponentState ApplicationState
@@ -33,14 +32,6 @@
     }
     .dl-hero h1 { margin: 4px 0 6px; font-size: 1.8rem; font-weight: 900; color: var(--tz-ink); }
     .dl-kicker { display: inline-block; font-size: .75rem; font-weight: 800; letter-spacing: .08em; color: var(--tz-main); text-transform: uppercase; }
-    .dl-hero-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    .dl-stat-pill {
-        display: inline-flex; align-items: center; gap: 6px;
-        padding: 5px 12px; border-radius: 99px; font-size: .82rem; font-weight: 800;
-        background: #fff; border: 1.5px solid var(--tz-line); color: var(--tz-ink);
-    }
-    .dl-stat-pill.coin { background: #fef3c7; border-color: #fde68a; color: #92400e; }
-    .dl-stat-pill.cap { background: #fee2e2; border-color: #fecaca; color: #b91c1c; }
 
     .dl-hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
     .dl-card { background: #fff; border: 1.5px solid var(--tz-line); border-radius: 20px; padding: 22px; box-shadow: 0 6px 18px rgba(16,42,42,.04); position: relative; z-index: 1; }
@@ -75,10 +66,6 @@
     .dl-note-warn {
         margin: 8px 0 0; padding: 9px 12px; border-radius: 12px; font-size: .82rem; font-weight: 700;
         background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
-    }
-    .dl-note-cap {
-        margin: 10px 0; padding: 10px 12px; border-radius: 12px; font-size: .84rem; font-weight: 700;
-        background: #fef2f2; border: 1.5px solid #fecaca; color: #b91c1c;
     }
     .dl-note-muted { margin: 6px 0 0; font-size: .8rem; color: #64748b; font-weight: 600; }
 
@@ -150,12 +137,6 @@
                 <span class="dl-kicker">⚔️ @T("REAL-TIME MULTIPLAYER", "LIVE MULTIPLAYER")</span>
                 <h1>@T("Quiz Duel Arena", "Quiz Duel Arena")</h1>
                 <p class="tz-muted">@T("Challenge friends in 1v1 or up to 4-player Free-For-All Race & Steal battles to earn XP & TaraCoins.", "Makipagtagisan sa 1v1 o 4-player Free-For-All Race at Steal battles para kumita ng XP at TaraCoins.")</p>
-                <div class="dl-hero-pills">
-                    <span class="dl-stat-pill coin">🪙 @_coinBalance TaraCoins</span>
-                    <span class="dl-stat-pill @(HostCapReached ? "cap" : "")">
-                        🏟️ @T("Hosted today:", "Na-host ngayon:") @_roomsCreatedToday / @_dailyRoomLimit
-                    </span>
-                </div>
             </div>
             <div class="dl-hero-owl">
                 <TaraOwlMascot Pose="cheer" Anim="cheer" Size="72" />
@@ -169,111 +150,54 @@
                     <span class="dl-ico teal">🛠️</span>
                     <div>
                         <h2>@T("Create Duel Room", "Gumawa ng Duel Room")</h2>
-                        <small class="tz-muted">@T("Pool a subject or pick a single quiz.", "Mag-pool ng subject o pumili ng isang quiz.")</small>
+                        <small class="tz-muted">@T("Pool Multiple Choice questions from any subject.", "Mag-pool ng Multiple Choice questions mula sa subject mo.")</small>
                     </div>
                 </div>
 
-                @if (_myQuizzes.Count == 0 && _mySubjects.Count == 0)
+                @if (_mySubjects.Count == 0)
                 {
                     <div class="dl-empty">
-                        <p>@T("You don't have a quiz with questions yet.", "Wala ka pang quiz na may lamang tanong.")</p>
+                        <p>@T("You need at least one Subject with Multiple Choice questions to host a duel.", "Kailangan mo ng kahit isang Subject na may Multiple Choice questions para mag-host.")</p>
                         <a class="qz-btn" href="create">@T("+ Create Quiz First", "+ Gumawa Muna ng Quiz")</a>
                     </div>
                 }
                 else
                 {
                     <div class="qz-field">
-                        <span>@T("Question Source", "Pagkukunan ng Tanong")</span>
-                        <div class="dl-seg">
-                            <button type="button"
-                                    class="dl-seg-btn @(_deckMode == "subject" ? "on" : "")"
-                                    @onclick='() => _deckMode = "subject"'>
-                                <strong>📚 @T("By Subject", "Per Subject")</strong>
-                                <small>@T("Mixed Multiple Choice pool", "Halo-halong MC questions")</small>
-                            </button>
-                            <button type="button"
-                                    class="dl-seg-btn @(_deckMode == "quiz" ? "on" : "")"
-                                    @onclick='() => _deckMode = "quiz"'>
-                                <strong>📝 @T("Single Quiz", "Isang Quiz")</strong>
-                                <small>@T("Play one full quiz deck", "Buong isang quiz lang")</small>
-                            </button>
-                        </div>
+                        <span>@T("Subject Pool (Multiple Choice)", "Subject Pool (Multiple Choice)")</span>
+                        <TaraDropdown Value="@_createSubjectId.ToString()"
+                                      ValueChanged="@OnCreateSubjectChanged"
+                                      Options="@SubjectOptions"
+                                      Searchable="@(_mySubjects.Count > 6)"
+                                      Disabled="@_busy"
+                                      Placeholder="@T("Select a subject...", "Pumili ng subject...")" />
                     </div>
 
-                    @if (_deckMode == "subject")
-                    {
-                        @if (_mySubjects.Count == 0)
+                    <div class="qz-field">
+                        <span>@T("Question Count", "Bilang ng Tanong")</span>
+                        <div class="dl-count-row">
+                            @foreach (var cnt in _questionCountChoices)
+                            {
+                                <button type="button"
+                                        class="dl-count-btn @(_createQuestionCount == cnt ? "on" : "")"
+                                        @onclick="() => _createQuestionCount = cnt">
+                                    @cnt
+                                </button>
+                            }
+                        </div>
+                        @if (SelectedSubject is not null && SelectedSubject.McQuestionCount < _createQuestionCount)
+                        {
+                            <p class="dl-note-muted">
+                                @T($"This subject currently has {SelectedSubject.McQuestionCount} MC question(s) — match will use all {SelectedSubject.McQuestionCount}.", $"May {SelectedSubject.McQuestionCount} MC question(s) lang ang subject na ito — lahat ng {SelectedSubject.McQuestionCount} ang gagamitin.")
+                            </p>
+                        }
+                        @if (SelectedSubject is not null && SelectedSubject.McQuestionCount < 5)
                         {
                             <div class="dl-note-warn">
-                                @T("You don't have Multiple Choice questions under a Subject yet. Switch to Single Quiz or add MC questions to a subject!", "Wala ka pang Multiple Choice questions sa isang Subject. Lumipat sa Single Quiz o maglagay ng MC questions!")
+                                🪙 @T("Matches with fewer than 5 questions won't grant TaraCoins rewards.", "Walang TaraCoins reward kapag mas mababa sa 5 ang tanong sa laban.")
                             </div>
                         }
-                        else
-                        {
-                            <div class="qz-field">
-                                <span>@T("Subject Pool (Multiple Choice)", "Subject Pool (Multiple Choice)")</span>
-                                <TaraDropdown Value="@_createSubjectId.ToString()"
-                                              ValueChanged="@OnCreateSubjectChanged"
-                                              Options="@SubjectOptions"
-                                              Searchable="@(_mySubjects.Count > 6)"
-                                              Disabled="@_busy"
-                                              Placeholder="@T("Select a subject...", "Pumili ng subject...")" />
-                            </div>
-
-                            <div class="qz-field">
-                                <span>@T("Question Count", "Bilang ng Tanong")</span>
-                                <div class="dl-count-row">
-                                    @foreach (var cnt in _questionCountChoices)
-                                    {
-                                        <button type="button"
-                                                class="dl-count-btn @(_createQuestionCount == cnt ? "on" : "")"
-                                                @onclick="() => _createQuestionCount = cnt">
-                                            @cnt
-                                        </button>
-                                    }
-                                </div>
-                                @if (SelectedSubject is not null && SelectedSubject.McQuestionCount < _createQuestionCount)
-                                {
-                                    <p class="dl-note-muted">
-                                        @T($"This subject currently has {SelectedSubject.McQuestionCount} MC question(s) — match will use all {SelectedSubject.McQuestionCount}.", $"May {SelectedSubject.McQuestionCount} MC question(s) lang ang subject na ito — lahat ng {SelectedSubject.McQuestionCount} ang gagamitin.")
-                                    </p>
-                                }
-                                @if (SelectedSubject is not null && SelectedSubject.McQuestionCount < 5)
-                                {
-                                    <div class="dl-note-warn">
-                                        🪙 @T("Matches with fewer than 5 questions won't grant TaraCoins rewards.", "Walang TaraCoins reward kapag mas mababa sa 5 ang tanong sa laban.")
-                                    </div>
-                                }
-                            </div>
-                        }
-                    }
-                    else
-                    {
-                        @if (_myQuizzes.Count == 0)
-                        {
-                            <div class="dl-note-warn">
-                                @T("You don't have any quizzes yet.", "Wala ka pang nagawang quiz.")
-                            </div>
-                        }
-                        else
-                        {
-                            <div class="qz-field">
-                                <span>@T("Quiz Deck", "Quiz na Gagamitin")</span>
-                                <TaraDropdown Value="@_createQuizId.ToString()"
-                                              ValueChanged="@OnCreateQuizChanged"
-                                              Options="@QuizOptions"
-                                              Searchable="@(_myQuizzes.Count > 6)"
-                                              Disabled="@_busy"
-                                              Placeholder="@T("Select a quiz...", "Pumili ng quiz...")" />
-                                @if (SelectedQuiz is not null && SelectedQuiz.QuestionCount < 5)
-                                {
-                                    <div class="dl-note-warn">
-                                        🪙 @T("This quiz has fewer than 5 questions, so it won't grant TaraCoins rewards.", "Mas mababa sa 5 tanong ang quiz na ito, kaya walang TaraCoins reward.")
-                                    </div>
-                                }
-                            </div>
-                        }
-                    }
+                    </div>
 
                     <div class="qz-field">
                         <span>@T("Match Format", "Format ng Laban")</span>
@@ -310,13 +234,6 @@
                             </button>
                         </div>
                     </div>
-
-                    @if (HostCapReached)
-                    {
-                        <div class="dl-note-cap">
-                            ⏳ @T($"Daily host limit reached ({_roomsCreatedToday}/{_dailyRoomLimit} rooms today). You can still join friends' rooms on the right!", $"Naabot mo na ang daily host limit ({_roomsCreatedToday}/{_dailyRoomLimit} rooms ngayon). Puwede ka pa ring sumali sa rooms ng iba!")
-                        </div>
-                    }
 
                     <button type="button"
                             class="qz-btn dl-full-btn"
@@ -422,16 +339,10 @@
     private sealed record PersistedDuelHubState(
         string UserId,
         List<DuelSubjectOption> MySubjects,
-        List<DuelQuizOption> MyQuizzes,
-        string DeckMode,
         int CreateSubjectId,
         int CreateQuestionCount,
-        int CreateQuizId,
         List<DuelOpenLobbySummary> OpenLobbies,
         List<DuelHistoryItem> History,
-        int RoomsCreatedToday,
-        int DailyRoomLimit,
-        int CoinBalance,
         string? Error);
 
     private static readonly int[] _questionCountChoices = [5, 10, 15, 20];
@@ -443,48 +354,28 @@
     private string? _error;
 
     private List<DuelSubjectOption> _mySubjects = new();
-    private List<DuelQuizOption> _myQuizzes = new();
     private List<DuelOpenLobbySummary> _openLobbies = new();
     private List<DuelHistoryItem> _history = new();
 
-    private string _deckMode = "subject"; // "subject" | "quiz"
     private int _createSubjectId;
     private int _createQuestionCount = 10;
-    private int _createQuizId;
     private int _createMaxPlayers = 2;
     private string _createMode = "race";
     private string _joinCode = "";
 
-    private int _roomsCreatedToday;
-    private int _dailyRoomLimit = 5;
-    private int _coinBalance;
-
     private PersistingComponentStateSubscription _persistSub;
-
-    private bool HostCapReached => _dailyRoomLimit > 0 && _roomsCreatedToday >= _dailyRoomLimit;
 
     private DuelSubjectOption? SelectedSubject =>
         _mySubjects.FirstOrDefault(s => s.SubjectId == _createSubjectId);
 
-    private DuelQuizOption? SelectedQuiz =>
-        _myQuizzes.FirstOrDefault(q => q.Id == _createQuizId);
-
     private bool CanCreateRoom =>
         !_busy
-        && !HostCapReached
-        && ((_deckMode == "subject" && _createSubjectId > 0)
-            || (_deckMode == "quiz" && _createQuizId > 0));
+        && _createSubjectId > 0;
 
     private IReadOnlyList<(string Value, string Label)> SubjectOptions =>
         _mySubjects.Select(s => (
             s.SubjectId.ToString(),
             $"{s.SubjectName} ({s.McQuestionCount} MC {(s.McQuestionCount == 1 ? "q" : "qs")} · {s.QuizCount} {(s.QuizCount == 1 ? "quiz" : "quizzes")})"
-        )).ToList();
-
-    private IReadOnlyList<(string Value, string Label)> QuizOptions =>
-        _myQuizzes.Select(q => (
-            q.Id.ToString(),
-            $"{q.Title} ({q.QuestionCount} {(q.QuestionCount == 1 ? "q" : "qs")}{(string.IsNullOrWhiteSpace(q.Subject) ? "" : $" · {q.Subject}")})"
         )).ToList();
 
     private string T(string en, string ph) => L.IsFilipino ? ph : en;
@@ -493,12 +384,6 @@
     {
         if (int.TryParse(value, out var id))
             _createSubjectId = id;
-    }
-
-    private void OnCreateQuizChanged(string? value)
-    {
-        if (int.TryParse(value, out var id))
-            _createQuizId = id;
     }
 
     protected override void OnInitialized()
@@ -514,16 +399,10 @@
         {
             _userId = restored.UserId;
             _mySubjects = restored.MySubjects;
-            _myQuizzes = restored.MyQuizzes;
-            _deckMode = restored.DeckMode;
             _createSubjectId = restored.CreateSubjectId;
             _createQuestionCount = restored.CreateQuestionCount;
-            _createQuizId = restored.CreateQuizId;
             _openLobbies = restored.OpenLobbies;
             _history = restored.History;
-            _roomsCreatedToday = restored.RoomsCreatedToday;
-            _dailyRoomLimit = restored.DailyRoomLimit;
-            _coinBalance = restored.CoinBalance;
             _error = !string.IsNullOrWhiteSpace(ErrQuery) ? ErrQuery : restored.Error;
             Duels.RoomUpdated += OnRoomUpdated;
             _loading = false;
@@ -544,20 +423,9 @@
 
         Duels.RoomUpdated += OnRoomUpdated;
         _mySubjects = await Duels.GetHostSubjectsAsync(_userId);
-        _myQuizzes = await Duels.GetHostQuizzesAsync(_userId);
 
         if (_mySubjects.Count > 0)
-        {
-            _deckMode = "subject";
             _createSubjectId = _mySubjects[0].SubjectId;
-        }
-        else
-        {
-            _deckMode = "quiz";
-        }
-
-        if (_myQuizzes.Count > 0)
-            _createQuizId = _myQuizzes[0].Id;
 
         await RefreshHubListsAsync();
         _loading = false;
@@ -570,16 +438,10 @@
             ApplicationState.PersistAsJson("duel_hub", new PersistedDuelHubState(
                 _userId,
                 _mySubjects,
-                _myQuizzes,
-                _deckMode,
                 _createSubjectId,
                 _createQuestionCount,
-                _createQuizId,
                 _openLobbies,
                 _history,
-                _roomsCreatedToday,
-                _dailyRoomLimit,
-                _coinBalance,
                 _error));
         }
         return Task.CompletedTask;
@@ -599,8 +461,6 @@
     {
         _openLobbies = Duels.GetOpenLobbySummaries();
         _history = await Duels.GetRecentDuelsAsync(_userId);
-        (_roomsCreatedToday, _dailyRoomLimit) = await SocialSvc.GetDailyDuelRoomUsageAsync(_userId);
-        _coinBalance = await SocialSvc.GetCoinBalanceAsync(_userId);
     }
 
     private async Task CreateRoomAsync()
@@ -610,14 +470,10 @@
         _error = null;
         try
         {
-            var res = _deckMode == "subject"
-                ? await Duels.CreateRoomAsync(_userId, 0, _createMaxPlayers, _createMode, _createSubjectId, _createQuestionCount)
-                : await Duels.CreateRoomAsync(_userId, _createQuizId, _createMaxPlayers, _createMode, null, 10);
-
+            var res = await Duels.CreateRoomAsync(_userId, 0, _createMaxPlayers, _createMode, _createSubjectId, _createQuestionCount);
             if (!res.Ok || string.IsNullOrEmpty(res.RoomCode))
             {
                 _error = res.Error ?? T("Failed to create room.", "Hindi nagawa ang room.");
-                (_roomsCreatedToday, _dailyRoomLimit) = await SocialSvc.GetDailyDuelRoomUsageAsync(_userId);
                 return;
             }
             Nav.NavigateTo($"/duel/{res.RoomCode}");

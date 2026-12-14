@@ -448,14 +448,6 @@ public sealed class DuelService : IDisposable
         mode = string.Equals(mode, "steal", StringComparison.OrdinalIgnoreCase) ? "steal" : "race";
         questionCount = Math.Clamp(questionCount, 1, 50);
 
-        var (createdToday, dailyLimit) = await _social.GetDailyDuelRoomUsageAsync(userId);
-        if (createdToday >= dailyLimit)
-        {
-            return new DuelActionResult(
-                false,
-                Error: $"Daily host limit reached ({createdToday}/{dailyLimit} rooms today). You can still join friends' rooms using a code!");
-        }
-
         int resolvedQuizSetId;
         int? resolvedSubjectId = null;
         string? resolvedSubjectName = null;

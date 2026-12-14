@@ -157,7 +157,8 @@ public sealed record ChatMessageItem(
     DateTime SentAtUtc,
     bool IsRead,
     bool IsMine,
-    bool IsShareUnavailable);
+    bool IsShareUnavailable,
+    int? SharedReviewerId = null);
 
 public sealed record SendChatResult(bool Ok, string? ErrorKey, ChatMessageItem? Message);
 
@@ -175,3 +176,23 @@ public sealed record ShareableSubjectOption(
     string Color,
     int QuizCount,
     int QuestionCount);
+
+public sealed record ShareableReviewerOption(
+    int ReviewerId,
+    string Title,
+    string SubjectName,
+    string SourceType,
+    string DetailLevel);
+
+public sealed record UserNotificationItem(
+    int Id,
+    string Kind,
+    string Title,
+    string? Body,
+    string? LinkUrl,
+    bool IsRead,
+    DateTime CreatedAtUtc,
+    string ActorDisplayName,
+    string ActorEmoji,
+    string ActorBg,
+    string ActorFrameKey);

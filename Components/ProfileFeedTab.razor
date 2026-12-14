@@ -6,6 +6,7 @@
 
 <style>
     .pft-wrap { width: 100%; }
+
     .pft-grid {
         display: grid;
         grid-template-columns: minmax(0, 1.55fr) minmax(275px, 1fr);
@@ -388,7 +389,7 @@
                             <TaraOwlMascot Pose="wave" Anim="idle" Size="50" />
                             <p style="margin:0;">
                                 @(IsFilipino
-                                    ? "Mag-follow at mag-follow back sa mga learners para maging Friends at makapag-chat o mag-share ng quiz!"
+                                    ? "Mag-follow ng ibang learners na magfa-follow back sa'yo para maging Friends at makapag-chat!"
                                     : "Follow other learners who follow you back to become Friends, chat, and share study libraries!")
                             </p>
                         </div>
@@ -474,8 +475,8 @@
     private string _filter = "all";
     private string _loadedKey = "";
     private PersistingComponentStateSubscription _persistSub;
-
     private string PersistKey => $"pft2_{UserId}_{(IsFilipino ? "ph" : "en")}";
+
     private string AuthorLabel => string.IsNullOrWhiteSpace(DisplayName) ? "TaraQuizzer" : DisplayName;
 
     private List<FeedEventItem> FilteredEvents
@@ -494,9 +495,28 @@
         }
     }
 
+    private bool _disposed;
+
     protected override void OnInitialized()
     {
         _persistSub = ApplicationState.RegisterOnPersisting(PersistStateAsync);
+        SocialSvc.SocialChanged += OnSocialChanged;
+    }
+
+    private void OnSocialChanged(string affectedUserId)
+    {
+        if (_disposed || string.IsNullOrEmpty(UserId) || affectedUserId != UserId) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            try
+            {
+                _friends = await SocialSvc.GetFriendsListAsync(UserId);
+                _suggestions = await SocialSvc.GetPeopleYouMayKnowAsync(UserId, 5);
+                if (!_disposed) StateHasChanged();
+            }
+            catch { }
+        });
     }
 
     protected override async Task OnParametersSetAsync()
@@ -581,6 +601,8 @@
 
     public void Dispose()
     {
+        _disposed = true;
         _persistSub.Dispose();
+        SocialSvc.SocialChanged -= OnSocialChanged;
     }
 }

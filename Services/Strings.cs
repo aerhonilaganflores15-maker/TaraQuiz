@@ -531,7 +531,7 @@ public static class Strings
         ["library.alltopics"] = ("All topics", "Lahat ng paksa"),
         ["library.my"] = ("My library", "Aking mga library"),
         ["library.showless"] = ("Show less", "Itago ang iba"),
-        ["profile.tab.library"] = ("Library", "Library"),
+        ["profile.tab.library"] = ("📚 Library", "📚 Library"),
         ["ai.qmode.label"] = ("Question format", "Uri ng mga tanong"),
         ["ai.qmode.both"] = ("Both (MC + ID)", "Pareho (MC + ID)"),
         ["ai.qmode.mc"] = ("Multiple Choice", "Multiple Choice"),

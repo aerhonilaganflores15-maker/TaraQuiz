@@ -1,26 +1,26 @@
 @inject SocialService SocialSvc
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@implements IDisposable
 
 <style>
     .psb-stats {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 8px 14px;
-        margin-top: 10px;
+        gap: 8px 10px;
+        margin-top: 12px;
         color: #4a5568;
-        font-size: 0.92rem;
+        font-size: 0.9rem;
     }
 
     .psb-stat-btn {
-        border: none;
-        background: #f8fafc;
         border: 1.5px solid #e2e8f0;
+        background: #f8fafc;
         border-radius: 999px;
-        padding: 4px 12px;
+        padding: 5px 13px;
         font: inherit;
-        font-size: 0.86rem;
+        font-size: 0.85rem;
         font-weight: 700;
         color: #334155;
         cursor: pointer;
@@ -37,17 +37,23 @@
     .psb-stat-btn b { color: var(--tz-ink, #102a2a); }
 
     .psb-pill {
-        padding: 4px 11px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 12px;
         border-radius: 999px;
         background: #f4faf8;
         border: 1.5px solid #dcebe7;
-        font-size: 0.8rem;
+        font-size: 0.82rem;
         font-weight: 800;
         color: #475569;
     }
 
-    .psb-pill.pub { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
-    .psb-pill.coins { background: #fef9c3; border-color: #fde047; color: #854d0e; }
+    .psb-pill.pub {
+        background: #ecfdf5;
+        border-color: #a7f3d0;
+        color: #065f46;
+    }
 
     .psb-actions {
         margin-top: 14px;
@@ -236,24 +242,16 @@
 
 <div class="psb-stats">
     <button type="button" class="psb-stat-btn" @onclick='() => OpenConnectionsModal("followers")'>
-        <b>@_counts.Followers</b> @(IsFilipino ? "Followers" : "Followers")
+        <b>@_counts.Followers</b> Followers
     </button>
     <button type="button" class="psb-stat-btn" @onclick='() => OpenConnectionsModal("following")'>
-        <b>@_counts.Following</b> @(IsFilipino ? "Following" : "Following")
+        <b>@_counts.Following</b> Following
     </button>
     <button type="button" class="psb-stat-btn" @onclick='() => OpenConnectionsModal("friends")'>
-        <b>@_counts.Friends</b> 🤝 @(IsFilipino ? "Friends" : "Friends")
+        <b>@_counts.Friends</b> Friends
     </button>
-    <span class="psb-pill">
+    <span class="psb-pill @(IsProfilePrivate ? "" : "pub")">
         @(IsProfilePrivate ? "🔒 " + L["profile.private"] : "🌍 " + L["profile.public"])
-    </span>
-    <span class="psb-pill @(IsLibraryPublic ? "pub" : "")">
-        @(IsLibraryPublic
-            ? (IsFilipino ? "📚 Public Library" : "📚 Public Library")
-            : (IsFilipino ? "📚 Private Library" : "📚 Private Library"))
-    </span>
-    <span class="psb-pill coins">
-        🪙 @TaraCoins TaraCoins
     </span>
 </div>
 
@@ -264,9 +262,6 @@
     <button type="button" class="qz-btn ghost" @onclick="CopyProfileLinkAsync">
         🔗 @(IsFilipino ? "I-share ang Profile" : "Share Profile")
     </button>
-    <a class="qz-btn ghost" href="/chat">💬 @(IsFilipino ? "Study Chat" : "Study Chat")</a>
-    <a class="qz-btn ghost" href="/leaderboard">🏆 @(IsFilipino ? "Leaderboard" : "Leaderboard")</a>
-
     @if (_copiedNotice)
     {
         <span class="psb-copy-toast" role="status">
@@ -284,13 +279,19 @@
                 <button type="button" class="psb-close" @onclick="CloseModals" aria-label="Close">✕</button>
             </div>
             <div class="psb-mtabs">
-                <button type="button" class="psb-mtab @(_connMode == "friends" ? "on" : "")" @onclick='() => SwitchConnModeAsync("friends")'>
-                    🤝 Friends (@_counts.Friends)
+                <button type="button"
+                        class="psb-mtab @(_connMode == "friends" ? "on" : "")"
+                        @onclick='() => SwitchConnModeAsync("friends")'>
+                    Friends (@_counts.Friends)
                 </button>
-                <button type="button" class="psb-mtab @(_connMode == "followers" ? "on" : "")" @onclick='() => SwitchConnModeAsync("followers")'>
+                <button type="button"
+                        class="psb-mtab @(_connMode == "followers" ? "on" : "")"
+                        @onclick='() => SwitchConnModeAsync("followers")'>
                     Followers (@_counts.Followers)
                 </button>
-                <button type="button" class="psb-mtab @(_connMode == "following" ? "on" : "")" @onclick='() => SwitchConnModeAsync("following")'>
+                <button type="button"
+                        class="psb-mtab @(_connMode == "following" ? "on" : "")"
+                        @onclick='() => SwitchConnModeAsync("following")'>
                     Following (@_counts.Following)
                 </button>
             </div>
@@ -302,9 +303,7 @@
                 else if (_connList.Count == 0)
                 {
                     <div class="psb-empty">
-                        @(_connMode == "friends"
-                            ? (IsFilipino ? "Wala pang mutual friends. Mag-follow back para maging Friends!" : "No mutual friends yet. Follow back someone who follows you!")
-                            : (IsFilipino ? "Wala pang laman ang listahang ito." : "Nothing here yet."))
+                        @(IsFilipino ? "Wala pang users sa listahang ito." : "No learners in this list yet.")
                     </div>
                 }
                 else
@@ -315,7 +314,7 @@
                             <UserAvatarFrame Emoji="@u.AvatarEmoji" BgColor="@u.AvatarBg" FrameKey="@u.FrameKey" Size="44" />
                             <div class="psb-rinfo">
                                 <a class="psb-rname" href="/u/@Uri.EscapeDataString(u.Handle)">@u.DisplayName</a>
-                                <div class="psb-rsub">@u.Subtitle @(u.IsFriend ? "· 🤝 Friends" : u.FollowsYou ? "· Follows you" : "")</div>
+                                <div class="psb-rsub">@u.Subtitle @(u.IsFriend ? "· Friends" : u.FollowsYou ? "· Follows you" : "")</div>
                             </div>
                             <div class="psb-rbtns">
                                 <a class="psb-btn ghost" href="/chat/@u.UserId" title="Chat">💬</a>
@@ -373,7 +372,7 @@
                             <UserAvatarFrame Emoji="@u.AvatarEmoji" BgColor="@u.AvatarBg" FrameKey="@u.FrameKey" Size="44" />
                             <div class="psb-rinfo">
                                 <a class="psb-rname" href="/u/@Uri.EscapeDataString(u.Handle)">@u.DisplayName</a>
-                                <div class="psb-rsub">@u.Subtitle @(u.IsFriend ? "· 🤝 Friends" : "")</div>
+                                <div class="psb-rsub">@u.Subtitle @(u.IsFriend ? "· Friends" : u.FollowsYou ? "· Follows you" : "")</div>
                             </div>
                             <div class="psb-rbtns">
                                 <a class="psb-btn ghost" href="/chat/@u.UserId" title="Chat">💬</a>
@@ -402,6 +401,8 @@
     [Parameter] public bool IsFilipino { get; set; }
 
     private FollowCounts _counts = new(0, 0, 0);
+    private string _loadedUserId = "";
+    private bool _disposed;
     private bool _copiedNotice;
     private bool _showConnectionsModal;
     private bool _showFindModal;
@@ -412,10 +413,37 @@
     private List<SocialUserCard> _searchResults = new();
     private readonly HashSet<string> _busyIds = new(StringComparer.Ordinal);
 
+    protected override void OnInitialized()
+    {
+        SocialSvc.SocialChanged += OnSocialChanged;
+    }
+
     protected override void OnParametersSet()
     {
-        if (_counts.Followers == 0 && _counts.Following == 0 && _counts.Friends == 0)
+        if (_loadedUserId != UserId)
+        {
+            _loadedUserId = UserId;
             _counts = InitialCounts;
+        }
+    }
+
+    private void OnSocialChanged(string affectedUserId)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(UserId) || affectedUserId != UserId) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            try
+            {
+                _counts = await SocialSvc.GetFollowCountsAsync(UserId);
+                if (_showConnectionsModal)
+                    _connList = await SocialSvc.GetConnectionsListAsync(UserId, UserId, _connMode);
+                if (_showFindModal)
+                    _searchResults = await SocialSvc.SearchUsersAsync(UserId, _searchQuery, 20);
+                if (!_disposed) StateHasChanged();
+            }
+            catch { }
+        });
     }
 
     private async Task OpenConnectionsModal(string mode)
@@ -463,7 +491,6 @@
     {
         if (_busyIds.Contains(card.UserId)) return;
         _busyIds.Add(card.UserId);
-
         if (card.IsFollowing)
             await SocialSvc.UnfollowUserAsync(UserId, card.UserId);
         else
@@ -472,7 +499,6 @@
         _counts = await SocialSvc.GetFollowCountsAsync(UserId);
         if (_showConnectionsModal) await LoadConnectionsAsync();
         if (_showFindModal) await RunSearchAsync();
-
         _busyIds.Remove(card.UserId);
     }
 
@@ -484,16 +510,24 @@
 
     private async Task CopyProfileLinkAsync()
     {
-        var url = $"{Nav.BaseUri.TrimEnd('/')}/u/{Uri.EscapeDataString(Handle)}";
+        var url = Nav.ToAbsoluteUri($"/u/{Uri.EscapeDataString(Handle)}").ToString();
         try
         {
             await JS.InvokeVoidAsync("navigator.clipboard.writeText", url);
+            _copiedNotice = true;
+            StateHasChanged();
+            await Task.Delay(2500);
+            _copiedNotice = false;
         }
-        catch { }
+        catch
+        {
+            _copiedNotice = true;
+        }
+    }
 
-        _copiedNotice = true;
-        StateHasChanged();
-        await Task.Delay(2600);
-        _copiedNotice = false;
+    public void Dispose()
+    {
+        _disposed = true;
+        SocialSvc.SocialChanged -= OnSocialChanged;
     }
 }

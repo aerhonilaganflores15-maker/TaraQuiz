@@ -9,13 +9,18 @@ public class StudyMessagingService
 {
     private readonly IServiceScopeFactory _scopes;
     private readonly IOptions<SocialSettings> _socialOptions;
+    private readonly SocialService _social;
 
     public event Action<string, string>? ConversationUpdated;
 
-    public StudyMessagingService(IServiceScopeFactory scopes, IOptions<SocialSettings> socialOptions)
+    public StudyMessagingService(
+        IServiceScopeFactory scopes,
+        IOptions<SocialSettings> socialOptions,
+        SocialService social)
     {
         _scopes = scopes;
         _socialOptions = socialOptions;
+        _social = social;
     }
 
     private static (string Emoji, string Bg) ResolveAvatar(string? avatarUrl)
@@ -136,7 +141,7 @@ public class StudyMessagingService
                 ? (!string.IsNullOrWhiteSpace(info!.Last.SharedTitle)
                     ? $"📎 {info.Last.SharedTitle}"
                     : info.Last.Body)
-                : "Say hi & share a quiz!";
+                : "Say hi & share a study deck!";
 
             threads.Add(new ChatThreadPreview(
                 PeerUserId: p.Id,
@@ -152,7 +157,7 @@ public class StudyMessagingService
                 IsFriend: isFriend,
                 IsBlockedByMe: isBlockedByMe,
                 HasBlockedMe: hasBlockedMe,
-                CanOpenProfile: !isBlockedByMe && !hasBlockedMe && (!p.IsProfilePrivate || isFriend)));
+                CanOpenProfile: !isBlockedByMe && !hasBlockedMe && (!p.IsProfilePrivate || isFriend || followingIds.Contains(p.Id) || followerIds.Contains(p.Id) || hasMsg)));
         }
 
         return threads
@@ -170,9 +175,19 @@ public class StudyMessagingService
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-        await db.UserChatMessages
+        var markedMsg = await db.UserChatMessages
             .Where(m => m.SenderId == peerId && m.RecipientId == userId && !m.IsRead)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsRead, true));
+
+        var markedNotif = await db.UserNotifications
+            .Where(n => n.UserId == userId && n.ActorUserId == peerId && n.Kind == "chat" && !n.IsRead)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+
+        if (markedMsg > 0 || markedNotif > 0)
+        {
+            _social.NotifyUsers(userId, peerId);
+            ConversationUpdated?.Invoke(peerId, userId);
+        }
 
         var raw = await db.UserChatMessages.AsNoTracking()
             .Where(m => (m.SenderId == userId && m.RecipientId == peerId)
@@ -185,21 +200,35 @@ public class StudyMessagingService
         raw.Reverse();
 
         var quizIds = raw.Where(m => m.SharedQuizSetId.HasValue).Select(m => m.SharedQuizSetId!.Value).Distinct().ToList();
-        var accessibleQuizzes = quizIds.Count == 0
+        var existingQuizzes = quizIds.Count == 0
             ? new HashSet<int>()
             : (await db.QuestionSets.AsNoTracking()
-                .Where(q => quizIds.Contains(q.Id)
-                         && (q.CreatedByUserId == userId
-                          || !q.IsPrivate
-                          || (q.CreatedByUser != null && q.CreatedByUser.IsLibraryPublic && !q.CreatedByUser.IsGuestAccount)))
+                .Where(q => quizIds.Contains(q.Id))
                 .Select(q => q.Id)
                 .ToListAsync()).ToHashSet();
 
+        var revIds = raw.Where(m => m.SharedReviewerId.HasValue).Select(m => m.SharedReviewerId!.Value).Distinct().ToList();
+        var existingReviewers = revIds.Count == 0
+            ? new HashSet<int>()
+            : (await db.StudyReviewers.AsNoTracking()
+                .Where(r => revIds.Contains(r.Id))
+                .Select(r => r.Id)
+                .ToListAsync()).ToHashSet();
+
+        bool isBlocked = await db.UserBlocks.AsNoTracking()
+            .AnyAsync(b => (b.BlockerId == userId && b.BlockedUserId == peerId)
+                        || (b.BlockerId == peerId && b.BlockedUserId == userId));
+
         return raw.Select(m =>
         {
-            bool shareUnavailable = false;
-            if (m.SharedType == "quiz" && m.SharedQuizSetId.HasValue)
-                shareUnavailable = !accessibleQuizzes.Contains(m.SharedQuizSetId.Value);
+            bool shareUnavailable = isBlocked;
+            if (!shareUnavailable)
+            {
+                if (m.SharedType == "quiz" && m.SharedQuizSetId.HasValue)
+                    shareUnavailable = !existingQuizzes.Contains(m.SharedQuizSetId.Value);
+                else if (m.SharedType == "reviewer" && m.SharedReviewerId.HasValue)
+                    shareUnavailable = !existingReviewers.Contains(m.SharedReviewerId.Value);
+            }
 
             return new ChatMessageItem(
                 Id: m.Id,
@@ -215,7 +244,8 @@ public class StudyMessagingService
                 SentAtUtc: DateTime.SpecifyKind(m.SentAtUtc, DateTimeKind.Utc),
                 IsRead: m.IsRead,
                 IsMine: m.SenderId == userId,
-                IsShareUnavailable: shareUnavailable);
+                IsShareUnavailable: shareUnavailable,
+                SharedReviewerId: m.SharedReviewerId);
         }).ToList();
     }
 
@@ -239,7 +269,6 @@ public class StudyMessagingService
         if (cleanBody.Length > cfg.MaxMessageLength)
             return new SendChatResult(false, "TooLong", null);
 
-        // Strict EN / PH content safety filter
         if (!string.IsNullOrWhiteSpace(cleanBody))
         {
             var safety = ContentSafetyFilter.CheckInput(cleanBody);
@@ -252,10 +281,11 @@ public class StudyMessagingService
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-        var usersValid = await db.Users.AsNoTracking()
+        var users = await db.Users.AsNoTracking()
             .Where(u => (u.Id == senderId || u.Id == recipientId) && !u.IsGuestAccount)
-            .CountAsync();
-        if (usersValid < 2)
+            .Select(u => new { u.Id, u.Nickname, u.FullName })
+            .ToListAsync();
+        if (users.Count < 2)
             return new SendChatResult(false, "AccountRequired", null);
 
         bool blocked = await db.UserBlocks.AsNoTracking()
@@ -264,8 +294,8 @@ public class StudyMessagingService
         if (blocked)
             return new SendChatResult(false, "Blocked", null);
 
-        // Rate limits from appsettings.json ("Social")
         var nowUtc = DateTime.UtcNow;
+
         var cooldownSec = Math.Max(0, cfg.MessageCooldownSeconds);
         if (cooldownSec > 0)
         {
@@ -274,7 +304,6 @@ public class StudyMessagingService
                 .OrderByDescending(m => m.SentAtUtc)
                 .Select(m => (DateTime?)m.SentAtUtc)
                 .FirstOrDefaultAsync();
-
             if (lastSent.HasValue && (nowUtc - DateTime.SpecifyKind(lastSent.Value, DateTimeKind.Utc)).TotalSeconds < cooldownSec)
                 return new SendChatResult(false, "Cooldown", null);
         }
@@ -291,17 +320,55 @@ public class StudyMessagingService
 
         int? sharedQuizId = null;
         int? sharedSubjectId = null;
+        int? sharedReviewerId = null;
         string? sharedTitle = null;
         string? sharedSubtitle = null;
         int? sharedQCount = null;
 
-        if (cleanShareType == "quiz" && sharedId.HasValue)
+        if (cleanShareType == "subject" && sharedId.HasValue)
+        {
+            var subj = await db.Subjects.AsNoTracking()
+                .Where(s => s.Id == sharedId.Value)
+                .Select(s => new { s.Id, s.Name })
+                .FirstOrDefaultAsync();
+            if (subj is null)
+                return new SendChatResult(false, "ShareUnavailable", null);
+
+            var stats = await db.QuestionSets.AsNoTracking()
+                .Where(q => q.CreatedByUserId == senderId && q.Topic != null && q.Topic.SubjectId == subj.Id && q.Questions.Any())
+                .Select(q => q.Questions.Count)
+                .ToListAsync();
+            if (stats.Count == 0)
+                return new SendChatResult(false, "ShareUnavailable", null);
+
+            sharedSubjectId = subj.Id;
+            sharedTitle = subj.Name.Length > 155 ? subj.Name[..155] : subj.Name;
+            sharedSubtitle = $"{stats.Count} {(stats.Count == 1 ? "quiz" : "quizzes")}";
+            sharedQCount = stats.Sum();
+            if (string.IsNullOrWhiteSpace(cleanBody))
+                cleanBody = $"Shared subject: {sharedTitle}";
+        }
+        else if (cleanShareType == "reviewer" && sharedId.HasValue)
+        {
+            var rev = await db.StudyReviewers.AsNoTracking()
+                .Where(r => r.Id == sharedId.Value && r.UserId == senderId)
+                .Select(r => new { r.Id, r.Title, r.SubjectName, r.DetailLevel })
+                .FirstOrDefaultAsync();
+            if (rev is null)
+                return new SendChatResult(false, "ShareUnavailable", null);
+
+            sharedReviewerId = rev.Id;
+            sharedTitle = rev.Title.Length > 155 ? rev.Title[..155] : rev.Title;
+            var levelText = rev.DetailLevel == "detailed" ? "Detailed Guide" : "Concise Guide";
+            sharedSubtitle = $"{rev.SubjectName} · {levelText}";
+            if (sharedSubtitle.Length > 155) sharedSubtitle = sharedSubtitle[..155];
+            if (string.IsNullOrWhiteSpace(cleanBody))
+                cleanBody = $"Shared reviewer: {sharedTitle}";
+        }
+        else if (cleanShareType == "quiz" && sharedId.HasValue)
         {
             var q = await db.QuestionSets.AsNoTracking()
-                .Where(x => x.Id == sharedId.Value
-                         && (x.CreatedByUserId == senderId
-                          || !x.IsPrivate
-                          || (x.CreatedByUser != null && x.CreatedByUser.IsLibraryPublic && !x.CreatedByUser.IsGuestAccount)))
+                .Where(x => x.Id == sharedId.Value && x.CreatedByUserId == senderId)
                 .Select(x => new
                 {
                     x.Id,
@@ -311,7 +378,6 @@ public class StudyMessagingService
                     Count = x.Questions.Count
                 })
                 .FirstOrDefaultAsync();
-
             if (q is null || q.Count == 0)
                 return new SendChatResult(false, "ShareUnavailable", null);
 
@@ -320,35 +386,8 @@ public class StudyMessagingService
             sharedSubtitle = $"{q.Subject} · {q.Topic}";
             if (sharedSubtitle.Length > 155) sharedSubtitle = sharedSubtitle[..155];
             sharedQCount = q.Count;
-
             if (string.IsNullOrWhiteSpace(cleanBody))
                 cleanBody = $"Shared quiz: {sharedTitle}";
-        }
-        else if (cleanShareType == "subject" && sharedId.HasValue)
-        {
-            var subj = await db.Subjects.AsNoTracking()
-                .Where(s => s.Id == sharedId.Value)
-                .Select(s => new { s.Id, s.Name })
-                .FirstOrDefaultAsync();
-
-            if (subj is null)
-                return new SendChatResult(false, "ShareUnavailable", null);
-
-            var stats = await db.QuestionSets.AsNoTracking()
-                .Where(q => q.CreatedByUserId == senderId && q.Topic != null && q.Topic.SubjectId == subj.Id && q.Questions.Any())
-                .Select(q => q.Questions.Count)
-                .ToListAsync();
-
-            if (stats.Count == 0)
-                return new SendChatResult(false, "ShareUnavailable", null);
-
-            sharedSubjectId = subj.Id;
-            sharedTitle = subj.Name.Length > 155 ? subj.Name[..155] : subj.Name;
-            sharedSubtitle = $"{stats.Count} {(stats.Count == 1 ? "quiz" : "quizzes")}";
-            sharedQCount = stats.Sum();
-
-            if (string.IsNullOrWhiteSpace(cleanBody))
-                cleanBody = $"Shared subject: {sharedTitle}";
         }
         else
         {
@@ -365,14 +404,48 @@ public class StudyMessagingService
             SharedType = cleanShareType,
             SharedQuizSetId = sharedQuizId,
             SharedSubjectId = sharedSubjectId,
+            SharedReviewerId = sharedReviewerId,
             SharedTitle = sharedTitle,
             SharedSubtitle = sharedSubtitle,
             SharedQuestionCount = sharedQCount,
             SentAtUtc = nowUtc,
             IsRead = false
         };
-
         db.UserChatMessages.Add(entity);
+
+        var senderInfo = users.FirstOrDefault(u => u.Id == senderId);
+        var senderName = SocialService.DisplayNameOf(senderInfo?.Nickname, senderInfo?.FullName);
+        var notifBody = cleanShareType switch
+        {
+            "subject" => $"shared subject '{sharedTitle}'",
+            "reviewer" => $"shared reviewer '{sharedTitle}'",
+            _ => cleanBody.Length > 85 ? cleanBody[..85] + "…" : cleanBody
+        };
+
+        var existingChatNotif = await db.UserNotifications
+            .FirstOrDefaultAsync(n => n.UserId == recipientId && n.ActorUserId == senderId && n.Kind == "chat" && !n.IsRead);
+        if (existingChatNotif is not null)
+        {
+            existingChatNotif.Title = senderName;
+            existingChatNotif.Body = notifBody;
+            existingChatNotif.LinkUrl = $"/chat/{senderId}";
+            existingChatNotif.CreatedAtUtc = nowUtc;
+        }
+        else
+        {
+            db.UserNotifications.Add(new UserNotification
+            {
+                UserId = recipientId,
+                ActorUserId = senderId,
+                Kind = "chat",
+                Title = senderName,
+                Body = notifBody,
+                LinkUrl = $"/chat/{senderId}",
+                IsRead = false,
+                CreatedAtUtc = nowUtc
+            });
+        }
+
         await db.SaveChangesAsync();
 
         var dto = new ChatMessageItem(
@@ -389,13 +462,15 @@ public class StudyMessagingService
             SentAtUtc: entity.SentAtUtc,
             IsRead: entity.IsRead,
             IsMine: true,
-            IsShareUnavailable: false);
+            IsShareUnavailable: false,
+            SharedReviewerId: entity.SharedReviewerId);
 
         ConversationUpdated?.Invoke(senderId, recipientId);
+        _social.NotifyUsers(senderId, recipientId);
         return new SendChatResult(true, null, dto);
     }
 
-    public async Task<(List<ShareableQuizOption> Quizzes, List<ShareableSubjectOption> Subjects)> GetShareableItemsAsync(string userId)
+    public async Task<(List<ShareableSubjectOption> Subjects, List<ShareableReviewerOption> Reviewers)> GetShareableItemsAsync(string userId)
     {
         if (string.IsNullOrWhiteSpace(userId))
             return (new(), new());
@@ -404,24 +479,15 @@ public class StudyMessagingService
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
         var quizzes = await db.QuestionSets.AsNoTracking()
-            .Where(q => q.CreatedByUserId == userId && q.Questions.Any())
-            .OrderByDescending(q => q.Id)
+            .Where(q => q.CreatedByUserId == userId && q.Topic != null && q.Questions.Any())
             .Select(q => new
             {
-                q.Id,
-                q.Title,
-                q.IsPrivate,
-                SubjectId = q.Topic != null ? q.Topic.SubjectId : 0,
-                SubjectName = q.Topic != null ? q.Topic.Subject.Name : "General",
-                SubjectColor = q.Topic != null ? (q.Topic.Subject.Color ?? "#0f766e") : "#0f766e",
-                TopicName = q.Topic != null ? q.Topic.Name : "Quiz",
+                SubjectId = q.Topic!.SubjectId,
+                SubjectName = q.Topic.Subject.Name,
+                SubjectColor = q.Topic.Subject.Color ?? "#0f766e",
                 QuestionCount = q.Questions.Count
             })
             .ToListAsync();
-
-        var quizOptions = quizzes
-            .Select(q => new ShareableQuizOption(q.Id, q.Title, q.SubjectName, q.TopicName, q.QuestionCount, q.IsPrivate))
-            .ToList();
 
         var subjectOptions = quizzes
             .Where(q => q.SubjectId > 0)
@@ -432,10 +498,21 @@ public class StudyMessagingService
                 g.Key.SubjectColor,
                 g.Count(),
                 g.Sum(x => x.QuestionCount)))
-            .OrderBy(s => s.Name)
+            .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        return (quizOptions, subjectOptions);
+        var reviewerOptions = await db.StudyReviewers.AsNoTracking()
+            .Where(r => r.UserId == userId)
+            .OrderByDescending(r => r.UpdatedAt)
+            .Select(r => new ShareableReviewerOption(
+                r.Id,
+                r.Title,
+                r.SubjectName,
+                r.SourceType,
+                r.DetailLevel))
+            .ToListAsync();
+
+        return (subjectOptions, reviewerOptions);
     }
 
     // ------------------------------------------------------------------
@@ -452,7 +529,6 @@ public class StudyMessagingService
 
         bool exists = await db.UserBlocks.AsNoTracking()
             .AnyAsync(b => b.BlockerId == blockerId && b.BlockedUserId == targetUserId);
-
         if (!exists)
         {
             db.UserBlocks.Add(new UserBlock
@@ -465,13 +541,17 @@ public class StudyMessagingService
             await db.SaveChangesAsync();
         }
 
-        // Remove follows both ways so blocked users don't remain friends
         await db.UserFollows
             .Where(f => (f.FollowerId == blockerId && f.FollowingId == targetUserId)
                      || (f.FollowerId == targetUserId && f.FollowingId == blockerId))
             .ExecuteDeleteAsync();
 
+        await db.UserNotifications
+            .Where(n => n.UserId == blockerId && n.ActorUserId == targetUserId && !n.IsRead)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+
         ConversationUpdated?.Invoke(blockerId, targetUserId);
+        _social.NotifyUsers(blockerId, targetUserId);
         return true;
     }
 
@@ -488,6 +568,7 @@ public class StudyMessagingService
             .ExecuteDeleteAsync();
 
         ConversationUpdated?.Invoke(blockerId, targetUserId);
+        _social.NotifyUsers(blockerId, targetUserId);
         return removed > 0;
     }
 

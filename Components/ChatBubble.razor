@@ -91,12 +91,15 @@
     .cb-share-btn {
         align-self: flex-start;
         margin-top: 2px;
-        padding: 5px 12px;
+        padding: 6px 13px;
+        border: none;
         border-radius: 999px;
         background: #0f766e;
         color: #ffffff !important;
+        font: inherit;
         font-size: 0.78rem;
         font-weight: 800;
+        cursor: pointer;
         text-decoration: none !important;
         transition: background-color 0.14s ease, transform 0.14s ease;
     }
@@ -151,9 +154,12 @@
         {
             <div class="cb-share">
                 <span class="cb-share-kicker">
-                    @(Message.SharedType == "subject"
-                        ? (IsFilipino ? "📚 Ibinahaging Subject" : "📚 Shared Subject")
-                        : (IsFilipino ? "📝 Ibinahaging Quiz" : "📝 Shared Quiz"))
+                    @(Message.SharedType switch
+                    {
+                        "subject" => IsFilipino ? "📚 Ibinahaging Subject" : "📚 Shared Subject",
+                        "reviewer" => IsFilipino ? "📖 Ibinahaging Reviewer" : "📖 Shared Reviewer",
+                        _ => IsFilipino ? "📝 Ibinahaging Quiz" : "📝 Shared Quiz"
+                    })
                 </span>
                 <div class="cb-share-title">@(Message.SharedTitle ?? "Study Item")</div>
                 @if (!string.IsNullOrWhiteSpace(Message.SharedSubtitle) || Message.SharedQuestionCount.HasValue)
@@ -173,16 +179,33 @@
                         @(IsFilipino ? "🔒 Hindi na available o naka-private." : "🔒 No longer available or private.")
                     </span>
                 }
+                else if (Message.SharedType == "subject" && Message.SharedSubjectId.HasValue)
+                {
+                    if (OnOpenSharedSubject.HasDelegate)
+                    {
+                        <button type="button"
+                                class="cb-share-btn"
+                                @onclick="() => OnOpenSharedSubject.InvokeAsync(Message)">
+                            📚 @(IsFilipino ? "Tingnan ang Quizzes" : "View Quizzes")
+                        </button>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(PeerHandle))
+                    {
+                        <a class="cb-share-btn" href="/u/@Uri.EscapeDataString(PeerHandle)">
+                            👀 @(IsFilipino ? "Buksan sa Profile" : "Open Library")
+                        </a>
+                    }
+                }
+                else if (Message.SharedType == "reviewer" && Message.SharedReviewerId.HasValue)
+                {
+                    <a class="cb-share-btn" href="/reviewers?open=@Message.SharedReviewerId.Value">
+                        📖 @(IsFilipino ? "Buksan ang Reviewer" : "Open Reviewer")
+                    </a>
+                }
                 else if (Message.SharedType == "quiz" && Message.SharedQuizSetId.HasValue)
                 {
                     <a class="cb-share-btn" href="/play/@Message.SharedQuizSetId.Value">
                         ▶ @(IsFilipino ? "Sagutan ang Quiz" : "Play Quiz")
-                    </a>
-                }
-                else if (Message.SharedType == "subject" && !string.IsNullOrWhiteSpace(PeerHandle))
-                {
-                    <a class="cb-share-btn" href="/u/@Uri.EscapeDataString(PeerHandle)">
-                        👀 @(IsFilipino ? "Buksan sa Profile" : "Open Library")
                     </a>
                 }
             </div>
@@ -213,6 +236,7 @@
     [Parameter] public string FrameKey { get; set; } = "common";
     [Parameter] public bool IsFilipino { get; set; }
     [Parameter] public EventCallback<ChatMessageItem> OnReport { get; set; }
+    [Parameter] public EventCallback<ChatMessageItem> OnOpenSharedSubject { get; set; }
 
     private string FrameCss => (FrameKey ?? "common").Trim().ToLowerInvariant() switch
     {

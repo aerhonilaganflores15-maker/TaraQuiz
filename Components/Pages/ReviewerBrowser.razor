@@ -681,7 +681,7 @@ else
     private string? _toastMsg;
     private bool _toastError;
     private string? _loadedKey;
-    private bool _didAutoOpen;
+    private int? _lastAutoOpenId;
     private PersistingComponentStateSubscription? _persistSub;
 
     private SavedReviewerDetail? _openReviewer;
@@ -832,9 +832,9 @@ else
             _streakActiveToday = activeToday;
         }
 
-        if (!_didAutoOpen && OpenReviewerId is int openId && openId > 0)
+        if (OpenReviewerId is int openId && openId > 0 && _lastAutoOpenId != openId)
         {
-            _didAutoOpen = true;
+            _lastAutoOpenId = openId;
             await OpenReaderAsync(openId);
         }
     }

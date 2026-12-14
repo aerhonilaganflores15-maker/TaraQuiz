@@ -10,10 +10,22 @@ public class SocialService
     private readonly IServiceScopeFactory _scopes;
     private readonly IOptions<DuelRewardSettings> _duelOptions;
 
+    public event Action<string>? SocialChanged;
+
     public SocialService(IServiceScopeFactory scopes, IOptions<DuelRewardSettings> duelOptions)
     {
         _scopes = scopes;
         _duelOptions = duelOptions;
+    }
+
+    public void NotifyUsers(params string[] userIds)
+    {
+        if (userIds is null || userIds.Length == 0) return;
+        foreach (var id in userIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal))
+        {
+            try { SocialChanged?.Invoke(id); }
+            catch { }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -113,7 +125,7 @@ public class SocialService
 
         var follower = await db.Users.AsNoTracking()
             .Where(u => u.Id == followerId && !u.IsGuestAccount)
-            .Select(u => new { u.Id })
+            .Select(u => new { u.Id, u.Nickname, u.FullName })
             .FirstOrDefaultAsync();
         if (follower is null) return false;
 
@@ -130,21 +142,42 @@ public class SocialService
 
         bool targetFollowsViewer = await db.UserFollows.AsNoTracking()
             .AnyAsync(f => f.FollowerId == targetUserId && f.FollowingId == followerId);
+        bool hasChatHistory = await db.UserChatMessages.AsNoTracking()
+            .AnyAsync(m => (m.SenderId == followerId && m.RecipientId == targetUserId)
+                        || (m.SenderId == targetUserId && m.RecipientId == followerId));
 
-        if (target.IsProfilePrivate && !targetFollowsViewer)
+        if (target.IsProfilePrivate && !targetFollowsViewer && !hasChatHistory)
             return false;
 
         bool exists = await db.UserFollows.AsNoTracking()
             .AnyAsync(f => f.FollowerId == followerId && f.FollowingId == targetUserId);
         if (exists) return true;
 
+        var nowUtc = DateTime.UtcNow;
         db.UserFollows.Add(new UserFollow
         {
             FollowerId = followerId,
             FollowingId = targetUserId,
-            CreatedAtUtc = DateTime.UtcNow
+            CreatedAtUtc = nowUtc
         });
+
+        var actorName = DisplayNameOf(follower.Nickname, follower.FullName);
+        db.UserNotifications.Add(new UserNotification
+        {
+            UserId = targetUserId,
+            ActorUserId = followerId,
+            Kind = targetFollowsViewer ? "friend" : "follow",
+            Title = actorName,
+            Body = targetFollowsViewer
+                ? "followed you back — you are now Friends!"
+                : "started following you.",
+            LinkUrl = BuildProfileUrl(followerId, follower.Nickname),
+            IsRead = false,
+            CreatedAtUtc = nowUtc
+        });
+
         await db.SaveChangesAsync();
+        NotifyUsers(followerId, targetUserId);
         return true;
     }
 
@@ -158,6 +191,9 @@ public class SocialService
         var deleted = await db.UserFollows
             .Where(f => f.FollowerId == followerId && f.FollowingId == targetUserId)
             .ExecuteDeleteAsync();
+
+        if (deleted > 0)
+            NotifyUsers(followerId, targetUserId);
 
         return deleted > 0;
     }
@@ -357,12 +393,22 @@ public class SocialService
             .Where(f => f.FollowingId == userId)
             .Select(f => f.FollowerId)
             .ToListAsync()).ToHashSet(StringComparer.Ordinal);
+        var chatPeerList = await db.UserChatMessages.AsNoTracking()
+            .Where(m => m.SenderId == userId || m.RecipientId == userId)
+            .Select(m => m.SenderId == userId ? m.RecipientId : m.SenderId)
+            .Distinct()
+            .Take(40)
+            .ToListAsync();
+        var chatPeerSet = chatPeerList.ToHashSet(StringComparer.Ordinal);
+        var followsMeList = followsMe.ToList();
 
         var candidates = await db.Users.AsNoTracking()
-            .Where(u => u.Id != userId && !u.IsGuestAccount && !u.IsProfilePrivate)
+            .Where(u => u.Id != userId
+                     && !u.IsGuestAccount
+                     && (!u.IsProfilePrivate || followsMeList.Contains(u.Id) || chatPeerList.Contains(u.Id)))
             .OrderByDescending(u => u.StreakDays)
             .ThenByDescending(u => u.LastActivity)
-            .Take(40)
+            .Take(60)
             .Select(u => new
             {
                 u.Id,
@@ -383,6 +429,7 @@ public class SocialService
         var filtered = candidates
             .Where(u => !blocked.Contains(u.Id) && !alreadyFollowing.Contains(u.Id))
             .OrderByDescending(u => followsMe.Contains(u.Id))
+            .ThenByDescending(u => chatPeerSet.Contains(u.Id))
             .ThenByDescending(u => !string.IsNullOrWhiteSpace(me?.EducationLevel) && u.EducationLevel == me.EducationLevel)
             .ThenByDescending(u => u.StreakDays)
             .Take(take)
@@ -435,20 +482,32 @@ public class SocialService
 
         var blocked = await GetBlockedUserIdsBothWaysAsync(db, viewerId);
 
-        var viewerFollowing = (await db.UserFollows.AsNoTracking()
+        var viewerFollowingList = await db.UserFollows.AsNoTracking()
             .Where(f => f.FollowerId == viewerId)
             .Select(f => f.FollowingId)
-            .ToListAsync()).ToHashSet(StringComparer.Ordinal);
+            .ToListAsync();
 
-        var viewerFollowers = (await db.UserFollows.AsNoTracking()
+        var viewerFollowersList = await db.UserFollows.AsNoTracking()
             .Where(f => f.FollowingId == viewerId)
             .Select(f => f.FollowerId)
-            .ToListAsync()).ToHashSet(StringComparer.Ordinal);
+            .ToListAsync();
+
+        var chatPeerList = await db.UserChatMessages.AsNoTracking()
+            .Where(m => m.SenderId == viewerId || m.RecipientId == viewerId)
+            .Select(m => m.SenderId == viewerId ? m.RecipientId : m.SenderId)
+            .Distinct()
+            .ToListAsync();
+
+        var viewerFollowing = viewerFollowingList.ToHashSet(StringComparer.Ordinal);
+        var viewerFollowers = viewerFollowersList.ToHashSet(StringComparer.Ordinal);
 
         var matches = await db.Users.AsNoTracking()
             .Where(u => u.Id != viewerId
                      && !u.IsGuestAccount
-                     && (!u.IsProfilePrivate || viewerFollowing.Contains(u.Id) || viewerFollowers.Contains(u.Id))
+                     && (!u.IsProfilePrivate
+                         || viewerFollowingList.Contains(u.Id)
+                         || viewerFollowersList.Contains(u.Id)
+                         || chatPeerList.Contains(u.Id))
                      && ((u.Nickname != null && u.Nickname.Contains(term))
                       || (u.FullName != null && u.FullName.Contains(term))))
             .OrderByDescending(u => u.StreakDays)
@@ -543,6 +602,7 @@ public class SocialService
         bool hasBlockedMe = false;
         bool isFollowing = false;
         bool followsYou = false;
+        bool hasChatHistory = false;
 
         if (!isOwn && !string.IsNullOrWhiteSpace(viewerId))
         {
@@ -554,11 +614,14 @@ public class SocialService
                 .AnyAsync(f => f.FollowerId == viewerId && f.FollowingId == target.Id);
             followsYou = await db.UserFollows.AsNoTracking()
                 .AnyAsync(f => f.FollowerId == target.Id && f.FollowingId == viewerId);
+            hasChatHistory = await db.UserChatMessages.AsNoTracking()
+                .AnyAsync(m => (m.SenderId == viewerId && m.RecipientId == target.Id)
+                            || (m.SenderId == target.Id && m.RecipientId == viewerId));
         }
 
         bool isFriend = isFollowing && followsYou;
         bool blockedAny = isBlockedByMe || hasBlockedMe;
-        bool canViewProfile = !blockedAny && (isOwn || !target.IsProfilePrivate || isFriend);
+        bool canViewProfile = !blockedAny && (isOwn || !target.IsProfilePrivate || isFriend || followsYou || isFollowing || hasChatHistory);
         bool canViewLibrary = canViewProfile && (isOwn || target.IsLibraryPublic);
 
         var counts = await GetFollowCountsAsync(target.Id);
@@ -1308,6 +1371,7 @@ public class SocialService
 
         user.TaraCoins = runningBalance;
         await db.SaveChangesAsync();
+        NotifyUsers(userId);
 
         return new DuelCoinSummary(
             TotalAwarded: totalAwarded,
@@ -1315,5 +1379,111 @@ public class SocialService
             EligibleForCoins: true,
             IneligibleReason: null,
             Lines: lines);
+    }
+
+
+    // ------------------------------------------------------------------
+    // CHAT SHARED SUBJECT MODAL & IN-APP NOTIFICATIONS
+    // ------------------------------------------------------------------
+
+    public async Task<DiscoverySubjectRow?> GetSharedSubjectForChatAsync(string viewerId, string ownerId, int subjectId)
+    {
+        if (string.IsNullOrWhiteSpace(viewerId) || string.IsNullOrWhiteSpace(ownerId) || subjectId <= 0)
+            return null;
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        bool isBlocked = viewerId != ownerId && await db.UserBlocks.AsNoTracking()
+            .AnyAsync(b => (b.BlockerId == viewerId && b.BlockedUserId == ownerId)
+                        || (b.BlockerId == ownerId && b.BlockedUserId == viewerId));
+        if (isBlocked) return null;
+
+        bool wasShared = viewerId == ownerId || await db.UserChatMessages.AsNoTracking()
+            .AnyAsync(m => m.SharedType == "subject"
+                        && m.SharedSubjectId == subjectId
+                        && m.SenderId == ownerId
+                        && (m.SenderId == viewerId || m.RecipientId == viewerId));
+        if (!wasShared) return null;
+
+        var owner = await db.Users.AsNoTracking()
+            .Where(u => u.Id == ownerId && !u.IsGuestAccount)
+            .Select(u => new { u.Id, u.Nickname, u.FullName, u.AvatarUrl, u.EquippedFrameKey })
+            .FirstOrDefaultAsync();
+        if (owner is null) return null;
+
+        var (emoji, bg) = ResolveAvatar(owner.AvatarUrl);
+        var all = await LoadUserPublicSubjectsAsync(
+            db, owner.Id, owner.Nickname, owner.FullName, emoji, bg, SafeFrameKey(owner.EquippedFrameKey));
+        return all.FirstOrDefault(s => s.SubjectId == subjectId);
+    }
+
+    public async Task<int> GetUnreadNotificationCountAsync(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return 0;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        return await db.UserNotifications.AsNoTracking()
+            .CountAsync(n => n.UserId == userId && !n.IsRead);
+    }
+
+    public async Task<List<UserNotificationItem>> GetNotificationsAsync(string userId, int take = 15)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return new();
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var rows = await db.UserNotifications.AsNoTracking()
+            .Include(n => n.ActorUser)
+            .Where(n => n.UserId == userId)
+            .OrderByDescending(n => n.CreatedAtUtc)
+            .ThenByDescending(n => n.Id)
+            .Take(Math.Clamp(take, 1, 40))
+            .ToListAsync();
+
+        return rows.Select(n =>
+        {
+            var actorName = n.ActorUser is null
+                ? n.Title
+                : DisplayNameOf(n.ActorUser.Nickname, n.ActorUser.FullName);
+            var (emoji, bg) = ResolveAvatar(n.ActorUser?.AvatarUrl);
+            var frame = SafeFrameKey(n.ActorUser?.EquippedFrameKey);
+            return new UserNotificationItem(
+                Id: n.Id,
+                Kind: n.Kind,
+                Title: n.Title,
+                Body: n.Body,
+                LinkUrl: n.LinkUrl,
+                IsRead: n.IsRead,
+                CreatedAtUtc: DateTime.SpecifyKind(n.CreatedAtUtc, DateTimeKind.Utc),
+                ActorDisplayName: actorName,
+                ActorEmoji: emoji,
+                ActorBg: bg,
+                ActorFrameKey: frame);
+        }).ToList();
+    }
+
+    public async Task MarkNotificationReadAsync(string userId, int notificationId)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || notificationId <= 0) return;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var updated = await db.UserNotifications
+            .Where(n => n.Id == notificationId && n.UserId == userId && !n.IsRead)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+        if (updated > 0)
+            NotifyUsers(userId);
+    }
+
+    public async Task MarkAllNotificationsReadAsync(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var updated = await db.UserNotifications
+            .Where(n => n.UserId == userId && !n.IsRead)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+        if (updated > 0)
+            NotifyUsers(userId);
     }
 }

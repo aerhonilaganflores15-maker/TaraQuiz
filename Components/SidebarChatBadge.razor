@@ -1,0 +1,73 @@
+@inject StudyMessagingService MessagingSvc
+@inject SocialService SocialSvc
+@implements IDisposable
+
+@if (_unread > 0)
+{
+    <span class="tz-nav-badge" style="margin-left:auto;">@(_unread > 99 ? "99+" : _unread.ToString())</span>
+}
+
+@code {
+    [Parameter] public string UserId { get; set; } = "";
+    [Parameter] public int InitialUnread { get; set; }
+
+    private int _unread;
+    private string _loadedUserId = "";
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        MessagingSvc.ConversationUpdated += OnConversationUpdated;
+        SocialSvc.SocialChanged += OnSocialChanged;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_loadedUserId != UserId)
+        {
+            _loadedUserId = UserId;
+            _unread = InitialUnread;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_disposed && !string.IsNullOrWhiteSpace(UserId))
+        {
+            await RefreshAsync();
+        }
+    }
+
+    private void OnConversationUpdated(string senderId, string recipientId)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(UserId)) return;
+        if (senderId != UserId && recipientId != UserId) return;
+        _ = RefreshOnUiThreadAsync();
+    }
+
+    private void OnSocialChanged(string affectedUserId)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(UserId) || affectedUserId != UserId) return;
+        _ = RefreshOnUiThreadAsync();
+    }
+
+    private Task RefreshOnUiThreadAsync() => InvokeAsync(RefreshAsync);
+
+    private async Task RefreshAsync()
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(UserId)) return;
+        try
+        {
+            _unread = await MessagingSvc.GetUnreadCountAsync(UserId);
+            if (!_disposed) StateHasChanged();
+        }
+        catch { }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        MessagingSvc.ConversationUpdated -= OnConversationUpdated;
+        SocialSvc.SocialChanged -= OnSocialChanged;
+    }
+}
