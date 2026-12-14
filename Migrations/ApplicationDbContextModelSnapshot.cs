@@ -194,6 +194,13 @@ namespace TaraQuiz.Migrations
                         .HasColumnType("tinyint(1)")
                         .HasDefaultValue(false);
 
+                    b.Property<string>("EquippedFrameKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasDefaultValue("common");
+
                     b.Property<string>("FullName")
                         .HasColumnType("longtext");
 
@@ -207,6 +214,11 @@ namespace TaraQuiz.Migrations
 
                     b.Property<bool>("IsGuestAccount")
                         .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsLibraryPublic")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("IsProfilePrivate")
                         .ValueGeneratedOnAdd()
@@ -268,6 +280,11 @@ namespace TaraQuiz.Migrations
 
                     b.Property<int>("StreakDays")
                         .HasColumnType("int");
+
+                    b.Property<int>("TaraCoins")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("TimeZone")
                         .HasColumnType("longtext");
@@ -517,6 +534,50 @@ namespace TaraQuiz.Migrations
                     b.ToTable("Choices", (string)null);
                 });
 
+            modelBuilder.Entity("TaraQuiz.Models.CoinTransaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Amount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BalanceAfter")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("ReferenceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CreatedAtUtc");
+
+                    b.HasIndex("UserId", "SourceType", "ReferenceId");
+
+                    b.ToTable("CoinTransactions", (string)null);
+                });
+
             modelBuilder.Entity("TaraQuiz.Models.Document", b =>
                 {
                     b.Property<int>("Id")
@@ -652,6 +713,9 @@ namespace TaraQuiz.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("HostUserId")
                         .HasMaxLength(450)
                         .HasColumnType("varchar(450)");
@@ -666,6 +730,11 @@ namespace TaraQuiz.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("varchar(30)");
 
+                    b.Property<int>("QuestionCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(10);
+
                     b.Property<string>("RoomCode")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -678,9 +747,18 @@ namespace TaraQuiz.Migrations
                         .HasColumnType("varchar(30)")
                         .HasDefaultValue("lobby");
 
+                    b.Property<int?>("SubjectId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SubjectName")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("HostUserId");
+
+                    b.HasIndex("HostUserId", "CreatedAtUtc");
 
                     b.ToTable("DuelRooms", (string)null);
                 });
@@ -821,6 +899,9 @@ namespace TaraQuiz.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("ChatMessageId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -829,6 +910,10 @@ namespace TaraQuiz.Migrations
 
                     b.Property<int?>("QuestionId")
                         .HasColumnType("int");
+
+                    b.Property<string>("ReportedUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
 
                     b.Property<string>("Subject")
                         .HasMaxLength(200)
@@ -1030,6 +1115,133 @@ namespace TaraQuiz.Migrations
                     b.ToTable("UserBadges", (string)null);
                 });
 
+            modelBuilder.Entity("TaraQuiz.Models.UserBlock", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BlockedUserId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("BlockerId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BlockedUserId");
+
+                    b.HasIndex("BlockerId", "BlockedUserId")
+                        .IsUnique();
+
+                    b.ToTable("UserBlocks", (string)null);
+                });
+
+            modelBuilder.Entity("TaraQuiz.Models.UserChatMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<bool>("IsRead")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("RecipientId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("SenderId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime>("SentAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("SharedQuestionCount")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SharedQuizSetId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SharedSubjectId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SharedSubtitle")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<string>("SharedTitle")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<string>("SharedType")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientId", "IsRead", "SentAtUtc");
+
+                    b.HasIndex("SenderId", "RecipientId", "SentAtUtc");
+
+                    b.ToTable("UserChatMessages", (string)null);
+                });
+
+            modelBuilder.Entity("TaraQuiz.Models.UserFollow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FollowerId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("FollowingId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FollowerId", "FollowingId")
+                        .IsUnique();
+
+                    b.HasIndex("FollowingId", "FollowerId");
+
+                    b.ToTable("UserFollows", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -1150,6 +1362,17 @@ namespace TaraQuiz.Migrations
                         .IsRequired();
 
                     b.Navigation("Question");
+                });
+
+            modelBuilder.Entity("TaraQuiz.Models.CoinTransaction", b =>
+                {
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
+                        .WithMany("CoinTransactions")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("TaraQuiz.Models.Document", b =>
@@ -1346,6 +1569,63 @@ namespace TaraQuiz.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("TaraQuiz.Models.UserBlock", b =>
+                {
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "BlockedUser")
+                        .WithMany("BlockedByUsers")
+                        .HasForeignKey("BlockedUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "Blocker")
+                        .WithMany("BlockedUsers")
+                        .HasForeignKey("BlockerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BlockedUser");
+
+                    b.Navigation("Blocker");
+                });
+
+            modelBuilder.Entity("TaraQuiz.Models.UserChatMessage", b =>
+                {
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "Recipient")
+                        .WithMany("ReceivedChatMessages")
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "Sender")
+                        .WithMany("SentChatMessages")
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recipient");
+
+                    b.Navigation("Sender");
+                });
+
+            modelBuilder.Entity("TaraQuiz.Models.UserFollow", b =>
+                {
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "Follower")
+                        .WithMany("Following")
+                        .HasForeignKey("FollowerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "Following")
+                        .WithMany("Followers")
+                        .HasForeignKey("FollowingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Follower");
+
+                    b.Navigation("Following");
+                });
+
             modelBuilder.Entity("TaraQuiz.Data.ApplicationUser", b =>
                 {
                     b.Navigation("AiJobs");
@@ -1353,6 +1633,12 @@ namespace TaraQuiz.Migrations
                     b.Navigation("AiUsageLogs");
 
                     b.Navigation("Attempts");
+
+                    b.Navigation("BlockedByUsers");
+
+                    b.Navigation("BlockedUsers");
+
+                    b.Navigation("CoinTransactions");
 
                     b.Navigation("CreatedQuestionSets");
 
@@ -1364,11 +1650,19 @@ namespace TaraQuiz.Migrations
 
                     b.Navigation("ExamPlans");
 
+                    b.Navigation("Followers");
+
+                    b.Navigation("Following");
+
                     b.Navigation("HostedDuelRooms");
+
+                    b.Navigation("ReceivedChatMessages");
 
                     b.Navigation("Reports");
 
                     b.Navigation("ReviewSchedules");
+
+                    b.Navigation("SentChatMessages");
 
                     b.Navigation("StudyReviewers");
 

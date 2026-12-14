@@ -11,7 +11,7 @@ namespace TaraQuiz.Data
         {
         }
 
-        // Custom entities
+        // Application tables
         public DbSet<Subject> Subjects { get; set; }
         public DbSet<Topic> Topics { get; set; }
         public DbSet<Document> Documents { get; set; }
@@ -32,6 +32,12 @@ namespace TaraQuiz.Data
         public DbSet<DuelAnswer> DuelAnswers { get; set; }
         public DbSet<StudyReviewer> StudyReviewers { get; set; }
 
+        // Batch 10 Social, Safe Chat & Coin Audit tables
+        public DbSet<UserFollow> UserFollows { get; set; }
+        public DbSet<UserBlock> UserBlocks { get; set; }
+        public DbSet<UserChatMessage> UserChatMessages { get; set; }
+        public DbSet<CoinTransaction> CoinTransactions { get; set; }
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
@@ -47,6 +53,19 @@ namespace TaraQuiz.Data
             builder.Entity<ApplicationUser>()
                 .Property(u => u.EmailRemindersEnabled)
                 .HasDefaultValue(false);
+
+            builder.Entity<ApplicationUser>()
+                .Property(u => u.IsLibraryPublic)
+                .HasDefaultValue(false);
+
+            builder.Entity<ApplicationUser>()
+                .Property(u => u.TaraCoins)
+                .HasDefaultValue(0);
+
+            builder.Entity<ApplicationUser>()
+                .Property(u => u.EquippedFrameKey)
+                .HasMaxLength(30)
+                .HasDefaultValue("common");
 
             // Subject configuration
             builder.Entity<Subject>(entity =>
@@ -270,6 +289,7 @@ namespace TaraQuiz.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Subject).HasMaxLength(200);
                 entity.Property(e => e.Details).HasColumnType("longtext");
+                entity.Property(e => e.ReportedUserId).HasMaxLength(255);
 
                 entity.HasOne(r => r.User)
                     .WithMany(u => u.Reports)
@@ -325,6 +345,10 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.MaxPlayers).HasDefaultValue(2);
                 entity.Property(e => e.Mode).HasMaxLength(30);
                 entity.Property(e => e.Status).HasMaxLength(30).HasDefaultValue("lobby");
+                entity.Property(e => e.SubjectName).HasMaxLength(100);
+                entity.Property(e => e.QuestionCount).HasDefaultValue(10);
+                entity.HasIndex(e => e.HostUserId);
+                entity.HasIndex(e => new { e.HostUserId, e.CreatedAtUtc });
 
                 entity.HasOne(d => d.HostUser)
                     .WithMany(u => u.HostedDuelRooms)
@@ -375,6 +399,7 @@ namespace TaraQuiz.Data
                     .HasForeignKey(da => da.QuestionId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
+
             // StudyReviewer configuration (Batch 8C)
             builder.Entity<StudyReviewer>(entity =>
             {
@@ -389,9 +414,96 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.Overview).HasColumnType("longtext");
                 entity.Property(e => e.SectionsJson).HasColumnType("longtext");
                 entity.HasIndex(e => new { e.UserId, e.UpdatedAt });
+
                 entity.HasOne(r => r.User)
                     .WithMany(u => u.StudyReviewers)
                     .HasForeignKey(r => r.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // UserFollow configuration (Batch 10)
+            builder.Entity<UserFollow>(entity =>
+            {
+                entity.ToTable("UserFollows");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.FollowerId).IsRequired().HasMaxLength(255);
+                entity.Property(e => e.FollowingId).IsRequired().HasMaxLength(255);
+                entity.HasIndex(e => new { e.FollowerId, e.FollowingId }).IsUnique();
+                entity.HasIndex(e => new { e.FollowingId, e.FollowerId });
+
+                entity.HasOne(f => f.Follower)
+                    .WithMany(u => u.Following)
+                    .HasForeignKey(f => f.FollowerId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(f => f.Following)
+                    .WithMany(u => u.Followers)
+                    .HasForeignKey(f => f.FollowingId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // UserBlock configuration (Batch 10)
+            builder.Entity<UserBlock>(entity =>
+            {
+                entity.ToTable("UserBlocks");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.BlockerId).IsRequired().HasMaxLength(255);
+                entity.Property(e => e.BlockedUserId).IsRequired().HasMaxLength(255);
+                entity.Property(e => e.Reason).HasMaxLength(200);
+                entity.HasIndex(e => new { e.BlockerId, e.BlockedUserId }).IsUnique();
+
+                entity.HasOne(b => b.Blocker)
+                    .WithMany(u => u.BlockedUsers)
+                    .HasForeignKey(b => b.BlockerId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(b => b.BlockedUser)
+                    .WithMany(u => u.BlockedByUsers)
+                    .HasForeignKey(b => b.BlockedUserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // UserChatMessage configuration (Batch 10)
+            builder.Entity<UserChatMessage>(entity =>
+            {
+                entity.ToTable("UserChatMessages");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.SenderId).IsRequired().HasMaxLength(255);
+                entity.Property(e => e.RecipientId).IsRequired().HasMaxLength(255);
+                entity.Property(e => e.Body).IsRequired().HasMaxLength(1000);
+                entity.Property(e => e.SharedType).HasMaxLength(20);
+                entity.Property(e => e.SharedTitle).HasMaxLength(160);
+                entity.Property(e => e.SharedSubtitle).HasMaxLength(160);
+                entity.Property(e => e.IsRead).HasDefaultValue(false);
+                entity.HasIndex(e => new { e.SenderId, e.RecipientId, e.SentAtUtc });
+                entity.HasIndex(e => new { e.RecipientId, e.IsRead, e.SentAtUtc });
+
+                entity.HasOne(m => m.Sender)
+                    .WithMany(u => u.SentChatMessages)
+                    .HasForeignKey(m => m.SenderId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(m => m.Recipient)
+                    .WithMany(u => u.ReceivedChatMessages)
+                    .HasForeignKey(m => m.RecipientId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // CoinTransaction configuration (Batch 10)
+            builder.Entity<CoinTransaction>(entity =>
+            {
+                entity.ToTable("CoinTransactions");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.UserId).IsRequired().HasMaxLength(255);
+                entity.Property(e => e.SourceType).IsRequired().HasMaxLength(40);
+                entity.Property(e => e.ReferenceId).HasMaxLength(64);
+                entity.Property(e => e.Description).HasMaxLength(200);
+                entity.HasIndex(e => new { e.UserId, e.CreatedAtUtc });
+                entity.HasIndex(e => new { e.UserId, e.SourceType, e.ReferenceId });
+
+                entity.HasOne(c => c.User)
+                    .WithMany(u => u.CoinTransactions)
+                    .HasForeignKey(c => c.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
         }

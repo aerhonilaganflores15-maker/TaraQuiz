@@ -24,6 +24,16 @@ namespace TaraQuiz.Models
         [MaxLength(30)]
         public string Status { get; set; } = "lobby"; // "lobby", "playing", "finished"
 
+        // Batch 10: Subject-based custom duels & daily cap tracking
+        public int? SubjectId { get; set; }
+
+        [MaxLength(100)]
+        public string? SubjectName { get; set; }
+
+        public int QuestionCount { get; set; } = 10;
+
+        public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
         // Navigation properties
         public virtual ApplicationUser? HostUser { get; set; }
         public virtual ICollection<DuelPlayer> Players { get; set; } = new List<DuelPlayer>();

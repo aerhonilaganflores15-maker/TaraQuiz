@@ -37,6 +37,11 @@ namespace TaraQuiz.Data
         public bool EmailRemindersEnabled { get; set; } = false;
         public DateTime? LastReminderSentUtc { get; set; }
 
+        // Batch 10: Public Library, TaraCoins & Avatar Frame
+        public bool IsLibraryPublic { get; set; } = false;
+        public int TaraCoins { get; set; } = 0;
+        [MaxLength(30)] public string EquippedFrameKey { get; set; } = "common";
+
         // Navigation properties
         public virtual ICollection<Attempt> Attempts { get; set; } = new List<Attempt>();
         public virtual ICollection<ReviewSchedule> ReviewSchedules { get; set; } = new List<ReviewSchedule>();
@@ -51,5 +56,14 @@ namespace TaraQuiz.Data
         public virtual ICollection<DuelRoom> HostedDuelRooms { get; set; } = new List<DuelRoom>();
         public virtual ICollection<DuelAnswer> DuelAnswers { get; set; } = new List<DuelAnswer>();
         public virtual ICollection<StudyReviewer> StudyReviewers { get; set; } = new List<StudyReviewer>();
+
+        // Batch 10 Social & Coins navigations
+        public virtual ICollection<UserFollow> Following { get; set; } = new List<UserFollow>();
+        public virtual ICollection<UserFollow> Followers { get; set; } = new List<UserFollow>();
+        public virtual ICollection<UserBlock> BlockedUsers { get; set; } = new List<UserBlock>();
+        public virtual ICollection<UserBlock> BlockedByUsers { get; set; } = new List<UserBlock>();
+        public virtual ICollection<UserChatMessage> SentChatMessages { get; set; } = new List<UserChatMessage>();
+        public virtual ICollection<UserChatMessage> ReceivedChatMessages { get; set; } = new List<UserChatMessage>();
+        public virtual ICollection<CoinTransaction> CoinTransactions { get; set; } = new List<CoinTransaction>();
     }
 }

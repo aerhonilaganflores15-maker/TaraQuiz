@@ -8,12 +8,9 @@ namespace TaraQuiz.Models
     {
         [Key]
         public int Id { get; set; }
-
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-
         [MaxLength(200)]
         public string? Subject { get; set; }
-
         public string? Details { get; set; }
 
         // Navigation properties
@@ -24,5 +21,10 @@ namespace TaraQuiz.Models
         public int? QuestionId { get; set; }
         [ForeignKey("QuestionId")]
         public virtual Question? Question { get; set; }
+
+        // Batch 10: Safe chat / user report references
+        [MaxLength(255)]
+        public string? ReportedUserId { get; set; }
+        public int? ChatMessageId { get; set; }
     }
 }
