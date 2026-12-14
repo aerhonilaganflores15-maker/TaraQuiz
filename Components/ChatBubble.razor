@@ -1,0 +1,226 @@
+@using System.Globalization
+
+<style>
+    .cb-row {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        max-width: 78%;
+    }
+
+    .cb-row.mine {
+        align-self: flex-end;
+        align-items: flex-end;
+    }
+
+    .cb-bubble {
+        position: relative;
+        padding: 11px 15px;
+        border-radius: 18px 18px 18px 6px;
+        border: 1.5px solid #dcebe7;
+        background: #ffffff;
+        color: var(--tz-ink, #102a2a);
+        box-shadow: 0 4px 12px rgba(16, 42, 42, 0.05);
+        font-size: 0.94rem;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+    }
+
+    .cb-row.mine .cb-bubble {
+        border-radius: 18px 18px 6px 18px;
+        background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+        border-color: #0f766e;
+        color: #ffffff;
+    }
+
+    /* Frame hooks ready for Batch 11 */
+    .cb-bubble.cb-epic {
+        border-color: #818cf8;
+        box-shadow: 0 5px 14px rgba(99, 102, 241, 0.16);
+    }
+
+    .cb-bubble.cb-legend {
+        border-color: #f59e0b;
+        box-shadow: 0 5px 16px rgba(245, 158, 11, 0.22);
+    }
+
+    .cb-text {
+        white-space: pre-wrap;
+    }
+
+    .cb-share {
+        margin-top: 8px;
+        padding: 10px 12px;
+        border-radius: 13px;
+        background: #f0fdfa;
+        border: 1.5px solid #99f6e4;
+        color: var(--tz-ink, #102a2a);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 210px;
+    }
+
+    .cb-row.mine .cb-share {
+        background: rgba(255, 255, 255, 0.96);
+        border-color: rgba(255, 255, 255, 0.85);
+    }
+
+    .cb-share-kicker {
+        font-size: 0.72rem;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #0f766e;
+    }
+
+    .cb-share-title {
+        font-weight: 900;
+        font-size: 0.94rem;
+        color: var(--tz-ink, #102a2a);
+        line-height: 1.3;
+    }
+
+    .cb-share-sub {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: #64748b;
+    }
+
+    .cb-share-btn {
+        align-self: flex-start;
+        margin-top: 2px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: #0f766e;
+        color: #ffffff !important;
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-decoration: none !important;
+        transition: background-color 0.14s ease, transform 0.14s ease;
+    }
+
+    .cb-share-btn:hover {
+        background: #0c5c56;
+        transform: translateY(-1px);
+    }
+
+    .cb-share-unavail {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #94a3b8;
+    }
+
+    .cb-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #64748b;
+        padding: 0 4px;
+    }
+
+    .cb-report-btn {
+        border: none;
+        background: transparent;
+        padding: 0;
+        font-size: 0.74rem;
+        color: #94a3b8;
+        cursor: pointer;
+    }
+
+    .cb-report-btn:hover {
+        color: #dc2626;
+    }
+
+    @@media (max-width: 640px) {
+        .cb-row { max-width: 90%; }
+    }
+</style>
+
+<div class="cb-row @(Message.IsMine ? "mine" : "")">
+    <div class="cb-bubble @FrameCss">
+        @if (!string.IsNullOrWhiteSpace(Message.Body))
+        {
+            <div class="cb-text">@Message.Body</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Message.SharedType))
+        {
+            <div class="cb-share">
+                <span class="cb-share-kicker">
+                    @(Message.SharedType == "subject"
+                        ? (IsFilipino ? "📚 Ibinahaging Subject" : "📚 Shared Subject")
+                        : (IsFilipino ? "📝 Ibinahaging Quiz" : "📝 Shared Quiz"))
+                </span>
+                <div class="cb-share-title">@(Message.SharedTitle ?? "Study Item")</div>
+                @if (!string.IsNullOrWhiteSpace(Message.SharedSubtitle) || Message.SharedQuestionCount.HasValue)
+                {
+                    <div class="cb-share-sub">
+                        @Message.SharedSubtitle
+                        @if (Message.SharedQuestionCount.HasValue)
+                        {
+                            <span> · @Message.SharedQuestionCount Qs</span>
+                        }
+                    </div>
+                }
+
+                @if (Message.IsShareUnavailable)
+                {
+                    <span class="cb-share-unavail">
+                        @(IsFilipino ? "🔒 Hindi na available o naka-private." : "🔒 No longer available or private.")
+                    </span>
+                }
+                else if (Message.SharedType == "quiz" && Message.SharedQuizSetId.HasValue)
+                {
+                    <a class="cb-share-btn" href="/play/@Message.SharedQuizSetId.Value">
+                        ▶ @(IsFilipino ? "Sagutan ang Quiz" : "Play Quiz")
+                    </a>
+                }
+                else if (Message.SharedType == "subject" && !string.IsNullOrWhiteSpace(PeerHandle))
+                {
+                    <a class="cb-share-btn" href="/u/@Uri.EscapeDataString(PeerHandle)">
+                        👀 @(IsFilipino ? "Buksan sa Profile" : "Open Library")
+                    </a>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="cb-meta">
+        <span>@LocalClock(Message.SentAtUtc)</span>
+        @if (Message.IsMine)
+        {
+            <span>@(Message.IsRead ? "✓✓" : "✓")</span>
+        }
+        else if (OnReport.HasDelegate)
+        {
+            <button type="button"
+                    class="cb-report-btn"
+                    title="@(IsFilipino ? "I-report ang message" : "Report message")"
+                    @onclick="() => OnReport.InvokeAsync(Message)">
+                🚩
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ChatMessageItem Message { get; set; } = default!;
+    [Parameter] public string PeerHandle { get; set; } = "";
+    [Parameter] public string FrameKey { get; set; } = "common";
+    [Parameter] public bool IsFilipino { get; set; }
+    [Parameter] public EventCallback<ChatMessageItem> OnReport { get; set; }
+
+    private string FrameCss => (FrameKey ?? "common").Trim().ToLowerInvariant() switch
+    {
+        "epic" => "cb-epic",
+        "legend" => "cb-legend",
+        _ => "cb-common"
+    };
+
+    private static string LocalClock(DateTime utc) =>
+        utc.AddHours(8).ToString("MMM d · h:mm tt", CultureInfo.InvariantCulture);
+}

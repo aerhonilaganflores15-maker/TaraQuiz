@@ -1174,9 +1174,27 @@ else
             return;
         }
 
+        var isSharedInChat = await Db.UserChatMessages.AsNoTracking()
+            .AnyAsync(m => m.SharedType == "quiz"
+                        && m.SharedQuizSetId == QuizId
+                        && (m.SenderId == UserId || m.RecipientId == UserId));
+
         var set = await Db.QuestionSets.AsNoTracking()
             .Include(s => s.Topic).ThenInclude(t => t!.Subject)
-            .FirstOrDefaultAsync(s => s.Id == QuizId && s.CreatedByUserId == UserId);
+            .Include(s => s.CreatedByUser)
+            .FirstOrDefaultAsync(s => s.Id == QuizId
+                && (s.CreatedByUserId == UserId
+                 || !s.IsPrivate
+                 || isSharedInChat
+                 || (s.CreatedByUser != null && s.CreatedByUser.IsLibraryPublic && !s.CreatedByUser.IsGuestAccount)));
+
+        if (set?.CreatedByUserId is not null && set.CreatedByUserId != UserId)
+        {
+            bool blockedBetween = await Db.UserBlocks.AsNoTracking()
+                .AnyAsync(b => (b.BlockerId == UserId && b.BlockedUserId == set.CreatedByUserId)
+                            || (b.BlockerId == set.CreatedByUserId && b.BlockedUserId == UserId));
+            if (blockedBetween) set = null;
+        }
 
         if (set is null)
         {

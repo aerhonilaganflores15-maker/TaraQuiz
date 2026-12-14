@@ -1,0 +1,385 @@
+@page "/leaderboard"
+@rendermode InteractiveServer
+@using System.Security.Claims
+@inject AuthenticationStateProvider Auth
+@inject SocialService SocialSvc
+@inject NavigationManager Nav
+
+<PageTitle>Leaderboard - TaraQuiz</PageTitle>
+
+<style>
+    .lb-page {
+        max-width: 900px;
+        margin: 0 auto;
+        padding-bottom: 60px;
+        animation: lbIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @@keyframes lbIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .lb-hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        background: linear-gradient(135deg, #f0fdfa 0%, #fff7ed 100%);
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 24px;
+        padding: 22px 26px;
+        margin-bottom: 18px;
+    }
+
+    .lb-hero-left { display: flex; align-items: center; gap: 16px; }
+    .lb-hero h1 { margin: 0 0 4px; font-size: 1.65rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
+    .lb-hero p { margin: 0; color: #475569; font-weight: 600; font-size: 0.92rem; }
+
+    .lb-coins-pill {
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: #fef9c3;
+        border: 2px solid #fde047;
+        color: #854d0e;
+        font-weight: 900;
+        font-size: 0.94rem;
+        white-space: nowrap;
+    }
+
+    .lb-controls {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+    }
+
+    .lb-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .lb-tab {
+        padding: 9px 18px;
+        border-radius: 999px;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        background: #fff;
+        color: #475569;
+        font: inherit;
+        font-size: 0.9rem;
+        font-weight: 800;
+        cursor: pointer;
+        transition: all 0.14s ease;
+    }
+
+    .lb-tab:hover { border-color: #0f766e; color: #0f766e; background: #f0fdfa; }
+    .lb-tab.on { background: #0f766e; border-color: #0f766e; color: #fff; box-shadow: 0 6px 14px rgba(15, 118, 110, 0.22); }
+
+    .lb-subtab {
+        padding: 7px 14px;
+        border-radius: 999px;
+        border: 1.5px solid #cbd5e1;
+        background: #f8fafc;
+        color: #475569;
+        font: inherit;
+        font-size: 0.82rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    .lb-subtab.on { background: #f97316; border-color: #f97316; color: #fff; }
+
+    /* Pinned current user rank */
+    .lb-me-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+        color: #fff;
+        border-radius: 20px;
+        padding: 16px 20px;
+        margin-bottom: 16px;
+        box-shadow: 0 10px 24px rgba(15, 118, 110, 0.22);
+    }
+
+    .lb-me-left { display: flex; align-items: center; gap: 14px; }
+    .lb-me-rank { font-size: 1.5rem; font-weight: 900; min-width: 44px; text-align: center; }
+    .lb-me-meta { font-size: 0.82rem; opacity: 0.9; font-weight: 600; }
+
+    .lb-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .lb-row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 13px 18px;
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 18px;
+        box-shadow: 0 4px 12px rgba(16, 42, 42, 0.04);
+        transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+
+    .lb-row:hover { transform: translateY(-2px); border-color: #99f6e4; }
+    .lb-row.me { background: #f0fdfa; border-color: #0f766e; }
+    .lb-row.top1 { border-color: #f59e0b; background: linear-gradient(90deg, #fffbeb 0%, #ffffff 45%); }
+    .lb-row.top2 { border-color: #94a3b8; background: linear-gradient(90deg, #f8fafc 0%, #ffffff 45%); }
+    .lb-row.top3 { border-color: #d97706; background: linear-gradient(90deg, #fff7ed 0%, #ffffff 45%); }
+
+    .lb-rank {
+        width: 38px;
+        text-align: center;
+        font-weight: 900;
+        font-size: 1.1rem;
+        color: #475569;
+        flex-shrink: 0;
+    }
+
+    .lb-info { flex: 1; min-width: 0; }
+    .lb-name {
+        font-weight: 900;
+        font-size: 0.98rem;
+        color: var(--tz-ink, #102a2a);
+        text-decoration: none !important;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    a.lb-name:hover { color: #0f766e; }
+
+    .lb-sub { font-size: 0.78rem; color: #64748b; font-weight: 600; margin-top: 2px; }
+
+    .lb-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+
+    .lb-xp-badge {
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: #fff7ed;
+        border: 1.5px solid #fed7aa;
+        color: #c2410c;
+        font-weight: 900;
+        font-size: 0.84rem;
+    }
+
+    .lb-streak-tag { font-size: 0.82rem; font-weight: 800; color: #b45309; }
+
+    .lb-more-wrap { text-align: center; margin-top: 18px; }
+
+    .lb-empty {
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-radius: 22px;
+        padding: 36px 20px;
+        text-align: center;
+        color: #64748b;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+    }
+</style>
+
+<div class="lb-page">
+    <section class="lb-hero">
+        <div class="lb-hero-left">
+            <TaraOwlMascot Pose="cheer" Anim="cheer" Size="68" />
+            <div>
+                <h1>🏆 @(L.IsFilipino ? "Leaderboards" : "Leaderboards")</h1>
+                <p>
+                    @(L.IsFilipino
+                        ? "Tingnan kung sino ang nangunguna sa Friends at Global XP rankings!"
+                        : "Track top learners across your Friends circle and the Global community.")
+                </p>
+            </div>
+        </div>
+        <div class="lb-coins-pill">🪙 @_myCoins TaraCoins</div>
+    </section>
+
+    <div class="lb-controls">
+        <div class="lb-tabs" role="tablist">
+            <button type="button" class="lb-tab @(_scope == "friends" ? "on" : "")" @onclick='() => SetScopeAsync("friends")'>
+                👥 @(L.IsFilipino ? "Friends" : "Friends")
+            </button>
+            <button type="button" class="lb-tab @(_scope == "global" ? "on" : "")" @onclick='() => SetScopeAsync("global")'>
+                🌍 @(L.IsFilipino ? "Global" : "Global")
+            </button>
+        </div>
+
+        <div class="lb-tabs">
+            <button type="button" class="lb-subtab @(_period == "weekly" ? "on" : "")" @onclick='() => SetPeriodAsync("weekly")'>
+                ⚡ @(L.IsFilipino ? "Ngayong Linggo (7d)" : "This Week (7d)")
+            </button>
+            <button type="button" class="lb-subtab @(_period == "alltime" ? "on" : "")" @onclick='() => SetPeriodAsync("alltime")'>
+                🏛️ @(L.IsFilipino ? "All-Time" : "All-Time")
+            </button>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="lb-empty">@(L.IsFilipino ? "Kinakalkula ang rankings..." : "Loading rankings...")</div>
+    }
+    else if (_snapshot is not null)
+    {
+        @if (_snapshot.CurrentUserEntry is not null)
+        {
+            var me = _snapshot.CurrentUserEntry;
+            <div class="lb-me-card">
+                <div class="lb-me-left">
+                    <div class="lb-me-rank">#@me.Rank</div>
+                    <UserAvatarFrame Emoji="@me.AvatarEmoji" BgColor="@me.AvatarBg" FrameKey="@me.FrameKey" Size="48" />
+                    <div>
+                        <div style="font-weight:900;font-size:1.05rem;">
+                            @me.DisplayName @(L.IsFilipino ? "(Ikaw)" : "(You)")
+                        </div>
+                        <div class="lb-me-meta">
+                            Lv @me.Level · @me.RankTitle · 🔥 @me.StreakDays d streak
+                        </div>
+                    </div>
+                </div>
+                <div style="font-weight:900;font-size:1.05rem;">
+                    ✨ @me.ScoreXp XP
+                </div>
+            </div>
+        }
+
+        @if (_snapshot.TopEntries.Count == 0 || (_scope == "friends" && _snapshot.TotalRankedUsers <= 1))
+        {
+            <div class="lb-empty">
+                <TaraOwlMascot Pose="wave" Anim="idle" Size="64" />
+                <p style="margin:0;">
+                    @(_scope == "friends"
+                        ? (L.IsFilipino ? "Wala ka pang mutual friends sa leaderboard. Mag-add ng friends sa Profile!" : "Add mutual friends from your Profile to compete on the Friends leaderboard!")
+                        : (L.IsFilipino ? "Wala pang ranked users ngayon." : "No ranked learners yet."))
+                </p>
+                <a class="qz-btn primary" href="/profile">@(L.IsFilipino ? "Maghanap ng Kaibigan" : "Find Friends")</a>
+            </div>
+        }
+
+        @if (_snapshot.TopEntries.Count > 0)
+        {
+            <div class="lb-list">
+                @foreach (var e in _snapshot.TopEntries)
+                {
+                    var rankClass = e.Rank == 1 ? "top1" : e.Rank == 2 ? "top2" : e.Rank == 3 ? "top3" : "";
+                    <article class="lb-row @rankClass @(e.IsCurrentUser ? "me" : "")">
+                        <div class="lb-rank">@RankMedal(e.Rank)</div>
+                        <UserAvatarFrame Emoji="@e.AvatarEmoji" BgColor="@e.AvatarBg" FrameKey="@e.FrameKey" Size="46" />
+                        <div class="lb-info">
+                            @if (e.CanOpenProfile)
+                            {
+                                <a class="lb-name" href="/u/@Uri.EscapeDataString(e.Handle)">
+                                    @e.DisplayName
+                                    @if (e.IsCurrentUser) { <span>(You)</span> }
+                                    @if (e.IsFriend) { <span title="Friend">🤝</span> }
+                                </a>
+                            }
+                            else
+                            {
+                                <span class="lb-name">
+                                    @e.DisplayName
+                                    <span title="Private Profile" style="font-size:0.78rem;color:#94a3b8;">🔒</span>
+                                </span>
+                            }
+                            <div class="lb-sub">Lv @e.Level · @e.RankTitle</div>
+                        </div>
+
+                        <div class="lb-right">
+                            @if (e.StreakDays > 0)
+                            {
+                                <span class="lb-streak-tag">🔥 @e.StreakDays d</span>
+                            }
+                            <span class="lb-xp-badge">✨ @e.ScoreXp XP</span>
+                        </div>
+                    </article>
+                }
+            </div>
+
+            @if (_snapshot.RemainingCount > 0)
+            {
+                <div class="lb-more-wrap">
+                    <button type="button" class="qz-btn ghost" disabled="@_loadingMore" @onclick="LoadMoreAsync">
+                        @(_loadingMore
+                            ? "Loading..."
+                            : (L.IsFilipino
+                                ? $"Ipakita ang {_snapshot.RemainingCount} pang learners"
+                                : $"Show {_snapshot.RemainingCount} more"))
+                    </button>
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    private bool _loading = true;
+    private bool _loadingMore;
+    private string _userId = "";
+    private int _myCoins;
+    private string _scope = "friends";
+    private string _period = "weekly";
+    private int _take = 10;
+    private LeaderboardSnapshot? _snapshot;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await Auth.GetAuthenticationStateAsync();
+        bool isGuest = state.User.HasClaim("tq_guest", "1");
+        _userId = state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
+
+        if (string.IsNullOrWhiteSpace(_userId) || isGuest)
+        {
+            Nav.NavigateTo("/auth?mode=signin&returnUrl=%2Fleaderboard");
+            return;
+        }
+
+        _myCoins = await SocialSvc.GetCoinBalanceAsync(_userId);
+        await LoadLeaderboardAsync();
+        _loading = false;
+    }
+
+    private async Task SetScopeAsync(string scope)
+    {
+        _scope = scope;
+        _take = 10;
+        await LoadLeaderboardAsync();
+    }
+
+    private async Task SetPeriodAsync(string period)
+    {
+        _period = period;
+        _take = 10;
+        await LoadLeaderboardAsync();
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        if (_loadingMore) return;
+        _loadingMore = true;
+        _take += 10;
+        await LoadLeaderboardAsync();
+        _loadingMore = false;
+    }
+
+    private async Task LoadLeaderboardAsync()
+    {
+        _snapshot = await SocialSvc.GetLeaderboardAsync(_userId, _scope, _period, _take);
+    }
+
+    private static string RankMedal(int rank) => rank switch
+    {
+        1 => "🥇",
+        2 => "🥈",
+        3 => "🥉",
+        _ => $"#{rank}"
+    };
+}

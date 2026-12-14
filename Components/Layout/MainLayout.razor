@@ -1,5 +1,6 @@
 @inherits LayoutComponentBase
 @inject CurrentProfile Profiles
+@inject StudyMessagingService MessagingSvc
 
 <style>
     .tz-shell a.tz-pill:hover {
@@ -11,7 +12,6 @@
     .tz-shell a.tz-pill:active {
         transform: translateY(0) scale(0.98);
     }
-
     .tz-streak-btn {
         cursor: pointer;
         font-family: inherit;
@@ -39,8 +39,6 @@
         filter: grayscale(100%) opacity(0.5);
         transition: transform 0.15s ease, filter 0.15s ease;
     }
-
-    /* Interactive hover na katulad ng Duel Room pill */
     .tz-shell .tz-streak-btn:hover {
         transform: translateY(-1px);
     }
@@ -71,9 +69,28 @@
         outline: 2px solid var(--tz-main, #0f766e);
         outline-offset: 2px;
     }
-
     .tz-pill.tz-streak-landed {
         animation: tzStreakLand 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tz-pill.tz-coins-pill {
+        background: #fef9c3;
+        border-color: #fde047;
+        color: #854d0e !important;
+        font-weight: 900;
+    }
+    .tz-nav-badge {
+        margin-left: auto;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: #f97316;
+        color: #fff;
+        font-size: 0.72rem;
+        font-weight: 900;
+    }
+    @@media (max-width: 700px) {
+        .tz-nav { overflow-x: auto; gap: 2px; }
+        .tz-nav a { flex-shrink: 0; padding: 8px 8px; }
+        .tz-nav-badge { margin-left: 0; font-size: 0.65rem; padding: 0 5px; }
     }
     @@keyframes tzFlameGlow {
         from { transform: scale(1) rotate(-3deg); }
@@ -94,6 +111,18 @@
             <NavLink href="library"><i>📚</i><span>@L["layout.library"]</span></NavLink>
             <NavLink href="reviewers"><i>📖</i><span>@L["layout.reviewers"]</span></NavLink>
             <NavLink href="duel"><i>⚔️</i><span>@L["layout.duel"]</span></NavLink>
+            @if (_p.IsAuthenticated)
+            {
+                <NavLink href="chat">
+                    <i>💬</i>
+                    <span>Chat</span>
+                    @if (_unreadChat > 0)
+                    {
+                        <span class="tz-nav-badge">@_unreadChat</span>
+                    }
+                </NavLink>
+                <NavLink href="leaderboard"><i>🏆</i><span>Ranks</span></NavLink>
+            }
             <NavLink href="profile"><i>👤</i><span>@L["layout.profile"]</span></NavLink>
         </nav>
         <div class="tz-side-actions">
@@ -114,6 +143,9 @@
                     <span class="tz-streak-flame" aria-hidden="true">🔥</span>
                     <span class="tz-streak-text">@StreakTextOnly</span>
                 </button>
+                <a class="tz-pill tz-coins-pill" href="leaderboard" title="TaraCoins & Leaderboard">
+                    🪙 @_p.TaraCoins
+                </a>
             }
             else
             {
@@ -137,6 +169,8 @@
                     {
                         <small><b>@DisplayName</b><br />@_p.Email</small>
                         <a href="profile">@L["layout.myprofile"]</a>
+                        <a href="chat">💬 Study Chat</a>
+                        <a href="leaderboard">🏆 Leaderboard</a>
                         <a href="settings">@L["layout.settings"]</a>
                         <form action="/auth/logout" method="post">
                             <AntiforgeryToken />
@@ -177,10 +211,15 @@
 
 @code {
     private ProfileInfo _p = new();
+    private int _unreadChat;
 
     protected override async Task OnInitializedAsync()
     {
         _p = await Profiles.GetAsync();
+        if (_p.IsAuthenticated && !string.IsNullOrWhiteSpace(_p.UserId))
+        {
+            _unreadChat = await MessagingSvc.GetUnreadCountAsync(_p.UserId);
+        }
     }
 
     private string DisplayName =>

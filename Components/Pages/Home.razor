@@ -8,6 +8,7 @@
 @inject ProgressService Progress
 @inject AiQuizGeneratorService AiGen
 @inject AiProviderRouter AiRouter
+@inject SocialService SocialSvc
 @inject PersistentComponentState ApplicationState
 @implements IDisposable
 
@@ -288,6 +289,121 @@
         0%   { transform: translateX(-80%); }
         100% { transform: translateX(240%); }
     }
+    /* Batch 10 Discovery Rows */
+    .hm-disc-wrap {
+        margin-top: 24px;
+    }
+    .hm-disc-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+    }
+    .hm-disc-head h2 {
+        margin: 0;
+        font-size: 1.16rem;
+        font-weight: 900;
+        color: var(--tz-ink, #102a2a);
+    }
+    .hm-disc-more {
+        font-size: 0.84rem;
+        font-weight: 800;
+        color: var(--tz-main, #0f766e) !important;
+        text-decoration: none !important;
+    }
+    .hm-disc-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+        gap: 12px;
+    }
+    .hm-disc-card {
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+        background: #fff;
+        border: 1.5px solid var(--tz-line, #dcebe7);
+        border-left: 6px solid var(--spine-color, #0f766e);
+        border-radius: 18px;
+        padding: 15px 16px;
+        cursor: pointer;
+        box-shadow: 0 5px 14px rgba(16, 42, 42, 0.04);
+        transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .hm-disc-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--tz-main, #0f766e);
+        box-shadow: 0 12px 24px rgba(15, 118, 110, 0.12);
+    }
+    .hm-disc-title {
+        font-size: 1.02rem;
+        font-weight: 900;
+        color: var(--tz-ink, #102a2a);
+        line-height: 1.28;
+    }
+    .hm-disc-meta {
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #64748b;
+        margin-top: 2px;
+    }
+    .hm-disc-owner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 8px;
+        border-top: 1px solid #eef5f3;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #334155;
+    }
+    .hm-disc-owner-left {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+    }
+    .hm-disc-owner-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .hm-disc-empty {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        background: #ffffff;
+        border: 1.5px dashed #cbd5e1;
+        border-radius: 18px;
+        padding: 14px 18px;
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: #64748b;
+    }
+    .hm-disc-quiz-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        border: 1.5px solid #dcebe7;
+        border-radius: 14px;
+        background: #f9fcfb;
+        text-decoration: none !important;
+        color: var(--tz-ink, #102a2a) !important;
+        transition: all 0.14s ease;
+    }
+    .hm-disc-quiz-item:hover {
+        border-color: #0f766e;
+        background: #f0fdfa;
+    }
+
     @@media (prefers-reduced-motion: reduce) {
         .tz-modal-backdrop, .tz-modal-card, .hm-gen-modal-bg, .hm-gen-modal-card, .hm-fly-runner, .hm-fly-fill {
             animation: none;
@@ -430,6 +546,101 @@
                     }
                 </div>
             }
+
+            @if (_p.IsAuthenticated)
+            {
+                <div class="hm-disc-wrap">
+                    <div class="hm-disc-head">
+                        <h2>👥 @(L.IsFilipino ? "Subjects na inaral ng friends mo recently" : "Subjects your friends studied recently")</h2>
+                        <a class="hm-disc-more" href="/profile">@(L.IsFilipino ? "Find Friends →" : "Find Friends →")</a>
+                    </div>
+                    @if (_friendDiscovery.Count == 0)
+                    {
+                        <div class="hm-disc-empty">
+                            <span>
+                                @(L.IsFilipino
+                                    ? "Wala pang public friend subjects sa ngayon. Mag-follow ng friends na naka-Public Library!"
+                                    : "Follow mutual friends with Public Libraries to discover subjects they studied recently.")
+                            </span>
+                            <a class="qz-btn ghost" href="/profile">🔍 @(L.IsFilipino ? "Hanap Kaibigan" : "Find Friends")</a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="hm-disc-grid">
+                            @foreach (var d in _friendDiscovery)
+                            {
+                                <button type="button"
+                                        class="hm-disc-card"
+                                        style="--spine-color:@d.SubjectColor"
+                                        @onclick="() => _activeDiscovery = d">
+                                    <div>
+                                        <div class="hm-disc-title">@d.SubjectName</div>
+                                        <div class="hm-disc-meta">@d.QuizCount quizzes · @d.QuestionCount Qs</div>
+                                    </div>
+                                    <div class="hm-disc-owner">
+                                        <span class="hm-disc-owner-left">
+                                            <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
+                                            <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
+                                        </span>
+                                        <span style="color:#0f766e;flex-shrink:0;">Play →</span>
+                                    </div>
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="hm-disc-wrap">
+                <div class="hm-disc-head">
+                    <h2>🔥 @(L.IsFilipino ? "Mga sikat na subjects kamakailan" : "Subjects popular recently")</h2>
+                    @if (_p.IsAuthenticated)
+                    {
+                        <a class="hm-disc-more" href="/leaderboard">🏆 Leaderboard →</a>
+                    }
+                </div>
+                @if (_popularDiscovery.Count == 0)
+                {
+                    <div class="hm-disc-empty">
+                        <span>
+                            @(L.IsFilipino
+                                ? "Wala pang naka-publish na Public Libraries. I-open ang sa'yo sa Settings!"
+                                : "No public libraries published yet. Turn on Public Library in Settings to share yours!")
+                        </span>
+                        @if (_p.IsAuthenticated)
+                        {
+                            <a class="qz-btn ghost" href="/settings">⚙️ Settings</a>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="hm-disc-grid">
+                        @foreach (var d in _popularDiscovery)
+                        {
+                            <button type="button"
+                                    class="hm-disc-card"
+                                    style="--spine-color:@d.SubjectColor"
+                                    @onclick="() => _activeDiscovery = d">
+                                <div>
+                                    <div class="hm-disc-title">@d.SubjectName</div>
+                                    <div class="hm-disc-meta">
+                                        @d.QuizCount quizzes · @d.QuestionCount Qs@(d.StudiedCount > 0 ? $" · 🔥 {d.StudiedCount} plays" : "")
+                                    </div>
+                                </div>
+                                <div class="hm-disc-owner">
+                                    <span class="hm-disc-owner-left">
+                                        <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
+                                        <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
+                                    </span>
+                                    <span style="color:#0f766e;flex-shrink:0;">Browse →</span>
+                                </div>
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
         </section>
 
         <aside class="tz-panel">
@@ -794,6 +1005,55 @@
     </div>
 }
 
+@if (_activeDiscovery is not null)
+{
+    <div class="tz-modal-backdrop" @onclick="() => _activeDiscovery = null">
+        <div class="tz-modal-card" @onclick:stopPropagation="true">
+            <div class="tz-modal-head">
+                <div style="display:flex;align-items:center;gap:12px;">
+                    <UserAvatarFrame Emoji="@_activeDiscovery.OwnerAvatarEmoji"
+                                     BgColor="@_activeDiscovery.OwnerAvatarBg"
+                                     FrameKey="@_activeDiscovery.OwnerFrameKey"
+                                     Size="44" />
+                    <div>
+                        <h3 style="margin:0;font-size:1.18rem;font-weight:900;color:var(--tz-ink,#102a2a);">
+                            @_activeDiscovery.SubjectName
+                        </h3>
+                        <p style="margin:2px 0 0;font-size:0.84rem;color:#64748b;font-weight:700;">
+                            by <a href="/u/@Uri.EscapeDataString(_activeDiscovery.OwnerHandle)" style="color:#0f766e;">@_activeDiscovery.OwnerDisplayName</a>
+                            · @_activeDiscovery.QuizCount quizzes
+                        </p>
+                    </div>
+                </div>
+                <button type="button" class="tz-modal-close" @onclick="() => _activeDiscovery = null" aria-label="Close">✕</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow-y:auto;">
+                @foreach (var q in _activeDiscovery.Quizzes)
+                {
+                    <a class="hm-disc-quiz-item" href="/play/@q.QuizId">
+                        <div style="min-width:0;">
+                            <div style="font-weight:800;color:var(--tz-ink,#102a2a);">@q.Title</div>
+                            @if (!string.IsNullOrWhiteSpace(q.TopicName))
+                            {
+                                <div style="font-size:0.78rem;color:#64748b;font-weight:600;">@q.TopicName</div>
+                            }
+                        </div>
+                        <span style="font-weight:900;color:#0f766e;white-space:nowrap;">▶ Play (@q.QuestionCount)</span>
+                    </a>
+                }
+            </div>
+            <div class="tz-modal-actions">
+                <a class="qz-btn ghost" href="/u/@Uri.EscapeDataString(_activeDiscovery.OwnerHandle)">
+                    @(L.IsFilipino ? "Tingnan ang Profile" : "View Profile")
+                </a>
+                <button type="button" class="tz-modal-btn-ghost" @onclick="() => _activeDiscovery = null">
+                    @(L.IsFilipino ? "Isara" : "Close")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     [SupplyParameterFromQuery(Name = "chat")] public string? ChatParam { get; set; }
     [SupplyParameterFromQuery(Name = "openStreak")] public string? OpenStreakParam { get; set; }
@@ -821,11 +1081,16 @@
         LeitnerBreakdown? Leitner = null,
         int AiRemaining = 0,
         int AiLimit = 0,
-        bool AiQuotaLoaded = false);
+        bool AiQuotaLoaded = false,
+        List<DiscoverySubjectRow>? FriendDiscovery = null,
+        List<DiscoverySubjectRow>? PopularDiscovery = null);
 
     private ProfileInfo _p = new();
     private bool _ready;
     private List<HomeSubject> _subjects = new();
+    private List<DiscoverySubjectRow> _friendDiscovery = new();
+    private List<DiscoverySubjectRow> _popularDiscovery = new();
+    private DiscoverySubjectRow? _activeDiscovery;
     private List<WeakTopicInfo> _weakTopics = new();
     private List<ExamPlanInfo> _examPlans = new();
     private List<SmartReviewSubjectInfo> _subjectStatuses = new();
@@ -857,7 +1122,8 @@
             {
                 ApplicationState.PersistAsJson(PersistKey, new PersistedHomeState(
                     _p, _subjects, _weakTopics, _examPlans, _subjectStatuses, _smartReview, _progress,
-                    _dailyGoal, _leitner, _aiRemaining, _aiLimit, _aiQuotaLoaded));
+                    _dailyGoal, _leitner, _aiRemaining, _aiLimit, _aiQuotaLoaded,
+                    _friendDiscovery, _popularDiscovery));
             }
             return Task.CompletedTask;
         });
@@ -876,6 +1142,8 @@
             _aiRemaining = restored.AiRemaining;
             _aiLimit = restored.AiLimit;
             _aiQuotaLoaded = restored.AiQuotaLoaded;
+            _friendDiscovery = restored.FriendDiscovery ?? new();
+            _popularDiscovery = restored.PopularDiscovery ?? new();
             _ready = true;
             return;
         }
@@ -928,7 +1196,10 @@
         {
             _progress = await Progress.GetSummaryAsync(_p.UserId, L.IsFilipino);
             _dailyGoal = await Progress.GetDailyGoalSnapshotAsync(_p.UserId);
+            _friendDiscovery = await SocialSvc.GetFriendRecentSubjectsAsync(_p.UserId, 6);
         }
+
+        _popularDiscovery = await SocialSvc.GetPopularPublicSubjectsAsync(_p.IsAuthenticated ? _p.UserId : null, 6);
 
         var examMap = _examPlans
             .Where(p => p.SubjectId.HasValue)
