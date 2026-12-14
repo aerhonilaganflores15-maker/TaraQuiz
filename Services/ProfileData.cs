@@ -7,7 +7,7 @@ namespace TaraQuiz.Services;
 public sealed record AvatarOption(string Key, string Emoji, string Color);
 public sealed record CountryOption(string Code, string Name);
 
-/// <summary>Everything a person can pick on the Edit profile page.</summary>
+/// <summary>Avatars and countries people can pick on the Edit profile page.</summary>
 public static class ProfileOptions
 {
     // Avatars are presets for now. The key is saved in ApplicationUser.AvatarUrl as "preset:owl".
@@ -20,7 +20,6 @@ public static class ProfileOptions
     };
 
     public const string AvatarPrefix = "preset:";
-
     public static string ToStoredAvatar(string key) => AvatarPrefix + key;
 
     /// <summary>Turns the saved text ("preset:fox") into an avatar, or null if there is none.</summary>
@@ -56,10 +55,10 @@ public static class ProfileOptions
 
 public sealed record ProfileView(
     string UserId, string? Nickname, string? FullName, string? Level, string? Grade,
-    string? Country, string? Avatar, bool IsPrivate);
+    string? Country, string? Avatar, bool IsPrivate,
+    bool IsLibraryPublic = false, int TaraCoins = 0, string EquippedFrameKey = "common");
 
 public sealed record CompletedQuiz(int QuizId, string Title, string? Subject, string? Topic, int Count, decimal Best, DateTime? Last);
-
 public sealed record HistoryRow(int AttemptId, string? QuizTitle, decimal Score, int Seconds, DateTime? CompletedAt, int Correct, int Total, int? QuizId = null);
 
 /// <summary>What the Edit profile form sends.</summary>
@@ -74,22 +73,35 @@ public enum ProfileSaveResult { Ok, NicknameShort, NicknameChars, NicknameTaken,
 public class ProfileService
 {
     private readonly IServiceScopeFactory _scopes;
-
     public ProfileService(IServiceScopeFactory scopes) => _scopes = scopes;
 
     public virtual async Task<ProfileView?> GetProfileAsync(string userId)
     {
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-
         var u = await db.Users.AsNoTracking()
             .Where(x => x.Id == userId)
-            .Select(x => new { x.Id, x.Nickname, x.FullName, x.EducationLevel, x.GradeOrYear, x.Country, x.AvatarUrl, x.IsProfilePrivate })
+            .Select(x => new
+            {
+                x.Id,
+                x.Nickname,
+                x.FullName,
+                x.EducationLevel,
+                x.GradeOrYear,
+                x.Country,
+                x.AvatarUrl,
+                x.IsProfilePrivate,
+                x.IsLibraryPublic,
+                x.TaraCoins,
+                x.EquippedFrameKey
+            })
             .FirstOrDefaultAsync();
-
         return u is null
             ? null
-            : new ProfileView(u.Id, u.Nickname, u.FullName, u.EducationLevel, u.GradeOrYear, u.Country, u.AvatarUrl, u.IsProfilePrivate);
+            : new ProfileView(
+                u.Id, u.Nickname, u.FullName, u.EducationLevel, u.GradeOrYear, u.Country, u.AvatarUrl,
+                u.IsProfilePrivate, u.IsLibraryPublic, u.TaraCoins,
+                string.IsNullOrWhiteSpace(u.EquippedFrameKey) ? "common" : u.EquippedFrameKey);
     }
 
     /// <summary>The user's own quizzes that they finished at least once.</summary>
@@ -105,7 +117,6 @@ public class ProfileService
             .ToListAsync();
 
         var ids = groups.Select(g => g.QuizId).ToList();
-
         var sets = await db.QuestionSets.AsNoTracking()
             .Where(q => ids.Contains(q.Id) && q.CreatedByUserId == userId)
             .Select(q => new

@@ -20,7 +20,9 @@ public sealed class ProfileInfo
     public bool ShowFloatingAi { get; init; } = true;
     public int DailyGoalTarget { get; init; } = 15;
     public bool EmailRemindersEnabled { get; init; }
-
+    public bool IsLibraryPublic { get; init; }
+    public int TaraCoins { get; init; }
+    public string EquippedFrameKey { get; init; } = "common";
 }
 
 public sealed class CurrentProfile
@@ -45,6 +47,7 @@ public sealed class CurrentProfile
     private async Task<ProfileInfo> LoadAsync()
     {
         var ctx = _http.HttpContext;
+
         if (ctx?.User.Identity?.IsAuthenticated == true)
         {
             var user = await _users.GetUserAsync(ctx.User);
@@ -52,7 +55,6 @@ public sealed class CurrentProfile
             {
                 int displayStreak = 0;
                 bool activeToday = false;
-
                 if (!user.IsGuestAccount)
                 {
                     var snap = await _progress.GetStreakSnapshotAsync(user.Id);
@@ -76,7 +78,10 @@ public sealed class CurrentProfile
                     AvatarUrl = user.AvatarUrl,
                     ShowFloatingAi = user.ShowFloatingAi,
                     DailyGoalTarget = Math.Clamp(user.DailyGoalTarget, 5, 100),
-                    EmailRemindersEnabled = user.EmailRemindersEnabled
+                    EmailRemindersEnabled = user.EmailRemindersEnabled,
+                    IsLibraryPublic = user.IsLibraryPublic,
+                    TaraCoins = user.TaraCoins,
+                    EquippedFrameKey = string.IsNullOrWhiteSpace(user.EquippedFrameKey) ? "common" : user.EquippedFrameKey
                 };
             }
         }
@@ -91,7 +96,8 @@ public sealed class CurrentProfile
                 Nickname = guest.Nickname,
                 EducationLevel = guest.EducationLevel,
                 GradeOrYear = guest.GradeOrYear,
-                ShowFloatingAi = true
+                ShowFloatingAi = true,
+                EquippedFrameKey = "common"
             };
     }
 }

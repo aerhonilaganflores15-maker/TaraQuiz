@@ -5,6 +5,7 @@ using TaraQuiz.Components;
 using TaraQuiz.Data;
 using TaraQuiz;
 using TaraQuiz.Services;
+
 System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 
 var builder = WebApplication.CreateBuilder(args);
@@ -60,12 +61,21 @@ builder.Services.AddScoped<AiQuizGeneratorService>();
 builder.Services.AddScoped<StudyChatSession>();
 builder.Services.AddScoped<StudyChatService>();
 
+// Social, Safe Study Chat, Leaderboards & TaraCoins (Batch 10)
+builder.Services.Configure<SocialSettings>(builder.Configuration.GetSection("Social"));
+builder.Services.Configure<DuelRewardSettings>(builder.Configuration.GetSection("Duels"));
+builder.Services.AddSingleton<SocialService>();
+builder.Services.AddSingleton<StudyMessagingService>();
+
 // Live Multiplayer Duel coordinator (Batch 6)
 builder.Services.AddSingleton<DuelService>();
+
 // Auto-purge idle (>24h) Guest accounts (Batch 8D)
 builder.Services.AddHostedService<GuestCleanupService>();
+
 // Daily Email Study Reminders (Batch 9B)
 builder.Services.AddHostedService<StudyReminderService>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -88,12 +98,13 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseStaticFiles();
+
 app.UseAuthentication();
 app.UseAuthorization();
 
 // Pages that need an account. A guest who opens them is sent to the sign in page.
 // Add or remove names here (start of the address, lower case).
-var pagesThatNeedAnAccount = new[] { "/duel", "/profile", "/review", "/exam" };
+var pagesThatNeedAnAccount = new[] { "/duel", "/profile", "/review", "/exam", "/chat", "/leaderboard" };
 var pagesThatNeedSession = new[] { "/library", "/reviewers", "/create-reviewer" };
 
 app.Use(async (context, next) =>
@@ -104,6 +115,7 @@ app.Use(async (context, next) =>
 
     var needsAccount = pagesThatNeedAnAccount.Any(p =>
         path.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase));
+
     if (needsAccount && (!isAuthed || isGuest))
     {
         var back = Uri.EscapeDataString(path + context.Request.QueryString);
@@ -113,6 +125,7 @@ app.Use(async (context, next) =>
 
     var needsSession = pagesThatNeedSession.Any(p =>
         path.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase));
+
     if (needsSession && !isAuthed)
     {
         var back = Uri.EscapeDataString(path + context.Request.QueryString);
