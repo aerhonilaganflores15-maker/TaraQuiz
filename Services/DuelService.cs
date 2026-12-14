@@ -32,6 +32,20 @@ public sealed record DuelQuizOption(
     string? Topic,
     int QuestionCount);
 
+public sealed record DuelSubjectOption(
+    int SubjectId,
+    string SubjectName,
+    string SubjectColor,
+    int QuizCount,
+    int McQuestionCount);
+
+public sealed record DuelMissedQuestionSnapshot(
+    int QuestionId,
+    string Text,
+    string? YourAnswerText,
+    string CorrectAnswerText,
+    string? Explanation);
+
 public sealed record DuelOpenLobbySummary(
     string RoomCode,
     string HostName,
@@ -123,7 +137,13 @@ public sealed record DuelRoomSnapshot(
     int RematchWaitingCount,
     List<string> RematchWaitingNames,
     DuelQuestionSnapshot? CurrentQuestion,
-    List<DuelPlayerSnapshot> Players);
+    List<DuelPlayerSnapshot> Players,
+    int DbRoomId,
+    int? SubjectId,
+    string? SubjectName,
+    int RequestedQuestionCount,
+    int MyAnsweredCount,
+    List<DuelMissedQuestionSnapshot> MyMissedQuestions);
 
 internal sealed class LiveDuelChoice
 {
@@ -180,9 +200,14 @@ internal sealed class LiveDuelRoom
     public string Status { get; set; } = "lobby"; // "lobby" | "playing" | "finished"
 
     public int QuizSetId { get; set; }
+    public int? SubjectId { get; set; }
+    public string? SubjectName { get; set; }
+    public int RequestedQuestionCount { get; set; } = 10;
     public string QuizTitle { get; set; } = string.Empty;
     public string? QuizSubject { get; set; }
     public List<LiveDuelQuestion> Questions { get; set; } = new();
+    public int QuestionsSeenCount { get; set; }
+    public Dictionary<int, Dictionary<string, (string? AnswerText, bool IsCorrect)>> MatchAnswers { get; } = new();
 
     public List<LiveDuelPlayer> Players { get; } = new();
     public int CurrentIndex { get; set; }
@@ -224,15 +249,17 @@ public sealed class DuelService : IDisposable
     private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     private readonly IServiceScopeFactory _scopes;
+    private readonly SocialService _social;
     private readonly ConcurrentDictionary<string, LiveDuelRoom> _rooms = new(StringComparer.OrdinalIgnoreCase);
     private readonly Timer _ticker;
     private int _tickBusy;
 
     public event Action<string>? RoomUpdated;
 
-    public DuelService(IServiceScopeFactory scopes)
+    public DuelService(IServiceScopeFactory scopes, SocialService social)
     {
         _scopes = scopes;
+        _social = social;
         _ticker = new Timer(_ => _ = TickRoomsAsync(), null, TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(200));
     }
 
@@ -263,6 +290,42 @@ public sealed class DuelService : IDisposable
                 q.Topic != null ? q.Topic.Name : null,
                 q.Questions.Count))
             .ToListAsync();
+    }
+
+    public async Task<List<DuelSubjectOption>> GetHostSubjectsAsync(string userId)
+    {
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var rows = await db.Questions
+            .AsNoTracking()
+            .Where(q => q.QuestionSet != null
+                        && q.QuestionSet.CreatedByUserId == userId
+                        && q.Topic != null
+                        && q.Topic.Subject != null
+                        && q.Type == QuestionType.MultipleChoice
+                        && q.Choices.Count >= 2
+                        && q.Choices.Any(c => c.IsCorrect))
+            .Select(q => new
+            {
+                SubjectId = q.Topic!.SubjectId,
+                SubjectName = q.Topic.Subject!.Name,
+                SubjectColor = q.Topic.Subject.Color ?? "#0f766e",
+                QuizId = q.QuestionSetId ?? 0
+            })
+            .ToListAsync();
+
+        return rows
+            .GroupBy(r => new { r.SubjectId, r.SubjectName, r.SubjectColor })
+            .Select(g => new DuelSubjectOption(
+                g.Key.SubjectId,
+                g.Key.SubjectName,
+                g.Key.SubjectColor,
+                g.Select(x => x.QuizId).Where(id => id > 0).Distinct().Count(),
+                g.Count()))
+            .OrderByDescending(s => s.McQuestionCount)
+            .ThenBy(s => s.SubjectName, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
     }
 
     public List<DuelOpenLobbySummary> GetOpenLobbySummaries()
@@ -373,21 +436,74 @@ public sealed class DuelService : IDisposable
     // Room Lifecycle (Create, Join, Leave, Settings, Ready, Start, Rematch)
     // -----------------------------------------------------------------------
 
-    public async Task<DuelActionResult> CreateRoomAsync(string userId, int quizSetId, int maxPlayers, string mode)
+    public async Task<DuelActionResult> CreateRoomAsync(
+        string userId,
+        int quizSetId,
+        int maxPlayers,
+        string mode,
+        int? subjectId = null,
+        int questionCount = 10)
     {
         maxPlayers = maxPlayers == 4 ? 4 : 2;
         mode = string.Equals(mode, "steal", StringComparison.OrdinalIgnoreCase) ? "steal" : "race";
+        questionCount = Math.Clamp(questionCount, 1, 50);
 
-        var loaded = await LoadQuizForDuelAsync(userId, quizSetId);
-        if (loaded is null)
-            return new DuelActionResult(false, Error: "Please pick one of your quizzes with at least 1 question.");
+        var (createdToday, dailyLimit) = await _social.GetDailyDuelRoomUsageAsync(userId);
+        if (createdToday >= dailyLimit)
+        {
+            return new DuelActionResult(
+                false,
+                Error: $"Daily host limit reached ({createdToday}/{dailyLimit} rooms today). You can still join friends' rooms using a code!");
+        }
+
+        int resolvedQuizSetId;
+        int? resolvedSubjectId = null;
+        string? resolvedSubjectName = null;
+        string resolvedTitle;
+        string? resolvedQuizSubject;
+        List<LiveDuelQuestion> questions;
+        int requestedCount;
+
+        if (subjectId.HasValue && subjectId.Value > 0)
+        {
+            var subLoaded = await LoadSubjectPoolForDuelAsync(userId, subjectId.Value, questionCount);
+            if (subLoaded is null)
+                return new DuelActionResult(false, Error: "No Multiple Choice questions found under that subject yet.");
+
+            resolvedQuizSetId = 0;
+            resolvedSubjectId = subLoaded.Value.SubjectId;
+            resolvedSubjectName = subLoaded.Value.SubjectName;
+            resolvedTitle = $"{subLoaded.Value.SubjectName} · Mixed MC";
+            resolvedQuizSubject = subLoaded.Value.SubjectName;
+            questions = subLoaded.Value.Questions;
+            requestedCount = questionCount;
+        }
+        else
+        {
+            var loaded = await LoadQuizForDuelAsync(userId, quizSetId);
+            if (loaded is null)
+                return new DuelActionResult(false, Error: "Please pick one of your quizzes with at least 1 question.");
+
+            resolvedQuizSetId = loaded.Value.QuizSetId;
+            resolvedTitle = loaded.Value.Title;
+            resolvedQuizSubject = loaded.Value.Subject;
+            questions = loaded.Value.Questions;
+            requestedCount = questions.Count;
+        }
 
         var playerInfo = await LoadPlayerInfoAsync(userId);
         if (playerInfo is null)
             return new DuelActionResult(false, Error: "Account profile not found.");
 
         var code = await GenerateUniqueRoomCodeAsync();
-        var dbRoomId = await CreateDbRoomAndHostAsync(code, userId, maxPlayers, mode);
+        var dbRoomId = await CreateDbRoomAndHostAsync(
+            code,
+            userId,
+            maxPlayers,
+            mode,
+            resolvedSubjectId,
+            resolvedSubjectName,
+            questions.Count);
 
         var room = new LiveDuelRoom
         {
@@ -397,10 +513,13 @@ public sealed class DuelService : IDisposable
             MaxPlayers = maxPlayers,
             Mode = mode,
             Status = "lobby",
-            QuizSetId = loaded.Value.QuizSetId,
-            QuizTitle = loaded.Value.Title,
-            QuizSubject = loaded.Value.Subject,
-            Questions = loaded.Value.Questions,
+            QuizSetId = resolvedQuizSetId,
+            SubjectId = resolvedSubjectId,
+            SubjectName = resolvedSubjectName,
+            RequestedQuestionCount = requestedCount,
+            QuizTitle = resolvedTitle,
+            QuizSubject = resolvedQuizSubject,
+            Questions = questions,
             LastActivityUtc = DateTime.UtcNow
         };
         room.Players.Add(new LiveDuelPlayer
@@ -602,7 +721,14 @@ public sealed class DuelService : IDisposable
         await UpsertDbPlayerAsync(dbRoomId, code, userId, "FFA", newReady, currentScore);
     }
 
-    public async Task<DuelActionResult> UpdateSettingsAsync(string rawCode, string hostUserId, int quizSetId, int maxPlayers, string mode)
+    public async Task<DuelActionResult> UpdateSettingsAsync(
+        string rawCode,
+        string hostUserId,
+        int quizSetId,
+        int maxPlayers,
+        string mode,
+        int? subjectId = null,
+        int? questionCount = null)
     {
         var code = NormalizeCode(rawCode);
         if (!_rooms.TryGetValue(code, out var room))
@@ -611,18 +737,43 @@ public sealed class DuelService : IDisposable
         maxPlayers = maxPlayers == 4 ? 4 : 2;
         mode = string.Equals(mode, "steal", StringComparison.OrdinalIgnoreCase) ? "steal" : "race";
 
-        (int QuizSetId, string Title, string? Subject, List<LiveDuelQuestion> Questions)? reloaded = null;
         int currentQuizId;
-        lock (room.Sync) currentQuizId = room.QuizSetId;
-
-        if (quizSetId != currentQuizId)
+        int? currentSubjectId;
+        int currentReqCount;
+        lock (room.Sync)
         {
-            reloaded = await LoadQuizForDuelAsync(hostUserId, quizSetId);
-            if (reloaded is null)
+            currentQuizId = room.QuizSetId;
+            currentSubjectId = room.SubjectId;
+            currentReqCount = room.RequestedQuestionCount;
+        }
+
+        int targetCount = questionCount.HasValue
+            ? Math.Clamp(questionCount.Value, 1, 50)
+            : Math.Clamp(currentReqCount, 1, 50);
+
+        (int QuizSetId, string Title, string? Subject, List<LiveDuelQuestion> Questions)? reloadedQuiz = null;
+        (int SubjectId, string SubjectName, List<LiveDuelQuestion> Questions)? reloadedSubject = null;
+
+        if (subjectId.HasValue && subjectId.Value > 0)
+        {
+            if (currentSubjectId != subjectId.Value || currentQuizId != 0 || currentReqCount != targetCount)
+            {
+                reloadedSubject = await LoadSubjectPoolForDuelAsync(hostUserId, subjectId.Value, targetCount);
+                if (reloadedSubject is null)
+                    return new DuelActionResult(false, Error: "Selected subject has no Multiple Choice questions.");
+            }
+        }
+        else if (quizSetId > 0 && (quizSetId != currentQuizId || currentSubjectId.HasValue))
+        {
+            reloadedQuiz = await LoadQuizForDuelAsync(hostUserId, quizSetId);
+            if (reloadedQuiz is null)
                 return new DuelActionResult(false, Error: "Selected quiz has no questions.");
         }
 
         int dbRoomId;
+        int? dbSubjId;
+        string? dbSubjName;
+        int dbQCount;
 
         lock (room.Sync)
         {
@@ -639,17 +790,34 @@ public sealed class DuelService : IDisposable
             room.LastActivityUtc = DateTime.UtcNow;
             dbRoomId = room.DbRoomId;
 
-            if (reloaded is not null)
+            if (reloadedSubject is not null)
             {
-                room.QuizSetId = reloaded.Value.QuizSetId;
-                room.QuizTitle = reloaded.Value.Title;
-                room.QuizSubject = reloaded.Value.Subject;
-                room.Questions = reloaded.Value.Questions;
+                room.QuizSetId = 0;
+                room.SubjectId = reloadedSubject.Value.SubjectId;
+                room.SubjectName = reloadedSubject.Value.SubjectName;
+                room.RequestedQuestionCount = targetCount;
+                room.QuizTitle = $"{reloadedSubject.Value.SubjectName} · Mixed MC";
+                room.QuizSubject = reloadedSubject.Value.SubjectName;
+                room.Questions = reloadedSubject.Value.Questions;
             }
+            else if (reloadedQuiz is not null)
+            {
+                room.QuizSetId = reloadedQuiz.Value.QuizSetId;
+                room.SubjectId = null;
+                room.SubjectName = null;
+                room.RequestedQuestionCount = reloadedQuiz.Value.Questions.Count;
+                room.QuizTitle = reloadedQuiz.Value.Title;
+                room.QuizSubject = reloadedQuiz.Value.Subject;
+                room.Questions = reloadedQuiz.Value.Questions;
+            }
+
+            dbSubjId = room.SubjectId;
+            dbSubjName = room.SubjectName;
+            dbQCount = room.Questions.Count;
         }
 
         NotifyRoom(code);
-        await UpdateDbRoomSettingsAsync(dbRoomId, maxPlayers, mode);
+        await UpdateDbRoomSettingsAsync(dbRoomId, maxPlayers, mode, dbSubjId, dbSubjName, dbQCount);
         return new DuelActionResult(true, code);
     }
 
@@ -687,6 +855,8 @@ public sealed class DuelService : IDisposable
             room.RematchRoomCreated = false;
             room.Status = "playing";
             room.CurrentIndex = 0;
+            room.QuestionsSeenCount = 0;
+            room.MatchAnswers.Clear();
             room.LastActivityUtc = DateTime.UtcNow;
             BeginQuestionLocked(room);
 
@@ -876,6 +1046,13 @@ public sealed class DuelService : IDisposable
                 }
             }
 
+            if (!room.MatchAnswers.TryGetValue(room.CurrentIndex, out var qAnsMap))
+            {
+                qAnsMap = new Dictionary<string, (string? AnswerText, bool IsCorrect)>();
+                room.MatchAnswers[room.CurrentIndex] = qAnsMap;
+            }
+            qAnsMap[userId] = (trimmedText, isCorrect);
+
             newTotalScore = player.Score;
         }
 
@@ -932,6 +1109,10 @@ public sealed class DuelService : IDisposable
         string hostId;
         int maxPlayers;
         string mode;
+        int? subjectId;
+        string? subjectName;
+        int reqCount;
+        int qCount;
 
         lock (room.Sync)
         {
@@ -947,13 +1128,18 @@ public sealed class DuelService : IDisposable
             hostId = room.HostUserId;
             maxPlayers = room.MaxPlayers;
             mode = room.Mode;
+            subjectId = room.SubjectId;
+            subjectName = room.SubjectName;
+            reqCount = room.RequestedQuestionCount;
+            qCount = room.Questions.Count;
         }
 
         int createdDbId = 0;
         if (needDbRoom)
-            createdDbId = await CreateDbRoomOnlyAsync(code, hostId, maxPlayers, mode);
+            createdDbId = await CreateDbRoomOnlyAsync(code, hostId, maxPlayers, mode, subjectId, subjectName, qCount);
 
         int activeDbRoomId;
+        bool transitionedToLobby = false;
         lock (room.Sync)
         {
             var me = room.Players.FirstOrDefault(p => p.UserId == userId);
@@ -989,9 +1175,23 @@ public sealed class DuelService : IDisposable
             {
                 room.Status = "lobby";
                 room.RematchRoomCreated = false;
+                transitionedToLobby = true;
             }
 
             activeDbRoomId = room.DbRoomId;
+        }
+
+        if (transitionedToLobby && subjectId is int subId && subId > 0)
+        {
+            var freshPool = await LoadSubjectPoolForDuelAsync(hostId, subId, reqCount);
+            if (freshPool is not null)
+            {
+                lock (room.Sync)
+                {
+                    if (room.Status == "lobby" && room.SubjectId == subId)
+                        room.Questions = freshPool.Value.Questions;
+                }
+            }
         }
 
         NotifyRoom(code);
@@ -1085,6 +1285,29 @@ public sealed class DuelService : IDisposable
                     room.Status == "lobby" || p.InRematchLobby);
             }).ToList();
 
+            int myAnsweredCount = room.MatchAnswers.Values.Count(m => m.ContainsKey(myUserId));
+            var myMissed = new List<DuelMissedQuestionSnapshot>();
+            if (viewStatus == "finished")
+            {
+                int seenCount = Math.Min(room.Questions.Count, room.QuestionsSeenCount);
+                for (int idx = 0; idx < seenCount; idx++)
+                {
+                    var mq = room.Questions[idx];
+                    (string? AnswerText, bool IsCorrect) myAns = default;
+                    bool hasAns = room.MatchAnswers.TryGetValue(idx, out var ansMap)
+                                  && ansMap.TryGetValue(myUserId, out myAns);
+                    if (!hasAns || !myAns.IsCorrect)
+                    {
+                        myMissed.Add(new DuelMissedQuestionSnapshot(
+                            mq.QuestionId,
+                            mq.Text,
+                            hasAns ? myAns.AnswerText : null,
+                            mq.CorrectAnswerText,
+                            mq.Explanation));
+                    }
+                }
+            }
+
             return new DuelRoomSnapshot(
                 room.RoomCode,
                 viewStatus,
@@ -1121,7 +1344,13 @@ public sealed class DuelService : IDisposable
                 waitingRematch.Count,
                 waitingRematch,
                 qSnap,
-                players);
+                players,
+                room.DbRoomId,
+                room.SubjectId,
+                room.SubjectName,
+                room.RequestedQuestionCount,
+                myAnsweredCount,
+                myMissed);
         }
     }
 
@@ -1287,6 +1516,7 @@ public sealed class DuelService : IDisposable
 
     private static void BeginQuestionLocked(LiveDuelRoom room)
     {
+        room.QuestionsSeenCount = Math.Max(room.QuestionsSeenCount, room.CurrentIndex + 1);
         room.RoundAnswers.Clear();
         room.MissedUserIds.Clear();
         room.RoundStep = DuelRoundStep.Answering;
@@ -1460,6 +1690,67 @@ public sealed class DuelService : IDisposable
         return (qs.Id, qs.Title, qs.Topic?.Subject?.Name, questions);
     }
 
+    private async Task<(int SubjectId, string SubjectName, List<LiveDuelQuestion> Questions)?> LoadSubjectPoolForDuelAsync(
+        string hostUserId, int subjectId, int questionCount)
+    {
+        questionCount = Math.Clamp(questionCount, 1, 50);
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var subjectName = await db.Subjects
+            .AsNoTracking()
+            .Where(s => s.Id == subjectId)
+            .Select(s => s.Name)
+            .FirstOrDefaultAsync();
+
+        if (string.IsNullOrWhiteSpace(subjectName)) return null;
+
+        var mcQuestions = await db.Questions
+            .AsNoTracking()
+            .Include(q => q.Choices)
+            .Where(q => q.QuestionSet != null
+                        && q.QuestionSet.CreatedByUserId == hostUserId
+                        && q.Topic != null
+                        && q.Topic.SubjectId == subjectId
+                        && q.Type == QuestionType.MultipleChoice)
+            .ToListAsync();
+
+        var valid = new List<LiveDuelQuestion>();
+        foreach (var q in mcQuestions)
+        {
+            var correct = q.Choices.FirstOrDefault(c => c.IsCorrect);
+            if (correct is null) continue;
+
+            var choices = q.Choices
+                .OrderBy(c => c.Id)
+                .Select(c => new LiveDuelChoice { Id = c.Id, Text = c.Text, IsCorrect = c.IsCorrect })
+                .ToList();
+            if (choices.Count < 2) continue;
+
+            valid.Add(new LiveDuelQuestion
+            {
+                QuestionId = q.Id,
+                Text = q.Text,
+                Explanation = q.Explanation,
+                Type = QuestionType.MultipleChoice,
+                Choices = choices,
+                CorrectChoiceId = correct.Id,
+                CorrectAnswerText = correct.Text,
+                ClueText = null
+            });
+        }
+
+        if (valid.Count == 0) return null;
+
+        for (int i = valid.Count - 1; i > 0; i--)
+        {
+            int j = Random.Shared.Next(i + 1);
+            (valid[i], valid[j]) = (valid[j], valid[i]);
+        }
+
+        return (subjectId, subjectName, valid.Take(Math.Min(questionCount, valid.Count)).ToList());
+    }
+
     private async Task<(string Name, string AvatarEmoji)?> LoadPlayerInfoAsync(string userId)
     {
         using var scope = _scopes.CreateScope();
@@ -1499,15 +1790,29 @@ public sealed class DuelService : IDisposable
         return Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
     }
 
-    private async Task<int> CreateDbRoomAndHostAsync(string code, string hostUserId, int maxPlayers, string mode)
+    private async Task<int> CreateDbRoomAndHostAsync(
+        string code,
+        string hostUserId,
+        int maxPlayers,
+        string mode,
+        int? subjectId = null,
+        string? subjectName = null,
+        int questionCount = 10)
     {
-        var roomId = await CreateDbRoomOnlyAsync(code, hostUserId, maxPlayers, mode);
+        var roomId = await CreateDbRoomOnlyAsync(code, hostUserId, maxPlayers, mode, subjectId, subjectName, questionCount);
         if (roomId > 0)
             await UpsertDbPlayerAsync(roomId, code, hostUserId, "FFA", ready: false, score: 0);
         return roomId;
     }
 
-    private async Task<int> CreateDbRoomOnlyAsync(string code, string hostUserId, int maxPlayers, string mode)
+    private async Task<int> CreateDbRoomOnlyAsync(
+        string code,
+        string hostUserId,
+        int maxPlayers,
+        string mode,
+        int? subjectId = null,
+        string? subjectName = null,
+        int questionCount = 10)
     {
         try
         {
@@ -1520,7 +1825,11 @@ public sealed class DuelService : IDisposable
                 HostUserId = hostUserId,
                 MaxPlayers = maxPlayers,
                 Mode = mode,
-                Status = "lobby"
+                Status = "lobby",
+                SubjectId = subjectId,
+                SubjectName = subjectName,
+                QuestionCount = Math.Max(1, questionCount),
+                CreatedAtUtc = DateTime.UtcNow
             };
             db.DuelRooms.Add(entity);
             SetShadowPropIfMapped(db, entity, "HostUserId1", hostUserId);
@@ -1653,12 +1962,13 @@ public sealed class DuelService : IDisposable
                             .Where(dp => dp.UserId == userId && oldRoomIds.Contains(dp.DuelRoomId))
                             .ExecuteDeleteAsync();
 
-                        // Clean up orphaned rooms once no players still reference them
+                        // Clean up orphaned rooms older than 24h so today's DailyDuelRoomLimit host count stays accurate
+                        var roomPruneCutoff = DateTime.UtcNow.AddHours(-24);
                         foreach (var oldId in oldRoomIds)
                         {
                             var stillUsed = await db.DuelPlayers.AsNoTracking().AnyAsync(dp => dp.DuelRoomId == oldId);
                             if (!stillUsed)
-                                await db.DuelRooms.Where(dr => dr.Id == oldId).ExecuteDeleteAsync();
+                                await db.DuelRooms.Where(dr => dr.Id == oldId && dr.CreatedAtUtc < roomPruneCutoff).ExecuteDeleteAsync();
                         }
                     }
                 }
@@ -1685,7 +1995,13 @@ public sealed class DuelService : IDisposable
         catch { }
     }
 
-    private async Task UpdateDbRoomSettingsAsync(int dbRoomId, int maxPlayers, string mode)
+    private async Task UpdateDbRoomSettingsAsync(
+        int dbRoomId,
+        int maxPlayers,
+        string mode,
+        int? subjectId = null,
+        string? subjectName = null,
+        int? questionCount = null)
     {
         if (dbRoomId <= 0) return;
         try
@@ -1697,10 +2013,74 @@ public sealed class DuelService : IDisposable
             {
                 r.MaxPlayers = maxPlayers;
                 r.Mode = mode;
+                r.SubjectId = subjectId;
+                r.SubjectName = subjectName;
+                if (questionCount.HasValue && questionCount.Value > 0)
+                    r.QuestionCount = questionCount.Value;
                 await db.SaveChangesAsync();
             }
         }
         catch { }
+    }
+
+    public async Task<int> SaveMissedQuestionsToSmartReviewAsync(string userId, IEnumerable<int> questionIds)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return 0;
+        var ids = questionIds.Where(id => id > 0).Distinct().ToList();
+        if (ids.Count == 0) return 0;
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var validIds = await db.Questions.AsNoTracking()
+            .Where(q => ids.Contains(q.Id))
+            .Select(q => q.Id)
+            .ToListAsync();
+
+        if (validIds.Count == 0) return 0;
+
+        var existing = await db.ReviewSchedules
+            .Where(rs => rs.UserId == userId && validIds.Contains(rs.QuestionId))
+            .ToListAsync();
+
+        var existingByQ = existing
+            .GroupBy(rs => rs.QuestionId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var now = DateTime.UtcNow;
+
+        foreach (var qId in validIds)
+        {
+            if (existingByQ.TryGetValue(qId, out var rs))
+            {
+                rs.BoxNumber = 1;
+                rs.ConsecutiveFastCorrect = 0;
+                rs.IntervalDays = 1;
+                rs.IsMastered = false;
+                rs.LastReviewedAt = now;
+                rs.NextReviewDate = now;
+            }
+            else
+            {
+                var created = new ReviewSchedule
+                {
+                    UserId = userId,
+                    QuestionId = qId,
+                    BoxNumber = 1,
+                    ConsecutiveFastCorrect = 0,
+                    IntervalDays = 1,
+                    IsMastered = false,
+                    LastReviewedAt = now,
+                    NextReviewDate = now
+                };
+                db.ReviewSchedules.Add(created);
+                SetShadowPropIfMapped(db, created, "UserId1", userId);
+                SetShadowPropIfMapped(db, created, "QuestionId1", qId);
+            }
+        }
+
+        await db.SaveChangesAsync();
+        return validIds.Count;
     }
 
     private async Task SaveDbAnswerAndScoreAsync(

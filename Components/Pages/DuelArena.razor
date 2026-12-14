@@ -8,6 +8,7 @@
 @inject AuthenticationStateProvider Auth
 @inject IJSRuntime JS
 @inject ProgressService Progress
+@inject SocialService SocialSvc
 @inject PersistentComponentState ApplicationState
 @implements IAsyncDisposable
 
@@ -42,6 +43,15 @@
     .da-settings-bar { padding: 16px 20px; margin-bottom: 16px; position: relative; z-index: 1; }
     .da-settings-bar:has(.tq-dd.open) { z-index: 30; }
     .da-settings-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px; align-items: end; }
+    .da-deck-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--tz-line); }
+    .da-mini-tabs { display: inline-flex; gap: 6px; }
+    .da-mini-tabs button, .da-count-pills button {
+        border: 1.5px solid var(--tz-line); background: #fff; color: var(--tz-ink);
+        border-radius: 10px; padding: 6px 12px; font-weight: 700; font-size: .82rem; cursor: pointer;
+    }
+    .da-mini-tabs button.on, .da-count-pills button.on { border-color: var(--tz-main); background: #f0fdfa; color: var(--tz-main); }
+    .da-count-pills { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .da-count-lbl { font-size: .78rem; font-weight: 800; color: #64748b; margin-right: 2px; }
     .da-pill-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .da-pill-toggle button {
         border: 1.5px solid var(--tz-line); background: #fff; color: var(--tz-ink);
@@ -216,17 +226,48 @@
     /* Podium + XP & Badges */
     .da-podium { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 34px 26px; }
     .da-podium h1 { margin: 6px 0 6px; font-size: 1.9rem; font-weight: 900; }
+    .da-reward-pills { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
     .da-xp-pill {
-        margin-top: 10px;
         background: #fff7ed; border: 1.5px solid #fed7aa; color: #c2410c;
         font-weight: 900; font-size: .95rem; padding: 6px 16px; border-radius: 99px;
         animation: daFadeSlide .24s ease;
     }
+    .da-coin-pill {
+        background: #fef3c7; border: 1.5px solid #fde68a; color: #92400e;
+        font-weight: 900; font-size: .95rem; padding: 6px 16px; border-radius: 99px;
+        animation: daFadeSlide .24s ease;
+    }
+    .da-coin-box {
+        width: 100%; max-width: 560px; margin-top: 12px; text-align: left;
+        background: #fffbeb; border: 1.5px solid #fde68a; border-radius: 16px; padding: 12px 16px;
+        animation: daFadeSlide .26s ease;
+    }
+    .da-coin-head { display: flex; align-items: center; justify-content: space-between; font-weight: 900; color: #92400e; margin-bottom: 8px; font-size: .92rem; }
+    .da-coin-lines { display: flex; flex-direction: column; gap: 5px; }
+    .da-coin-line { display: flex; align-items: center; justify-content: space-between; font-size: .86rem; color: #78350f; font-weight: 700; }
+    .da-coin-note {
+        width: 100%; max-width: 560px; margin-top: 10px; padding: 9px 14px; border-radius: 12px;
+        background: #f8fafc; border: 1px solid var(--tz-line); color: #64748b; font-size: .84rem; font-weight: 700;
+    }
+
     .da-badge-unlock-box {
         width: 100%; max-width: 560px; margin-top: 14px; text-align: left;
         background: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: 16px; padding: 14px 16px;
         animation: daFadeSlide .28s ease;
     }
+
+    .da-mistake-wrap {
+        width: 100%; max-width: 560px; margin: 0 0 22px; text-align: left;
+        background: #f8fafc; border: 1.5px solid var(--tz-line); border-radius: 16px; padding: 14px 16px;
+    }
+    .da-mistake-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .da-mistake-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+    .da-mistake-item { background: #fff; border: 1px solid var(--tz-line); border-radius: 12px; padding: 12px 14px; }
+    .da-mistake-q { font-weight: 800; color: var(--tz-ink); margin: 0 0 6px; font-size: .92rem; }
+    .da-mistake-row { display: flex; flex-direction: column; gap: 3px; font-size: .84rem; }
+    .da-mistake-yours { color: #b91c1c; font-weight: 700; }
+    .da-mistake-right { color: #15803d; font-weight: 800; }
+    .da-mistake-exp { margin: 6px 0 0; font-size: .82rem; color: #475569; }
     .da-badge-unlock-head { font-weight: 900; color: #065f46; margin-bottom: 8px; }
     .da-badge-unlock-list { display: flex; flex-direction: column; gap: 8px; }
     .da-badge-unlock-row {
@@ -342,26 +383,80 @@
         </div>
 
         <div class="da-card da-settings-bar">
-            @if (_room.AmIHost && _myQuizzes.Count > 0)
+            @if (_room.AmIHost && (_mySubjects.Count > 0 || _myQuizzes.Count > 0))
             {
+                var isSubjectDeck = _room.SubjectId.HasValue && _room.SubjectId.Value > 0;
+
+                <div class="da-deck-bar">
+                    <div class="da-mini-tabs">
+                        @if (_mySubjects.Count > 0)
+                        {
+                            <button type="button"
+                                    class="@(isSubjectDeck ? "on" : "")"
+                                    disabled="@_busy"
+                                    @onclick="SwitchToSubjectDeckAsync">
+                                📚 @T("By Subject (MC)", "Per Subject (MC)")
+                            </button>
+                        }
+                        @if (_myQuizzes.Count > 0)
+                        {
+                            <button type="button"
+                                    class="@(!isSubjectDeck ? "on" : "")"
+                                    disabled="@_busy"
+                                    @onclick="SwitchToQuizDeckAsync">
+                                📝 @T("Single Quiz", "Isang Quiz")
+                            </button>
+                        }
+                    </div>
+
+                    @if (isSubjectDeck)
+                    {
+                        <div class="da-count-pills">
+                            <span class="da-count-lbl">@T("Questions:", "Tanong:")</span>
+                            @foreach (var cnt in _questionCountChoices)
+                            {
+                                <button type="button"
+                                        class="@(_room.RequestedQuestionCount == cnt ? "on" : "")"
+                                        disabled="@_busy"
+                                        @onclick="() => UpdateHostSettingsAsync(0, _room.MaxPlayers, _room.Mode, _room.SubjectId, cnt)">
+                                    @cnt
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+
                 <div class="da-settings-grid">
                     <div class="qz-field" style="margin:0;">
-                        <span>@T("Quiz", "Quiz")</span>
-                        <TaraDropdown Value="@_room.QuizSetId.ToString()"
-                                      ValueChanged="@OnHostQuizChangedAsync"
-                                      Options="@HostQuizOptions"
-                                      Searchable="@(_myQuizzes.Count > 6)"
-                                      Disabled="@_busy"
-                                      Placeholder="@T("Select a quiz...", "Pumili ng quiz...")" />
+                        @if (isSubjectDeck && _mySubjects.Count > 0)
+                        {
+                            <span>@T("Subject Pool", "Subject Pool") (@_room.TotalQuestions @T("qs", "tanong"))</span>
+                            <TaraDropdown Value="@((_room.SubjectId ?? 0).ToString())"
+                                          ValueChanged="@OnHostSubjectChangedAsync"
+                                          Options="@HostSubjectOptions"
+                                          Searchable="@(_mySubjects.Count > 6)"
+                                          Disabled="@_busy"
+                                          Placeholder="@T("Select a subject...", "Pumili ng subject...")" />
+                        }
+                        else
+                        {
+                            <span>@T("Quiz", "Quiz") (@_room.TotalQuestions @T("qs", "tanong"))</span>
+                            <TaraDropdown Value="@_room.QuizSetId.ToString()"
+                                          ValueChanged="@OnHostQuizChangedAsync"
+                                          Options="@HostQuizOptions"
+                                          Searchable="@(_myQuizzes.Count > 6)"
+                                          Disabled="@_busy"
+                                          Placeholder="@T("Select a quiz...", "Pumili ng quiz...")" />
+                        }
                     </div>
 
                     <div class="qz-field" style="margin:0;">
                         <span>@T("Format", "Format")</span>
                         <div class="da-pill-toggle">
                             <button type="button" class="@(_room.MaxPlayers == 2 ? "on" : "")"
-                                    @onclick="() => UpdateHostSettingsAsync(_room.QuizSetId, 2, _room.Mode)">1v1</button>
+                                    @onclick="() => UpdateHostSettingsAsync(_room.QuizSetId, 2, _room.Mode, _room.SubjectId, _room.RequestedQuestionCount)">1v1</button>
                             <button type="button" class="@(_room.MaxPlayers == 4 ? "on" : "")"
-                                    @onclick="() => UpdateHostSettingsAsync(_room.QuizSetId, 4, _room.Mode)">🔥 FFA (4)</button>
+                                    @onclick="() => UpdateHostSettingsAsync(_room.QuizSetId, 4, _room.Mode, _room.SubjectId, _room.RequestedQuestionCount)">🔥 FFA (4)</button>
                         </div>
                     </div>
 
@@ -369,9 +464,9 @@
                         <span>@T("Mode", "Mode")</span>
                         <div class="da-pill-toggle">
                             <button type="button" class="@(_room.Mode == "race" ? "on" : "")"
-                                    @onclick='() => UpdateHostSettingsAsync(_room.QuizSetId, _room.MaxPlayers, "race")'>⚡ Race</button>
+                                    @onclick='() => UpdateHostSettingsAsync(_room.QuizSetId, _room.MaxPlayers, "race", _room.SubjectId, _room.RequestedQuestionCount)'>⚡ Race</button>
                             <button type="button" class="@(_room.Mode == "steal" ? "on" : "")"
-                                    @onclick='() => UpdateHostSettingsAsync(_room.QuizSetId, _room.MaxPlayers, "steal")'>🎯 Steal</button>
+                                    @onclick='() => UpdateHostSettingsAsync(_room.QuizSetId, _room.MaxPlayers, "steal", _room.SubjectId, _room.RequestedQuestionCount)'>🎯 Steal</button>
                         </div>
                     </div>
                 </div>
@@ -795,10 +890,46 @@
                 @_room.QuizTitle · @_room.TotalQuestions @T("questions", "tanong") · @(_room.MaxPlayers == 4 ? "Free-For-All" : "1v1") · @(_room.Mode == "steal" ? "🎯 Steal" : "⚡ Race")
             </p>
 
-            @if (_duelXpEarned > 0)
+            @if (_duelXpEarned > 0 || (_coinSummary is { EligibleForCoins: true, TotalAwarded: > 0 }))
             {
-                <div class="da-xp-pill">
-                    ⚡ +@_duelXpEarned XP @T("earned!", "nakuha!")
+                <div class="da-reward-pills">
+                    @if (_duelXpEarned > 0)
+                    {
+                        <div class="da-xp-pill">
+                            ⚡ +@_duelXpEarned XP @T("earned!", "nakuha!")
+                        </div>
+                    }
+                    @if (_coinSummary is { EligibleForCoins: true, TotalAwarded: > 0 })
+                    {
+                        <div class="da-coin-pill">
+                            🪙 +@_coinSummary.TotalAwarded TaraCoins
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (_coinSummary is { EligibleForCoins: true, Lines.Count: > 0 })
+            {
+                <div class="da-coin-box">
+                    <div class="da-coin-head">
+                        <span>🪙 @T("TaraCoins Breakdown", "Mga Nakuhang TaraCoins")</span>
+                        <span>@T("Balance:", "Balance:") @_coinSummary.NewBalance</span>
+                    </div>
+                    <div class="da-coin-lines">
+                        @foreach (var line in _coinSummary.Lines)
+                        {
+                            <div class="da-coin-line">
+                                <span>@line.Label</span>
+                                <strong>+@line.Amount 🪙</strong>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            else if (_coinSummary is not null && !_coinSummary.EligibleForCoins && !string.IsNullOrWhiteSpace(_coinSummary.IneligibleReason))
+            {
+                <div class="da-coin-note">
+                    🪙 @_coinSummary.IneligibleReason
                 </div>
             }
 
@@ -847,6 +978,70 @@
                 }
             </div>
 
+            @if (_room.MyMissedQuestions.Count > 0)
+            {
+                <div class="da-mistake-wrap">
+                    <div class="da-mistake-head">
+                        <button type="button"
+                                class="qz-btn ghost small"
+                                @onclick="() => _showMistakeReview = !_showMistakeReview">
+                            🔍 @(_showMistakeReview
+                                ? T("Hide Missed Questions", "Itago ang Maling Tanong")
+                                : F("Review Missed Questions ({0})", "Silipin ang Maling Sagot ({0})", _room.MyMissedQuestions.Count))
+                        </button>
+
+                        <button type="button"
+                                class="qz-btn small"
+                                disabled="@(_savingMistakes || _savedMistakesCount > 0)"
+                                @onclick="SaveMissedQuestionsAsync">
+                            @if (_savingMistakes)
+                            {
+                                <span>⏳ @T("Saving...", "Sini-save...")</span>
+                            }
+                            else if (_savedMistakesCount > 0)
+                            {
+                                <span>✓ @F("Saved {0} to Smart Review!", "Na-save ang {0} sa Smart Review!", _savedMistakesCount)</span>
+                            }
+                            else
+                            {
+                                <span>💾 @T("Save to Smart Review", "I-save sa Smart Review")</span>
+                            }
+                        </button>
+                    </div>
+
+                    @if (_savedMistakesCount > 0)
+                    {
+                        <div style="margin-top:8px;">
+                            <a href="/review" class="qz-link">→ @T("Practice due items in Smart Review", "Mag-practice sa Smart Review")</a>
+                        </div>
+                    }
+
+                    @if (_showMistakeReview)
+                    {
+                        <div class="da-mistake-list">
+                            @foreach (var m in _room.MyMissedQuestions)
+                            {
+                                <div class="da-mistake-item">
+                                    <p class="da-mistake-q">@m.Text</p>
+                                    <div class="da-mistake-row">
+                                        <span class="da-mistake-yours">
+                                            ✕ @T("Your answer:", "Sagot mo:") @(string.IsNullOrWhiteSpace(m.YourAnswerText) ? T("(No answer)", "(Walang sagot)") : m.YourAnswerText)
+                                        </span>
+                                        <span class="da-mistake-right">
+                                            ✓ @T("Correct:", "Tama:") @m.CorrectAnswerText
+                                        </span>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(m.Explanation))
+                                    {
+                                        <p class="da-mistake-exp">💡 @m.Explanation</p>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
             <div class="da-podium-actions">
                 <button type="button" class="qz-btn accent" disabled="@_busy" @onclick="RematchAsync">
                     🔄 @T("Rematch (Back to Lobby)", "Rematch (Balik sa Lobby)")
@@ -864,15 +1059,22 @@
 
     private sealed record PersistedDuelArenaState(
         string UserId,
+        List<DuelSubjectOption> MySubjects,
         List<DuelQuizOption> MyQuizzes,
         string RouteCode,
         string? ActiveRoomCode,
         string? Error);
 
+    private static readonly int[] _questionCountChoices = [5, 10, 15, 20];
+
     private string? _rewardedRoomCode;
     private bool _evaluatingRewards;
     private int _duelXpEarned;
     private List<BadgeItem> _newDuelBadges = new();
+    private DuelCoinSummary? _coinSummary;
+    private bool _showMistakeReview;
+    private bool _savingMistakes;
+    private int _savedMistakesCount;
 
     private bool _loading = true;
     private bool _busy;
@@ -881,6 +1083,7 @@
     private string? _error;
     private string _copiedKind = "";
 
+    private List<DuelSubjectOption> _mySubjects = new();
     private List<DuelQuizOption> _myQuizzes = new();
     private string? _activeRoomCode;
     private DuelRoomSnapshot? _room;
@@ -890,6 +1093,9 @@
 
     private string _lockedAnimKey = "none";
     private string _lockedAnimStyle = "";
+
+    private IReadOnlyList<(string Value, string Label)> HostSubjectOptions =>
+        _mySubjects.Select(s => (s.SubjectId.ToString(), $"{s.SubjectName} ({s.McQuestionCount} MC)")).ToList();
 
     private IReadOnlyList<(string Value, string Label)> HostQuizOptions =>
         _myQuizzes.Select(q => (q.Id.ToString(), $"{q.Title} ({q.QuestionCount})")).ToList();
@@ -914,6 +1120,7 @@
             restored.RouteCode == RouteUpper)
         {
             _userId = restored.UserId;
+            _mySubjects = restored.MySubjects;
             _myQuizzes = restored.MyQuizzes;
             _activeRoomCode = restored.ActiveRoomCode;
             _error = restored.Error;
@@ -940,6 +1147,7 @@
         }
 
         Duels.RoomUpdated += OnRoomUpdated;
+        _mySubjects = await Duels.GetHostSubjectsAsync(_userId);
         _myQuizzes = await Duels.GetHostQuizzesAsync(_userId);
     }
 
@@ -949,6 +1157,7 @@
         {
             ApplicationState.PersistAsJson(PersistKey, new PersistedDuelArenaState(
                 _userId,
+                _mySubjects,
                 _myQuizzes,
                 RouteUpper,
                 _activeRoomCode,
@@ -1038,6 +1247,14 @@
             await Progress.RecordStudyActivityStreakAsync(_userId, Math.Max(1, snap.TotalQuestions));
             _newDuelBadges = await Progress.EvaluateBadgesAsync(_userId, L.IsFilipino);
             _duelXpEarned = baseXp + (_newDuelBadges.Count * 30);
+            _coinSummary = await SocialSvc.AwardDuelCoinsAsync(
+                _userId,
+                snap.DbRoomId,
+                snap.RoomCode,
+                iWon,
+                isTie,
+                snap.MyAnsweredCount,
+                snap.TotalQuestions);
         }
         catch
         {
@@ -1084,13 +1301,42 @@
         finally { _busy = false; }
     }
 
+    private async Task SwitchToSubjectDeckAsync()
+    {
+        if (_room is null || _mySubjects.Count == 0 || (_room.SubjectId.HasValue && _room.SubjectId.Value > 0))
+            return;
+
+        int cnt = _room.RequestedQuestionCount is 5 or 10 or 15 or 20 ? _room.RequestedQuestionCount : 10;
+        await UpdateHostSettingsAsync(0, _room.MaxPlayers, _room.Mode, _mySubjects[0].SubjectId, cnt);
+    }
+
+    private async Task SwitchToQuizDeckAsync()
+    {
+        if (_room is null || _myQuizzes.Count == 0 || (!_room.SubjectId.HasValue || _room.SubjectId.Value <= 0))
+            return;
+
+        await UpdateHostSettingsAsync(_myQuizzes[0].Id, _room.MaxPlayers, _room.Mode, null, null);
+    }
+
+    private async Task OnHostSubjectChangedAsync(string? value)
+    {
+        if (_room is null || !int.TryParse(value, out var sId) || sId == _room.SubjectId) return;
+        int cnt = _room.RequestedQuestionCount > 0 ? _room.RequestedQuestionCount : 10;
+        await UpdateHostSettingsAsync(0, _room.MaxPlayers, _room.Mode, sId, cnt);
+    }
+
     private async Task OnHostQuizChangedAsync(string? value)
     {
         if (_room is null || !int.TryParse(value, out var qId) || qId == _room.QuizSetId) return;
-        await UpdateHostSettingsAsync(qId, _room.MaxPlayers, _room.Mode);
+        await UpdateHostSettingsAsync(qId, _room.MaxPlayers, _room.Mode, null, null);
     }
 
-    private async Task UpdateHostSettingsAsync(int quizId, int maxPlayers, string mode)
+    private async Task UpdateHostSettingsAsync(
+        int quizId,
+        int maxPlayers,
+        string mode,
+        int? subjectId = null,
+        int? questionCount = null)
     {
         var code = ActiveCode;
         if (_busy || string.IsNullOrEmpty(code)) return;
@@ -1098,11 +1344,28 @@
         _error = null;
         try
         {
-            var res = await Duels.UpdateSettingsAsync(code, _userId, quizId, maxPlayers, mode);
+            var res = await Duels.UpdateSettingsAsync(code, _userId, quizId, maxPlayers, mode, subjectId, questionCount);
             if (!res.Ok) _error = res.Error;
             ApplySnapshot(Duels.GetSnapshot(code, _userId));
         }
         finally { _busy = false; }
+    }
+
+    private async Task SaveMissedQuestionsAsync()
+    {
+        if (_savingMistakes || _savedMistakesCount > 0 || _room is null || _room.MyMissedQuestions.Count == 0 || string.IsNullOrEmpty(_userId))
+            return;
+
+        _savingMistakes = true;
+        try
+        {
+            var ids = _room.MyMissedQuestions.Select(m => m.QuestionId).ToList();
+            _savedMistakesCount = await Duels.SaveMissedQuestionsToSmartReviewAsync(_userId, ids);
+        }
+        finally
+        {
+            _savingMistakes = false;
+        }
     }
 
     private async Task StartMatchAsync()
@@ -1236,6 +1499,10 @@
             _evaluatingRewards = false;
             _duelXpEarned = 0;
             _newDuelBadges.Clear();
+            _coinSummary = null;
+            _showMistakeReview = false;
+            _savingMistakes = false;
+            _savedMistakesCount = 0;
             return;
         }
 
@@ -1247,6 +1514,10 @@
             _evaluatingRewards = false;
             _duelXpEarned = 0;
             _newDuelBadges.Clear();
+            _coinSummary = null;
+            _showMistakeReview = false;
+            _savingMistakes = false;
+            _savedMistakesCount = 0;
         }
 
         if (snap.Status == "playing")
