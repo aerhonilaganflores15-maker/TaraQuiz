@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -38,12 +39,18 @@ public sealed class AiQuizGeneratorService
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        NumberHandling = JsonNumberHandling.AllowReadingFromString
     };
 
     private static readonly JsonSerializerOptions TopicChatJsonOpts = new()
     {
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        NumberHandling = JsonNumberHandling.AllowReadingFromString
     };
 
     private readonly IServiceScopeFactory _scopes;
@@ -191,28 +198,13 @@ public sealed class AiQuizGeneratorService
          bool lockTopicToInput = false)
     {
         var count = Math.Clamp(questionCount, 5, 15);
-        var normMode = (questionMode ?? "both").Trim().ToLowerInvariant() switch
-        {
-            "multiple_choice" or "mc" => "multiple_choice",
-            "identification" or "id" => "identification",
-            _ => "both"
-        };
-
-        var lang = string.Equals(fallbackUiLang, "ph", StringComparison.OrdinalIgnoreCase)
-            ? "Filipino"
-            : "English";
-
-        var modeInstruction = normMode switch
-        {
-            "multiple_choice" => $"Create EXACTLY {count} MultipleChoice questions only.",
-            "identification" => $"Create EXACTLY {count} Identification questions only.",
-            _ => $"Create {count} questions mixing roughly half MultipleChoice and half Identification."
-        };
+        var normMode = NormalizeQuestionMode(questionMode);
+        var isPh = string.Equals(fallbackUiLang, "ph", StringComparison.OrdinalIgnoreCase);
+        var lang = DetectLanguageOverride(topic) ?? (isPh ? "Filipino" : "English");
 
         var (usedToday, dailyLimit, isGuest) = await _router.GetDailyAiCallQuotaAsync(userId);
         if (usedToday >= dailyLimit)
         {
-            var isPh = string.Equals(fallbackUiLang, "ph", StringComparison.OrdinalIgnoreCase);
             var msg = isGuest
                 ? (isPh ? $"Naabot mo na ang Guest limit ({dailyLimit} AI calls). Mag-sign up nang libre!" : $"You reached today's Guest limit ({dailyLimit} AI calls). Sign up free for more!")
                 : (isPh ? $"Naabot mo na ang daily AI limit ({dailyLimit} AI calls). Bumalik bukas (12:00 AM Manila time)!" : $"You reached today's limit ({dailyLimit} AI calls). Come back tomorrow (12:00 AM Manila time)!");
@@ -223,94 +215,48 @@ public sealed class AiQuizGeneratorService
         if (guestLimit is int gl && existingCount >= gl)
             return new(false, 0, null, null, 0, "GUEST_QUIZ_LIMIT");
 
-        var sys = $$"""
-            You are TaraOwl, TaraQuiz's study quiz generator.
-            Create an accurate, well-structured study quiz on the requested topic.
+        var sys = BuildTopicChatSystemPrompt(normMode, count, lang);
+        var basePrompt = lockTopicToInput
+            ? $"Exact weak topic to drill: {topic}\nPreferred subject (if any): {preferredSubject ?? "auto"}"
+            : $"Topic request: {topic}\nPreferred subject (if any): {preferredSubject ?? "auto"}";
 
-            RULES:
-            1. Language: Write all questions, choices, and explanations in {{lang}} (unless the topic explicitly requests English or Filipino).
-            2. Identify an appropriate concise SubjectName (max 80 chars, e.g. "Philippine History", "C# Programming") and concise TopicName (max 80 chars).
-            3. {{modeInstruction}}
-            4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a name, year, acronym, keyword, exact term, or concise formula). NEVER use a long phrase or full sentence.
-            5. For MultipleChoice, provide 4 unique, plausible choices and set "correctIndex" (0..3).
-            6. If the topic uses math/science formulas, write clean readable equations (e.g. `x = (-b +/- sqrt(b^2 - 4ac)) / (2a)`, `pi * r^2`) instead of noisy `$...$` LaTeX.
-
-            Return STRICT JSON only:
-            {
-              "subjectName": "string",
-              "topicName": "string",
-              "quizTitle": "string (max 100 chars)",
-              "description": "string (1 short sentence)",
-              "questions": [
-                {
-                  "type": "MultipleChoice" | "Identification",
-                  "text": "string",
-                  "choices": ["A", "B", "C", "D"],
-                  "correctIndex": 0,
-                  "answer": "short 1-2 word answer (only for Identification)",
-                  "explanation": "string (1 short sentence)"
-                }
-              ]
-            }
-            """;
-
-        var userPrompt = $"Topic request: {topic}\nPreferred subject (if any): {preferredSubject ?? "auto"}";
-        var res = await _router.CompleteChatJsonAsync(userId, sys, Array.Empty<ChatTurn>(), userPrompt, "[chat] ", ct);
-        if (!res.Ok)
-            return new(false, 0, null, null, 0, res.Error ?? "Could not generate quiz right now.");
-
-        var parsed = TryDeserializeJson<TopicChatQuizJson>(res.Json, TopicChatJsonOpts);
-        if (parsed is null || parsed.Questions.Count == 0)
-            return new(false, 0, null, null, 0, "No questions returned by AI.");
-
+        TopicChatQuizJson? parsed = null;
         var validQuestions = new List<QuestionInput>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? lastError = null;
 
-        foreach (var gq in parsed.Questions)
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            var qText = ClampTopicText(gq.Text, QuizRules.QuestionMax, "");
-            if (qText.Length < 4 || !seen.Add(qText.ToLowerInvariant())) continue;
-
-            var wantId = normMode == "identification" ||
-                         (normMode == "both" && string.Equals(gq.Type, "Identification", StringComparison.OrdinalIgnoreCase));
-
-            if (wantId)
+            if (attempt > 0)
             {
-                var ans = ClampTopicText(gq.Answer, QuizRules.AnswerMax, "");
-                if (string.IsNullOrWhiteSpace(ans) || !ans.Any(char.IsLetterOrDigit)) continue;
-                validQuestions.Add(new QuestionInput
-                {
-                    Type = QuestionType.Identification,
-                    Text = qText,
-                    Answer = ans,
-                    Explanation = ClampTopicText(gq.Explanation, QuizRules.ExplanationMax, ""),
-                    SourcePassage = "[TaraOwl AI]"
-                });
+                if (ct.IsCancellationRequested) break;
+                var (uCheck, lCheck, _) = await _router.GetDailyAiCallQuotaAsync(userId);
+                if (uCheck >= lCheck) break;
             }
-            else
+
+            var userPrompt = attempt == 0
+                ? basePrompt
+                : $"{basePrompt}\n\nIMPORTANT: Return ONLY ONE valid JSON object with a non-empty \"questions\" array containing EXACTLY {count} complete items. Do not omit \"questions\" or use markdown prose.";
+
+            var res = await _router.CompleteChatJsonAsync(userId, sys, Array.Empty<ChatTurn>(), userPrompt, "[chat] ", ct);
+            if (!res.Ok)
+                return new(false, 0, null, null, 0, res.Error ?? "Could not generate quiz right now.");
+
+            parsed = ParseTopicChatResponse(res.Json, normMode);
+            if (parsed is null || parsed.Questions.Count == 0)
             {
-                var rawChoices = (gq.Choices ?? new List<string>())
-                    .Select(c => ClampTopicText(c, QuizRules.ChoiceMax, ""))
-                    .Where(c => !string.IsNullOrWhiteSpace(c))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Take(4)
-                    .ToList();
-                if (rawChoices.Count < QuizRules.MinChoices) continue;
-                var idx = gq.CorrectIndex >= 0 && gq.CorrectIndex < rawChoices.Count ? gq.CorrectIndex : 0;
-                validQuestions.Add(new QuestionInput
-                {
-                    Type = QuestionType.MultipleChoice,
-                    Text = qText,
-                    Choices = rawChoices.Select(c => new ChoiceInput { Text = c }).ToList(),
-                    Correct = idx,
-                    Explanation = ClampTopicText(gq.Explanation, QuizRules.ExplanationMax, ""),
-                    SourcePassage = "[TaraOwl AI]"
-                });
+                lastError = "No questions returned by AI.";
+                continue;
             }
+
+            validQuestions = ExtractValidTopicChatQuestions(parsed.Questions, normMode);
+            if (validQuestions.Count > 0)
+                break;
+
+            lastError = "No valid questions could be parsed from AI output.";
         }
 
-        if (validQuestions.Count == 0)
-            return new(false, 0, null, null, 0, "No valid questions could be parsed from AI output.");
+        if (parsed is null || validQuestions.Count == 0)
+            return new(false, 0, null, null, 0, lastError ?? "No questions returned by AI.");
 
         var subject = ClampTopicText(!string.IsNullOrWhiteSpace(preferredSubject) ? preferredSubject : parsed.SubjectName, QuizRules.NameMax, "General Study");
         var topicName = lockTopicToInput && !string.IsNullOrWhiteSpace(topic)
@@ -338,6 +284,161 @@ public sealed class AiQuizGeneratorService
         return new(true, quizId, title, subject, validQuestions.Count, null);
     }
 
+    private static string BuildTopicChatSystemPrompt(string normMode, int count, string lang)
+    {
+        if (normMode == "multiple_choice")
+        {
+            return $$"""
+                You are TaraOwl, TaraQuiz's study quiz generator.
+                Create an accurate, well-structured Multiple Choice study quiz on the requested topic.
+
+                RULES:
+                1. Language: Write all questions, choices, and explanations in {{lang}} (unless the topic explicitly requests English or Filipino).
+                2. Identify an appropriate concise SubjectName (max 80 chars) and concise TopicName (max 80 chars).
+                3. Create EXACTLY {{count}} MultipleChoice questions ONLY. Never create Identification or open-ended questions.
+                4. Every question MUST have exactly 4 distinct, plausible choices and an integer "correctIndex" (0, 1, 2, or 3).
+                5. If the topic uses math/science formulas, write clean readable equations (e.g. `x = (-b +/- sqrt(b^2 - 4ac)) / (2a)`, `pi * r^2`) instead of noisy `$...$` LaTeX.
+
+                Return STRICT JSON only:
+                {
+                  "subjectName": "string",
+                  "topicName": "string",
+                  "quizTitle": "string (max 100 chars)",
+                  "description": "string (1 short sentence)",
+                  "questions": [
+                    {
+                      "type": "MultipleChoice",
+                      "text": "string",
+                      "choices": ["Choice A", "Choice B", "Choice C", "Choice D"],
+                      "correctIndex": 0,
+                      "explanation": "string (1 short sentence)"
+                    }
+                  ]
+                }
+                """;
+        }
+
+        if (normMode == "identification")
+        {
+            return $$"""
+                You are TaraOwl, TaraQuiz's study quiz generator.
+                Create an accurate, well-structured Identification study quiz on the requested topic.
+
+                RULES:
+                1. Language: Write all questions and explanations in {{lang}} (unless the topic explicitly requests English or Filipino).
+                2. Identify an appropriate concise SubjectName (max 80 chars) and concise TopicName (max 80 chars).
+                3. Create EXACTLY {{count}} Identification questions ONLY.
+                4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a name, year, acronym, keyword, exact term, or concise formula). NEVER use a long phrase or full sentence.
+                5. If the topic uses math/science formulas, write clean readable equations instead of noisy `$...$` LaTeX.
+
+                Return STRICT JSON only:
+                {
+                  "subjectName": "string",
+                  "topicName": "string",
+                  "quizTitle": "string (max 100 chars)",
+                  "description": "string (1 short sentence)",
+                  "questions": [
+                    {
+                      "type": "Identification",
+                      "text": "string",
+                      "answer": "short 1-2 word answer",
+                      "explanation": "string (1 short sentence)"
+                    }
+                  ]
+                }
+                """;
+        }
+
+        return $$"""
+            You are TaraOwl, TaraQuiz's study quiz generator.
+            Create an accurate, well-structured study quiz on the requested topic.
+
+            RULES:
+            1. Language: Write all questions, choices, and explanations in {{lang}} (unless the topic explicitly requests English or Filipino).
+            2. Identify an appropriate concise SubjectName (max 80 chars, e.g. "Philippine History", "C# Programming") and concise TopicName (max 80 chars).
+            3. Create {{count}} questions mixing roughly half MultipleChoice and half Identification.
+            4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a name, year, acronym, keyword, exact term, or concise formula). NEVER use a long phrase or full sentence.
+            5. For MultipleChoice, provide 4 unique, plausible choices and set "correctIndex" (0..3).
+            6. If the topic uses math/science formulas, write clean readable equations (e.g. `x = (-b +/- sqrt(b^2 - 4ac)) / (2a)`, `pi * r^2`) instead of noisy `$...$` LaTeX.
+
+            Return STRICT JSON only:
+            {
+              "subjectName": "string",
+              "topicName": "string",
+              "quizTitle": "string (max 100 chars)",
+              "description": "string (1 short sentence)",
+              "questions": [
+                {
+                  "type": "MultipleChoice" | "Identification",
+                  "text": "string",
+                  "choices": ["A", "B", "C", "D"],
+                  "correctIndex": 0,
+                  "answer": "short 1-2 word answer (only for Identification)",
+                  "explanation": "string (1 short sentence)"
+                }
+              ]
+            }
+            """;
+    }
+
+    private static List<QuestionInput> ExtractValidTopicChatQuestions(
+        IEnumerable<TopicChatQuestionJson> items,
+        string normMode)
+    {
+        var validQuestions = new List<QuestionInput>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var gq in items)
+        {
+            var qText = ClampTopicText(gq.Text, QuizRules.QuestionMax, "");
+            if (qText.Length < 4 || !seen.Add(qText.ToLowerInvariant())) continue;
+
+            var wantId = normMode == "identification" ||
+                         (normMode == "both" && IsIdentificationType(gq.Type, gq.Choices));
+
+            if (wantId)
+            {
+                var ans = ClampTopicText(gq.Answer, QuizRules.AnswerMax, "");
+                if (string.IsNullOrWhiteSpace(ans) || !ans.Any(char.IsLetterOrDigit)) continue;
+                validQuestions.Add(new QuestionInput
+                {
+                    Type = QuestionType.Identification,
+                    Text = qText,
+                    Answer = ans,
+                    Explanation = ClampTopicText(gq.Explanation, QuizRules.ExplanationMax, ""),
+                    SourcePassage = "[TaraOwl AI]"
+                });
+            }
+            else
+            {
+                var originalChoices = (gq.Choices ?? new List<string>())
+                    .Select(c => ClampTopicText(c, QuizRules.ChoiceMax, ""))
+                    .Where(c => !string.IsNullOrWhiteSpace(c))
+                    .ToList();
+
+                var rawChoices = originalChoices
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(QuizRules.MaxChoices)
+                    .ToList();
+
+                if (rawChoices.Count < QuizRules.MinChoices) continue;
+
+                var idx = ResolveCorrectChoiceIndex(originalChoices, rawChoices, gq.CorrectIndex, gq.Answer);
+                validQuestions.Add(new QuestionInput
+                {
+                    Type = QuestionType.MultipleChoice,
+                    Text = qText,
+                    Choices = rawChoices.Select(c => new ChoiceInput { Text = c }).ToList(),
+                    Correct = idx,
+                    Explanation = ClampTopicText(gq.Explanation, QuizRules.ExplanationMax, ""),
+                    SourcePassage = "[TaraOwl AI]"
+                });
+            }
+        }
+
+        return validQuestions;
+    }
+
     private static string ClampTopicText(string? text, int max, string fallback)
     {
         var t = (text ?? "").Trim();
@@ -359,7 +460,7 @@ public sealed class AiQuizGeneratorService
         public string Type { get; set; } = "MultipleChoice";
         public string Text { get; set; } = "";
         public List<string>? Choices { get; set; }
-        public int CorrectIndex { get; set; }
+        public int? CorrectIndex { get; set; }
         public string? Answer { get; set; }
         public string? Explanation { get; set; }
     }
@@ -447,43 +548,14 @@ public sealed class AiQuizGeneratorService
         var count = Math.Clamp(questionCount, 5, Math.Min(25, QuizRules.MaxQuestions));
         var normMode = NormalizeQuestionMode(questionMode);
         var lang = DetectLanguageOverride(topic) ?? (isPh ? "Filipino" : "English");
-        var modeInstruction = GetQuestionModePrompt(normMode, count);
-
-        var sys = $$"""
-            You are TaraOwl, a helpful study quiz creator.
-            Create an accurate, student-friendly quiz directly from your knowledge about the requested topic.
-            RULES:
-            1. Language: Write all questions, choices, and explanations in {{lang}} (unless the topic explicitly requests English or Filipino).
-            2. Identify an appropriate concise SubjectName (max 80 chars, e.g. "Philippine History", "C# Programming") and concise TopicName (max 80 chars).
-            3. {{modeInstruction}}
-            4. CRITICAL FOR IDENTIFICATION QUESTIONS: Every Identification "answer" MUST be STRICTLY 1 to 2 words ONLY (under 35 characters — e.g. a name, year, acronym, keyword, exact term, or concise formula). NEVER use a long phrase or full sentence.
-            5. For MultipleChoice, provide 4 unique, plausible choices and set "correctIndex" (0..3).
-            6. If the topic uses math/science formulas, write clean readable equations (e.g. `x = (-b +/- sqrt(b^2 - 4ac)) / (2a)`, `pi * r^2`) instead of noisy `$...$` LaTeX.
-            Return STRICT JSON only:
-            {
-              "subjectName": "string",
-              "topicName": "string",
-              "quizTitle": "string (max 100 chars)",
-              "description": "string (1 short sentence)",
-              "questions": [
-                {
-                  "type": "MultipleChoice" | "Identification",
-                  "text": "string",
-                  "choices": ["A", "B", "C", "D"],
-                  "correctIndex": 0,
-                  "answer": "short 1-2 word answer (only for Identification)",
-                  "explanation": "string (1 short sentence)"
-                }
-              ]
-            }
-            """;
+        var sys = BuildTopicChatSystemPrompt(normMode, count, lang);
 
         var user = $"Topic request: {topic}\nPreferred subject (if any): {preferredSubject ?? "auto"}";
         var res = await _router.CompleteChatJsonAsync(userId, sys, Array.Empty<ChatTurn>(), user, "[chat] ", ct);
         if (!res.Ok)
             return new(false, 0, null, null, 0, res.Error ?? "Could not generate quiz right now.");
 
-        var parsed = TryDeserializeJson<GeneratedChatQuizJson>(res.Json, JsonOpts);
+        var parsed = ParseGeneratedQuizResponse(res.Json, normMode);
         if (parsed is null || parsed.Questions.Count == 0)
             return new(false, 0, null, null, 0, "No questions returned by AI.");
 
@@ -824,7 +896,7 @@ public sealed class AiQuizGeneratorService
                 continue;
             }
 
-            var parsed = TryDeserializeJson<GeneratedChatQuizJson>(res.Json, JsonOpts);
+            var parsed = ParseGeneratedQuizResponse(res.Json, remainingMode);
             if (parsed is null || parsed.Questions.Count == 0)
             {
                 lastError = $"{res.Provider} returned invalid or empty JSON.";
@@ -912,6 +984,356 @@ public sealed class AiQuizGeneratorService
         return (null, finalSubject, $"Validation rule failed: {ruleError.Key}");
     }
 
+    // -----------------------------------------------------------------------
+    // Resilient JSON Parsing Helpers (Handles alternate LLM field names & shapes)
+    // -----------------------------------------------------------------------
+    private static TopicChatQuizJson? ParseTopicChatResponse(string rawJson, string normMode)
+    {
+        var direct = TryDeserializeJson<TopicChatQuizJson>(rawJson, TopicChatJsonOpts);
+        if (direct is { Questions.Count: > 0 })
+            return direct;
+
+        var extracted = ExtractQuizDataViaJsonDocument(rawJson, normMode);
+        if (extracted is null || extracted.Questions.Count == 0)
+            return direct;
+
+        return new TopicChatQuizJson
+        {
+            SubjectName = extracted.SubjectName ?? direct?.SubjectName,
+            TopicName = extracted.TopicName ?? direct?.TopicName,
+            QuizTitle = extracted.QuizTitle ?? direct?.QuizTitle,
+            Description = extracted.Description ?? direct?.Description,
+            Questions = extracted.Questions.Select(q => new TopicChatQuestionJson
+            {
+                Type = q.Type,
+                Text = q.Text,
+                Choices = q.Choices,
+                CorrectIndex = q.CorrectIndex,
+                Answer = q.Answer,
+                Explanation = q.Explanation
+            }).ToList()
+        };
+    }
+
+    private static GeneratedChatQuizJson? ParseGeneratedQuizResponse(string rawJson, string normMode)
+    {
+        var direct = TryDeserializeJson<GeneratedChatQuizJson>(rawJson, JsonOpts);
+        if (direct is { Questions.Count: > 0 })
+            return direct;
+
+        var extracted = ExtractQuizDataViaJsonDocument(rawJson, normMode);
+        if (extracted is null || extracted.Questions.Count == 0)
+            return direct;
+
+        return extracted;
+    }
+
+    private static GeneratedChatQuizJson? ExtractQuizDataViaJsonDocument(string rawJson, string normMode)
+    {
+        var slice = ExtractJsonSlice(rawJson);
+        if (string.IsNullOrWhiteSpace(slice)) return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(slice, new JsonDocumentOptions
+            {
+                AllowTrailingCommas = true,
+                CommentHandling = JsonCommentHandling.Skip
+            });
+
+            var root = doc.RootElement;
+            JsonElement metaSource = root.ValueKind == JsonValueKind.Object ? root : default;
+            JsonElement qArray = default;
+
+            if (root.ValueKind == JsonValueKind.Array)
+            {
+                qArray = root;
+            }
+            else if (root.ValueKind == JsonValueKind.Object)
+            {
+                if (!TryFindQuestionArray(root, out qArray))
+                {
+                    foreach (var wrapperName in new[] { "quiz", "data", "result", "payload", "response" })
+                    {
+                        if (TryGetPropertyIgnoreCase(root, wrapperName, out var inner) &&
+                            inner.ValueKind == JsonValueKind.Object)
+                        {
+                            metaSource = inner;
+                            if (TryFindQuestionArray(inner, out qArray))
+                                break;
+                        }
+                    }
+                }
+            }
+
+            if (qArray.ValueKind != JsonValueKind.Array)
+                return null;
+
+            var result = new GeneratedChatQuizJson
+            {
+                SubjectName = metaSource.ValueKind == JsonValueKind.Object
+                    ? ReadStringProp(metaSource, "subjectName", "subject_name", "subject", "course")
+                    : null,
+                TopicName = metaSource.ValueKind == JsonValueKind.Object
+                    ? ReadStringProp(metaSource, "topicName", "topic_name", "topic")
+                    : null,
+                QuizTitle = metaSource.ValueKind == JsonValueKind.Object
+                    ? ReadStringProp(metaSource, "quizTitle", "quiz_title", "title", "name")
+                    : null,
+                Description = metaSource.ValueKind == JsonValueKind.Object
+                    ? ReadStringProp(metaSource, "description", "summary", "desc")
+                    : null
+            };
+
+            foreach (var item in qArray.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+
+                var text = ReadStringProp(item, "text", "question", "questionText", "question_text", "prompt", "stem", "q");
+                if (string.IsNullOrWhiteSpace(text)) continue;
+
+                var choices = ReadChoicesList(item);
+                var rawType = ReadStringProp(item, "type", "questionType", "question_type", "kind");
+                var defaultType = normMode == "identification" || (normMode == "both" && choices.Count < QuizRules.MinChoices)
+                    ? "Identification"
+                    : "MultipleChoice";
+
+                var resolvedType = string.IsNullOrWhiteSpace(rawType) ? defaultType : rawType;
+                var answer = ReadStringProp(item, "answer", "correctAnswer", "correct_answer", "expectedAnswer", "solution");
+                var correctIdx = ReadCorrectIndex(item, choices, answer);
+
+                result.Questions.Add(new GeneratedQuestionJson
+                {
+                    Type = resolvedType,
+                    Text = text,
+                    Choices = choices.Count > 0 ? choices : null,
+                    CorrectIndex = correctIdx,
+                    Answer = answer,
+                    Explanation = ReadStringProp(item, "explanation", "rationale", "reason", "feedback"),
+                    SourcePassage = ReadStringProp(item, "sourcePassage", "source_passage", "passage", "reference") ?? ""
+                });
+            }
+
+            return result;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool TryFindQuestionArray(JsonElement obj, out JsonElement array)
+    {
+        foreach (var key in new[] { "questions", "items", "quizQuestions", "quiz_questions", "mcqs", "cards" })
+        {
+            if (TryGetPropertyIgnoreCase(obj, key, out var prop) && prop.ValueKind == JsonValueKind.Array)
+            {
+                array = prop;
+                return true;
+            }
+        }
+
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (prop.Value.ValueKind == JsonValueKind.Array && prop.Value.GetArrayLength() > 0)
+            {
+                array = prop.Value;
+                return true;
+            }
+        }
+
+        array = default;
+        return false;
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
+    {
+        if (obj.ValueKind == JsonValueKind.Object)
+        {
+            if (obj.TryGetProperty(name, out value))
+                return true;
+
+            foreach (var prop in obj.EnumerateObject())
+            {
+                if (prop.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = prop.Value;
+                    return true;
+                }
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static string? ReadStringProp(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!TryGetPropertyIgnoreCase(obj, name, out var val)) continue;
+            if (val.ValueKind == JsonValueKind.String)
+            {
+                var s = val.GetString()?.Trim();
+                if (!string.IsNullOrEmpty(s)) return s;
+            }
+            else if (val.ValueKind is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)
+            {
+                return val.ToString();
+            }
+        }
+
+        return null;
+    }
+
+    private static List<string> ReadChoicesList(JsonElement obj)
+    {
+        var list = new List<string>();
+        foreach (var key in new[] { "choices", "options", "answers", "alternatives" })
+        {
+            if (!TryGetPropertyIgnoreCase(obj, key, out var val)) continue;
+
+            if (val.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var el in val.EnumerateArray())
+                {
+                    if (el.ValueKind == JsonValueKind.String)
+                    {
+                        var s = el.GetString()?.Trim();
+                        if (!string.IsNullOrEmpty(s)) list.Add(s);
+                    }
+                    else if (el.ValueKind == JsonValueKind.Object)
+                    {
+                        var s = ReadStringProp(el, "text", "label", "value", "option", "choice", "name");
+                        if (!string.IsNullOrEmpty(s)) list.Add(s);
+                    }
+                    else if (el.ValueKind == JsonValueKind.Number)
+                    {
+                        list.Add(el.ToString());
+                    }
+                }
+                if (list.Count > 0) return list;
+            }
+            else if (val.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in val.EnumerateObject())
+                {
+                    var s = prop.Value.ValueKind == JsonValueKind.String
+                        ? prop.Value.GetString()?.Trim()
+                        : prop.Value.ToString();
+                    if (!string.IsNullOrEmpty(s)) list.Add(s);
+                }
+                if (list.Count > 0) return list;
+            }
+        }
+
+        return list;
+    }
+
+    private static int? ReadCorrectIndex(JsonElement obj, List<string> choices, string? answerText)
+    {
+        foreach (var key in new[] { "correctIndex", "correct_index", "answerIndex", "answer_index", "correctOptionIndex", "correctOption", "correct_option", "correct", "rightAnswer" })
+        {
+            if (!TryGetPropertyIgnoreCase(obj, key, out var val)) continue;
+
+            if (val.ValueKind == JsonValueKind.Number && val.TryGetInt32(out var num))
+                return num;
+
+            if (val.ValueKind == JsonValueKind.String)
+            {
+                var raw = val.GetString()?.Trim();
+                if (string.IsNullOrEmpty(raw)) continue;
+
+                if (int.TryParse(raw, out var parsedNum))
+                    return parsedNum;
+
+                var letterMatch = Regex.Match(raw, @"^(?:option|choice)?\s*([A-Da-d])[\.\):]?$", RegexOptions.IgnoreCase);
+                if (letterMatch.Success)
+                    return char.ToUpperInvariant(letterMatch.Groups[1].Value[0]) - 'A';
+
+                var matchIdx = choices.FindIndex(c => c.Equals(raw, StringComparison.OrdinalIgnoreCase));
+                if (matchIdx >= 0) return matchIdx;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(answerText) && choices.Count > 0)
+        {
+            var trimmed = answerText.Trim();
+            var letterMatch = Regex.Match(trimmed, @"^(?:option|choice)?\s*([A-Da-d])[\.\):]?$", RegexOptions.IgnoreCase);
+            if (letterMatch.Success)
+            {
+                var li = char.ToUpperInvariant(letterMatch.Groups[1].Value[0]) - 'A';
+                if (li >= 0 && li < choices.Count) return li;
+            }
+
+            var exactIdx = choices.FindIndex(c => c.Equals(trimmed, StringComparison.OrdinalIgnoreCase));
+            if (exactIdx >= 0) return exactIdx;
+        }
+
+        return null;
+    }
+
+    private static string? ExtractJsonSlice(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+
+        var objStart = raw.IndexOf('{');
+        var arrStart = raw.IndexOf('[');
+        if (objStart < 0 && arrStart < 0) return null;
+
+        var useArray = arrStart >= 0 && (objStart < 0 || arrStart < objStart);
+        if (useArray)
+        {
+            var arrEnd = raw.LastIndexOf(']');
+            return arrEnd > arrStart ? raw[arrStart..(arrEnd + 1)] : null;
+        }
+
+        var objEnd = raw.LastIndexOf('}');
+        return objEnd > objStart ? raw[objStart..(objEnd + 1)] : null;
+    }
+
+    private static int ResolveCorrectChoiceIndex(
+        List<string> originalChoices,
+        List<string> dedupedChoices,
+        int? rawCorrectIndex,
+        string? answerFallback)
+    {
+        if (rawCorrectIndex is int ci && ci >= 0 && ci < originalChoices.Count)
+        {
+            var origText = originalChoices[ci].Trim();
+            var mapped = dedupedChoices.FindIndex(c => c.Equals(origText, StringComparison.OrdinalIgnoreCase));
+            if (mapped >= 0) return mapped;
+        }
+
+        if (!string.IsNullOrWhiteSpace(answerFallback))
+        {
+            var trimmed = answerFallback.Trim();
+            var matched = dedupedChoices.FindIndex(c => c.Equals(trimmed, StringComparison.OrdinalIgnoreCase));
+            if (matched >= 0) return matched;
+        }
+
+        return 0;
+    }
+
+    private static bool IsIdentificationType(string? rawType, List<string>? choices)
+    {
+        if (!string.IsNullOrWhiteSpace(rawType))
+        {
+            if (rawType.Contains("ident", StringComparison.OrdinalIgnoreCase) ||
+                rawType.Equals("id", StringComparison.OrdinalIgnoreCase) ||
+                rawType.Contains("short", StringComparison.OrdinalIgnoreCase) ||
+                rawType.Contains("fill", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (rawType.Contains("mult", StringComparison.OrdinalIgnoreCase) ||
+                rawType.Equals("mc", StringComparison.OrdinalIgnoreCase) ||
+                rawType.Equals("mcq", StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+
+        return choices is null || choices.Count < QuizRules.MinChoices;
+    }
+
     private static T? TryDeserializeJson<T>(string json, JsonSerializerOptions opts) where T : class
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
@@ -948,7 +1370,7 @@ public sealed class AiQuizGeneratorService
         return "both";
     }
 
-    private static string NormalizeQuestionMode(string? mode) => mode?.ToLowerInvariant() switch
+    private static string NormalizeQuestionMode(string? mode) => mode?.Trim().ToLowerInvariant() switch
     {
         "multiple_choice" or "mc" => "multiple_choice",
         "identification" or "id" => "identification",
@@ -970,7 +1392,7 @@ public sealed class AiQuizGeneratorService
 
     private static QuestionInput? BuildQuestionInput(GeneratedQuestionJson gq, string questionMode)
     {
-        var isId = gq.Type.Equals("Identification", StringComparison.OrdinalIgnoreCase);
+        var isId = IsIdentificationType(gq.Type, gq.Choices);
         if (questionMode == "multiple_choice" && isId) return null;
         if (questionMode == "identification" && !isId) return null;
 
@@ -1005,20 +1427,19 @@ public sealed class AiQuizGeneratorService
             };
         }
 
-        var choices = (gq.Choices ?? new List<string>())
+        var originalChoices = (gq.Choices ?? new List<string>())
             .Where(c => !string.IsNullOrWhiteSpace(c))
             .Select(c => Clamp(c, QuizRules.ChoiceMax, ""))
+            .ToList();
+
+        var choices = originalChoices
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(QuizRules.MaxChoices)
             .ToList();
 
         if (choices.Count < QuizRules.MinChoices) return null;
 
-        var origCorrectText = (gq.Choices is not null && gq.CorrectIndex >= 0 && gq.CorrectIndex < gq.Choices.Count)
-            ? gq.Choices[gq.CorrectIndex].Trim()
-            : "";
-        var mappedIndex = choices.FindIndex(c => c.Equals(origCorrectText, StringComparison.OrdinalIgnoreCase));
-        if (mappedIndex < 0) mappedIndex = 0;
+        var mappedIndex = ResolveCorrectChoiceIndex(originalChoices, choices, gq.CorrectIndex, gq.Answer);
 
         return new QuestionInput
         {
@@ -1273,7 +1694,7 @@ public sealed class AiQuizGeneratorService
         public string Type { get; set; } = "MultipleChoice";
         public string Text { get; set; } = "";
         public List<string>? Choices { get; set; }
-        public int CorrectIndex { get; set; }
+        public int? CorrectIndex { get; set; }
         public string? Answer { get; set; }
         public string? Explanation { get; set; }
         public string SourcePassage { get; set; } = "";

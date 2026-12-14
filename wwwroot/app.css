@@ -8,8 +8,25 @@
 }
 
 html {
-  overflow-y: scroll;
-  scrollbar-gutter: stable;
+  overflow-y: auto;
+}
+
+/* Hide scrollbars visually across the entire system while keeping scrolling 100% functional */
+html,
+body,
+*,
+*::before,
+*::after {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 body {
@@ -94,7 +111,7 @@ body {
   text-decoration: none !important;
   transform: translateY(-2px);
 }
- .tz-side-actions {
+.tz-side-actions {
   display: flex;
   flex-direction: column;
   gap: 10px;
