@@ -83,9 +83,25 @@ public sealed class ReviewerExportService
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
         var row = await db.StudyReviewers.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == reviewerId && r.UserId == userId);
+            .FirstOrDefaultAsync(r => r.Id == reviewerId);
+        if (row is null) return null;
 
-        return row is null ? null : ToDetail(row);
+        if (!string.Equals(row.UserId, userId, StringComparison.Ordinal))
+        {
+            bool blockedBetween = await db.UserBlocks.AsNoTracking()
+                .AnyAsync(b => (b.BlockerId == userId && b.BlockedUserId == row.UserId)
+                            || (b.BlockerId == row.UserId && b.BlockedUserId == userId));
+            if (blockedBetween) return null;
+
+            bool sharedInChat = await db.UserChatMessages.AsNoTracking()
+                .AnyAsync(m => m.SharedType == "reviewer"
+                            && m.SharedReviewerId == reviewerId
+                            && m.SenderId == row.UserId
+                            && (m.SenderId == userId || m.RecipientId == userId));
+            if (!sharedInChat) return null;
+        }
+
+        return ToDetail(row);
     }
 
     public async Task<(bool Ok, string? Error)> UpdateMetaAsync(

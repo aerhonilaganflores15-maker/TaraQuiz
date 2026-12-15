@@ -756,7 +756,8 @@ namespace TaraQuiz.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("HostUserId");
+                    b.HasIndex("RoomCode")
+                        .IsUnique();
 
                     b.HasIndex("HostUserId", "CreatedAtUtc");
 
@@ -1187,6 +1188,9 @@ namespace TaraQuiz.Migrations
                     b.Property<int?>("SharedQuizSetId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("SharedReviewerId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("SharedSubjectId")
                         .HasColumnType("int");
 
@@ -1240,6 +1244,58 @@ namespace TaraQuiz.Migrations
                     b.HasIndex("FollowingId", "FollowerId");
 
                     b.ToTable("UserFollows", (string)null);
+                });
+
+            modelBuilder.Entity("TaraQuiz.Models.UserNotification", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ActorUserId")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("Body")
+                        .HasMaxLength(220)
+                        .HasColumnType("varchar(220)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsRead")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("LinkUrl")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("varchar(140)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("UserId", "IsRead", "CreatedAtUtc");
+
+                    b.ToTable("UserNotifications", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -1626,6 +1682,24 @@ namespace TaraQuiz.Migrations
                     b.Navigation("Following");
                 });
 
+            modelBuilder.Entity("TaraQuiz.Models.UserNotification", b =>
+                {
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "ActorUser")
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TaraQuiz.Data.ApplicationUser", "User")
+                        .WithMany("Notifications")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ActorUser");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("TaraQuiz.Data.ApplicationUser", b =>
                 {
                     b.Navigation("AiJobs");
@@ -1655,6 +1729,8 @@ namespace TaraQuiz.Migrations
                     b.Navigation("Following");
 
                     b.Navigation("HostedDuelRooms");
+
+                    b.Navigation("Notifications");
 
                     b.Navigation("ReceivedChatMessages");
 

@@ -348,7 +348,7 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.QuestionCount).HasDefaultValue(10);
 
                 entity.HasIndex(e => e.RoomCode).IsUnique();
-                entity.HasIndex(e => new { e.HostUserId, e.CreatedAt });
+                entity.HasIndex(e => new { e.HostUserId, e.CreatedAtUtc });
 
                 entity.HasOne(dr => dr.HostUser)
                     .WithMany(u => u.HostedDuelRooms)
