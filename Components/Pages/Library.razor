@@ -6,7 +6,9 @@
 <PageTitle>@L["library.title"]</PageTitle>
 
 <div class="qz-page">
-    <div class="qz-head">
+    @if (string.IsNullOrWhiteSpace(SubjectParam))
+    {
+        <div class="qz-head">
         <div style="display:flex;align-items:center;gap:14px;">
             <TaraOwlMascot Pose="read" Anim="read" Size="60" />
             <div>
@@ -16,7 +18,7 @@
         </div>
         <a class="qz-btn accent" href="create">@L["library.new"]</a>
     </div>
-
+    }
     @if (_guestLimit is int gl)
     {
         <div class="tz-guest" style="margin-bottom:14px;">
@@ -49,7 +51,8 @@
         <LibraryBrowser @rendermode="InteractiveServer"
                         UserId="@_userId"
                         Lang="@L.Lang"
-                        InitialSubject="@SubjectParam" />
+                        InitialSubject="@SubjectParam"
+                        InitialTab="@TabParam" />
     }
 </div>
 
@@ -59,6 +62,7 @@
     [SupplyParameterFromQuery(Name = "duplicated")] public string? Duplicated { get; set; }
     [SupplyParameterFromQuery(Name = "deleted")] public string? Deleted { get; set; }
     [SupplyParameterFromQuery(Name = "subject")] public string? SubjectParam { get; set; }
+    [SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
 
     private string? _userId;
     private int _quizCount;

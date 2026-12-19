@@ -658,3 +658,437 @@ html[data-theme="dark"] .cp-hint {
   border-color: var(--tz-main);
   color: #F4FBFA;
 }
+
+/* =====================================================================
+   FIX 1 — Matte Forest-Obsidian Polish + Universal Text Contrast
+   Fixes invisible Reviewer prose, white Library spine, grey TaraOwl box,
+   inline dark text / white pastel backgrounds, and glowing borders.
+   ===================================================================== */
+
+/* Calm matte shell chrome (no glow) */
+html[data-theme="dark"] .tz-side,
+html[data-theme="dark"] .tz-top {
+  background: #091513 !important;
+  border-color: var(--tz-line) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .tz-card,
+html[data-theme="dark"] .lb-row-card,
+html[data-theme="dark"] .rv-card,
+html[data-theme="dark"] .rv-sec,
+html[data-theme="dark"] .cr-exp-sec,
+html[data-theme="dark"] .pq-card,
+html[data-theme="dark"] .st-card,
+html[data-theme="dark"] .pf-card,
+html[data-theme="dark"] .pft-card,
+html[data-theme="dark"] .pst-card,
+html[data-theme="dark"] .sc-card,
+html[data-theme="dark"] .hm-disc-card,
+html[data-theme="dark"] .hm-subj-card {
+  box-shadow: none !important;
+  border-color: var(--tz-line) !important;
+}
+
+/* ---------- FIX: Invisible Reviewer & CreateReviewer body text ---------- */
+html[data-theme="dark"] .rv-sec p,
+html[data-theme="dark"] .rv-sec ul,
+html[data-theme="dark"] .rv-sec ol,
+html[data-theme="dark"] .rv-sec li,
+html[data-theme="dark"] .rv-sec span,
+html[data-theme="dark"] .rv-sec figcaption,
+html[data-theme="dark"] .rv-fig-card figcaption,
+html[data-theme="dark"] .rv-takeaways li,
+html[data-theme="dark"] .cr-exp-sec p,
+html[data-theme="dark"] .cr-exp-sec ul,
+html[data-theme="dark"] .cr-exp-sec ol,
+html[data-theme="dark"] .cr-exp-sec li,
+html[data-theme="dark"] .cr-fig-card figcaption,
+html[data-theme="dark"] .cr-takeaways li,
+html[data-theme="dark"] .rv-reader-overview,
+html[data-theme="dark"] .cr-reader-overview,
+html[data-theme="dark"] .rv-reader-title-wrap h2,
+html[data-theme="dark"] .cr-reader-title-wrap h2 {
+  color: var(--tz-ink) !important;
+}
+
+html[data-theme="dark"] .rv-sec h4,
+html[data-theme="dark"] .cr-exp-sec h4,
+html[data-theme="dark"] .rv-reader-title-wrap small,
+html[data-theme="dark"] .cr-reader-title-wrap small {
+  color: var(--tz-mint) !important;
+}
+
+html[data-theme="dark"] .rv-sec li b,
+html[data-theme="dark"] .rv-sec li strong,
+html[data-theme="dark"] .cr-exp-sec li b,
+html[data-theme="dark"] .cr-exp-sec li strong {
+  color: #F1F7F4 !important;
+}
+
+html[data-theme="dark"] .rv-takeaways,
+html[data-theme="dark"] .cr-takeaways {
+  background: var(--tz-accent-soft) !important;
+  border-color: rgba(232, 150, 79, 0.24) !important;
+}
+
+html[data-theme="dark"] .rv-takeaways b,
+html[data-theme="dark"] .cr-takeaways b {
+  color: var(--tz-accent) !important;
+}
+
+html[data-theme="dark"] .rv-ed-toolbar {
+  background: var(--tz-surface-2) !important;
+  border-color: var(--tz-line-strong) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .rv-ed-btn {
+  color: var(--tz-ink) !important;
+}
+
+html[data-theme="dark"] .rv-ed-btn:hover {
+  background: var(--tz-surface) !important;
+}
+
+html[data-theme="dark"] .rv-ed-btn.on {
+  background: var(--tz-mint-soft) !important;
+  color: var(--tz-mint) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+
+html[data-theme="dark"] .tq-code-block,
+html[data-theme="dark"] .tq-inline-code {
+  background: #081311 !important;
+  color: #DCECE6 !important;
+  border-color: var(--tz-line-strong) !important;
+}
+
+html[data-theme="dark"] .tq-table td {
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line) !important;
+}
+
+html[data-theme="dark"] .tq-table th {
+  color: var(--tz-mint) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+
+html[data-theme="dark"] .rv-fig-card {
+  background: var(--tz-surface-2) !important;
+  border-color: var(--tz-line) !important;
+}
+
+/* ---------- FIX: Library white spine strip ---------- */
+html[data-theme="dark"] .lb-row-card.todo .lb-spine {
+  background: var(--tz-surface-2) !important;
+  border-right-color: var(--tz-line) !important;
+}
+
+html[data-theme="dark"] .lb-row-card.done .lb-spine {
+  background: var(--tz-main) !important;
+}
+
+/* ---------- FIX: Seamless TaraOwl Widget & Home Command Bar ---------- */
+html[data-theme="dark"] .tq-dock {
+  background: var(--tz-surface) !important;
+  border: 1px solid var(--tz-line-strong) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36) !important;
+}
+
+html[data-theme="dark"] .tq-dock.open {
+  background: var(--tz-surface) !important;
+  border: 1px solid var(--tz-line-strong) !important;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48) !important;
+}
+
+html[data-theme="dark"] .tq-pop-head,
+html[data-theme="dark"] .tq-pop-body,
+html[data-theme="dark"] .tq-pop-foot,
+html[data-theme="dark"] .tq-quota-strip {
+  background: var(--tz-surface) !important;
+  border-color: var(--tz-line) !important;
+  color: var(--tz-muted) !important;
+}
+
+html[data-theme="dark"] .tq-quota-strip.exhausted {
+  color: var(--tz-danger) !important;
+}
+
+html[data-theme="dark"] .tq-pop-foot input,
+html[data-theme="dark"] .tq-chat-form input {
+  background: var(--tz-surface-2) !important;
+  border-color: var(--tz-line-strong) !important;
+  color: var(--tz-ink) !important;
+}
+
+html[data-theme="dark"] .tq-pop-foot input::placeholder,
+html[data-theme="dark"] .tq-chat-form input::placeholder {
+  color: var(--tz-muted) !important;
+}
+
+html[data-theme="dark"] .hc-command {
+  background: var(--tz-surface) !important;
+  border-color: var(--tz-line-strong) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .hc-command:focus-within {
+  border-color: var(--tz-main) !important;
+  box-shadow: 0 0 0 2px var(--tz-mint-soft) !important;
+}
+
+html[data-theme="dark"] .hc-input {
+  background: transparent !important;
+  color: var(--tz-ink) !important;
+}
+
+/* ---------- FIX: Universal dark text / light box safety net ---------- */
+html[data-theme="dark"] .tz-shell .qz-tag,
+html[data-theme="dark"] .da-clue-val,
+html[data-theme="dark"] .da-reveal-exp,
+html[data-theme="dark"] .da-mistake-exp,
+html[data-theme="dark"] .da-badge-unlock-row small,
+html[data-theme="dark"] .da-pick-pill,
+html[data-theme="dark"] .da-sum-pill,
+html[data-theme="dark"] .da-wait-strip,
+html[data-theme="dark"] .hm-sub,
+html[data-theme="dark"] .hm-disc-meta,
+html[data-theme="dark"] .hm-disc-owner,
+html[data-theme="dark"] .tz-weak-subj,
+html[data-theme="dark"] .hm-leitner-legend,
+html[data-theme="dark"] .rv-sub,
+html[data-theme="dark"] .rv-combo-opt,
+html[data-theme="dark"] .lb-topic-title,
+html[data-theme="dark"] .ep-muted,
+html[data-theme="dark"] .ep-hint,
+html[data-theme="dark"] .ep-switch small {
+  color: var(--tz-muted) !important;
+}
+
+html[data-theme="dark"] .tz-shell h1,
+html[data-theme="dark"] .tz-shell h2,
+html[data-theme="dark"] .tz-shell h3,
+html[data-theme="dark"] .tz-shell h4,
+html[data-theme="dark"] .da-mistake-item,
+html[data-theme="dark"] .da-choice,
+html[data-theme="dark"] .hm-disc-title,
+html[data-theme="dark"] .tz-weak-topic,
+html[data-theme="dark"] .rv-combo-opt,
+html[data-theme="dark"] .ep-card h1,
+html[data-theme="dark"] .ep-input,
+html[data-theme="dark"] .ep-chip {
+  color: var(--tz-ink) !important;
+}
+
+html[data-theme="dark"] .da-choice,
+html[data-theme="dark"] .da-mistake-item,
+html[data-theme="dark"] .da-bar-pin,
+html[data-theme="dark"] .da-badge-unlock-row,
+html[data-theme="dark"] .ep-card,
+html[data-theme="dark"] .ep-input,
+html[data-theme="dark"] .ep-chip,
+html[data-theme="dark"] .hm-ring-inner,
+html[data-theme="dark"] .tz-weak-btn,
+html[data-theme="dark"] .tz-modal-date-input {
+  background: var(--tz-surface) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+
+html[data-theme="dark"] .da-banner,
+html[data-theme="dark"] .da-wait-strip,
+html[data-theme="dark"] .da-pick-pill,
+html[data-theme="dark"] .da-sum-pill,
+html[data-theme="dark"] .da-choice .da-key,
+html[data-theme="dark"] .shm-feat-icon {
+  background: var(--tz-surface-2) !important;
+  border-color: var(--tz-line) !important;
+}
+
+html[data-theme="dark"] .tz-shell [style*="background:#fff"],
+html[data-theme="dark"] .tz-shell [style*="background: #fff"],
+html[data-theme="dark"] .tz-shell [style*="background:#ffffff"] {
+  background: var(--tz-surface) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+
+html[data-theme="dark"] .tz-shell [style*="background:#ecfdf5"] {
+  background: var(--tz-ok-soft) !important;
+  border-color: rgba(74, 201, 155, 0.28) !important;
+  color: #9EE8CB !important;
+}
+
+html[data-theme="dark"] .tz-shell [style*="background:#fff7ed"] {
+  background: var(--tz-accent-soft) !important;
+  border-color: rgba(232, 150, 79, 0.28) !important;
+  color: #F5C08F !important;
+}
+
+html[data-theme="dark"] .tz-shell [style*="color:#64748b"],
+html[data-theme="dark"] .tz-shell [style*="color: #64748b"],
+html[data-theme="dark"] .tz-shell [style*="color:#475569"],
+html[data-theme="dark"] .tz-shell [style*="color:#334155"] {
+  color: var(--tz-muted) !important;
+}
+
+html[data-theme="dark"] .tz-shell [style*="color:#0f766e"],
+html[data-theme="dark"] .tz-shell [style*="color: #0f766e"],
+html[data-theme="dark"] .tz-shell [style*="color:#047857"],
+html[data-theme="dark"] .tz-shell [style*="color:#065f46"] {
+  color: var(--tz-mint) !important;
+}
+
+html[data-theme="dark"] .tz-shell [style*="color:#c2410c"],
+html[data-theme="dark"] .tz-shell [style*="color: #c2410c"] {
+  color: var(--tz-accent) !important;
+}
+
+html[data-theme="dark"] .tz-shell [style*="color:#102a2a"],
+html[data-theme="dark"] .tz-shell [style*="color:#1e293b"],
+html[data-theme="dark"] .tz-shell [style*="color:#0f172a"] {
+  color: var(--tz-ink) !important;
+}
+
+html[data-theme="dark"] .tz-shell [style*="color:#b91c1c"] {
+  color: var(--tz-danger) !important;
+}
+
+/* Remove glowy focus rings across dark theme */
+html[data-theme="dark"] input:focus,
+html[data-theme="dark"] textarea:focus,
+html[data-theme="dark"] select:focus {
+  border-color: var(--tz-main) !important;
+  box-shadow: 0 0 0 2px var(--tz-mint-soft) !important;
+}
+/* =====================================================================
+   FIX 1.1 — HD Readability + Flat Uniform Sidebar + Command Bar Lock
+   ===================================================================== */
+
+/* Crisp font rendering in Dark Mode */
+html[data-theme="dark"],
+html[data-theme="dark"] body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: var(--tz-ink) !important;
+  background: var(--tz-bg) !important;
+}
+
+/* Remove radial gradient & blur bleed behind sidebar / topbar (ZERO uneven box) */
+html[data-theme="dark"] .tz-shell {
+  background: var(--tz-bg) !important;
+  background-image: none !important;
+}
+
+html[data-theme="dark"] .tz-side,
+html[data-theme="dark"] .tz-top {
+  background: #0A1514 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: var(--tz-line) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .tz-nav,
+html[data-theme="dark"] .tz-nav a,
+html[data-theme="dark"] .tz-tree-list,
+html[data-theme="dark"] .tz-tree-row,
+html[data-theme="dark"] .tz-tree-group {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+
+html[data-theme="dark"] .tz-nav a {
+  color: #D2DCDA !important;
+  transition: background-color 0.14s ease, color 0.14s ease !important;
+}
+
+html[data-theme="dark"] .tz-nav a:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="dark"] .tz-nav a.active {
+  background: rgba(98, 210, 191, 0.12) !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+/* Hard-lock Home command bar into 1 horizontal row */
+.hc-input-row {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 10px !important;
+  width: 100% !important;
+}
+
+.hc-input-row .hc-input {
+  flex: 1 1 0% !important;
+  width: auto !important;
+  min-width: 0 !important;
+}
+
+.hc-input-row .hc-plus-btn,
+.hc-input-row .hc-send-btn {
+  flex-shrink: 0 !important;
+}
+
+/* HD crisp readability on small text, muted text, sidebar tree & topbar pills */
+html[data-theme="dark"] .tz-shell small,
+html[data-theme="dark"] .tz-shell p,
+html[data-theme="dark"] .tz-top-greet,
+html[data-theme="dark"] .tz-pill,
+html[data-theme="dark"] .tz-pill.tz-streak-idle,
+html[data-theme="dark"] .tz-tree-child,
+html[data-theme="dark"] .tz-tree-count,
+html[data-theme="dark"] .tz-card small,
+html[data-theme="dark"] .hm-sub,
+html[data-theme="dark"] .lb-row-meta,
+html[data-theme="dark"] .rv-sub,
+html[data-theme="dark"] .rv-meta {
+  color: #C2CECC !important;
+}
+
+html[data-theme="dark"] .tz-tree-item,
+html[data-theme="dark"] .tz-tree-name,
+html[data-theme="dark"] .tz-side-label,
+html[data-theme="dark"] .tz-card b,
+html[data-theme="dark"] .tz-shell h1,
+html[data-theme="dark"] .tz-shell h2,
+html[data-theme="dark"] .tz-shell h3,
+html[data-theme="dark"] .tz-shell h4,
+html[data-theme="dark"] .hc-chip {
+  color: #F5F7F7 !important;
+}
+
+html[data-theme="dark"] .hc-input::placeholder {
+  color: #B4C2BF !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="dark"] .tz-pill {
+  background: var(--tz-surface) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+
+html[data-theme="dark"] .tz-quick-btn,
+html[data-theme="dark"] .hc-chip {
+  background: var(--tz-surface) !important;
+  border-color: var(--tz-line-strong) !important;
+  color: #F5F7F7 !important;
+}
+
+/* Crisp contrast on Exam Mode card & dark buttons */
+html[data-theme="dark"] .tz-exam,
+html[data-theme="dark"] .tz-exam p,
+html[data-theme="dark"] .tz-exam small {
+  color: #EFF5F4 !important;
+}
+
+html[data-theme="dark"] .tz-exam .tz-cta,
+html[data-theme="dark"] .tz-exam button,
+html[data-theme="dark"] .tz-exam a.btn {
+  color: #FFFFFF !important;
+}

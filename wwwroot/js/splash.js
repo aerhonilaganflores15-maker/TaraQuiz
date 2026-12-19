@@ -59,13 +59,26 @@
         }, 200);
     }
 
+    var blazorHooked = false;
+    function hookBlazorNav() {
+        if (blazorHooked) return true;
+        if (window.Blazor && typeof Blazor.addEventListener === "function") {
+            Blazor.addEventListener("enhancednavigationstart", topStart);
+            Blazor.addEventListener("enhancednavigationend", topEnd);
+            Blazor.addEventListener("enhancedload", topEnd);
+            blazorHooked = true;
+            return true;
+        }
+        return false;
+    }
+
     document.addEventListener("DOMContentLoaded", function () {
         width(el("tq-splash-fill"), 60);
 
-        // Blazor tells us when it starts and finishes changing pages without a full reload.
-        if (window.Blazor && Blazor.addEventListener) {
-            Blazor.addEventListener("enhancednavigationstart", topStart);
-            Blazor.addEventListener("enhancednavigationend", topEnd);
+        // Retry hooking Blazor enhanced nav in case blazor.web.js initializes right after DOMContentLoaded.
+        if (!hookBlazorNav()) {
+            setTimeout(hookBlazorNav, 120);
+            setTimeout(hookBlazorNav, 500);
         }
 
         // Normal links to our own pages.

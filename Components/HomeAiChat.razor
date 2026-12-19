@@ -10,10 +10,15 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
+<InputFile id="@_fileInputId"
+           style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;"
+           accept=".pdf,.txt,.md"
+           OnChange="OnFileSelectedAsync" />
+
 @if (!IsInlineStudioOpen && !Session.IsHomeExpanded)
 {
     <div class="hc-command-wrap">
-        <form class="hc-command tz-glass" @onsubmit="SubmitBarAsync">
+        <form class="hc-command" @onsubmit="SubmitBarAsync">
             @if (_hasAttachment)
             {
                 <div class="hc-attach-row">
@@ -41,10 +46,6 @@
                 <label for="@_fileInputId" class="hc-plus-btn" title="@(IsPh ? "Mag-attach ng PDF o TXT" : "Attach PDF or TXT")" aria-label="Attach file">
                     <TaraIcon Name="plus" Size="18" />
                 </label>
-                <InputFile id="@_fileInputId"
-                           style="display:none;"
-                           accept=".pdf,.txt,.md"
-                           OnChange="OnFileSelectedAsync" />
 
                 <input class="hc-input"
                        @bind="_input"
@@ -379,22 +380,40 @@ else
 <style>
     .hc-command-wrap { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
     .hc-command {
+        display: block;
+        width: 100%;
+        background: var(--tz-surface);
         border: 1px solid var(--tz-line-strong);
         border-radius: 16px;
-        padding: 10px 12px;
-        box-shadow: var(--tz-shadow-md);
+        padding: 8px 10px;
+        box-shadow: var(--tz-shadow-sm);
         transition: border-color 0.16s ease, box-shadow 0.16s ease;
     }
     .hc-command:focus-within {
         border-color: var(--tz-main);
-        box-shadow: 0 0 0 3px var(--tz-mint-soft), var(--tz-shadow-md);
+        box-shadow: 0 0 0 2px var(--tz-mint-soft);
     }
-    .hc-input-row { display: flex; align-items: center; gap: 8px; }
+    .hc-input-row {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 10px !important;
+        width: 100%;
+    }
     .hc-input {
-        flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
-        color: var(--tz-ink); font: inherit; font-size: 0.98rem; padding: 8px 4px;
+        flex: 1 1 0% !important;
+        width: auto !important;
+        min-width: 0 !important;
+        border: 0 !important;
+        outline: 0 !important;
+        background: transparent !important;
+        color: var(--tz-ink);
+        font: inherit;
+        font-size: 0.98rem;
+        padding: 8px 4px;
     }
-    .hc-input::placeholder { color: var(--tz-muted); }
+    .hc-input::placeholder { color: var(--tz-muted); opacity: 1; }
     .hc-plus-btn {
         width: 36px; height: 36px; border-radius: 10px;
         border: 1px solid var(--tz-line-strong); background: var(--tz-surface);
@@ -441,15 +460,17 @@ else
     .hc-file-x { border: 0; background: transparent; color: var(--tz-muted); cursor: pointer; padding: 2px; border-radius: 6px; }
     .hc-file-x:hover { color: var(--tz-danger); background: var(--tz-danger-soft); }
 
-    /* Inline Studio */
+    /* Full-Screen Dedicated AI Creation Conversation */
     .hc-studio {
-        background: var(--tz-surface); border: 1px solid var(--tz-line);
-        border-radius: 18px; overflow: hidden; margin-bottom: 22px;
-        box-shadow: var(--tz-shadow-md);
+        position: fixed; inset: 0; z-index: 960;
+        display: flex; flex-direction: column;
+        background: var(--tz-bg); color: var(--tz-ink);
+        overflow: hidden;
     }
     .hc-studio-top {
-        display: flex; align-items: center; gap: 10px; padding: 12px 16px;
-        border-bottom: 1px solid var(--tz-line); background: var(--tz-surface-2);
+        display: flex; align-items: center; gap: 12px; padding: 11px 20px;
+        border-bottom: 1px solid var(--tz-line); background: var(--tz-surface);
+        flex-shrink: 0;
     }
     .hc-back-btn {
         display: inline-flex; align-items: center; gap: 4px;
@@ -460,7 +481,11 @@ else
     .hc-back-btn:hover { border-color: var(--tz-main); color: var(--tz-main); }
     .hc-studio-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.96rem; }
     .hc-studio-quota { font-size: 0.76rem; font-weight: 700; color: var(--tz-muted); padding: 4px 8px; border-radius: 8px; background: var(--tz-surface); border: 1px solid var(--tz-line); }
-    .hc-thread { padding: 18px 16px; display: flex; flex-direction: column; gap: 16px; }
+    .hc-thread {
+        flex: 1; min-height: 0; overflow-y: auto;
+        width: 100%; max-width: 820px; margin: 0 auto; box-sizing: border-box;
+        padding: 26px 20px 44px; display: flex; flex-direction: column; gap: 18px;
+    }
     .hc-user-row { display: flex; justify-content: flex-end; }
     .hc-user-card {
         display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px;
@@ -572,6 +597,11 @@ else
     [Parameter] public string? Nickname { get; set; }
     [Parameter] public string Lang { get; set; } = "en";
     [Parameter] public bool AutoExpand { get; set; }
+    [Parameter] public string? FocusParam { get; set; }
+    [Parameter] public string? ActionParam { get; set; }
+
+    private string? _pendingJsAction;
+    private string _lastHandledUri = "";
 
     private sealed record RoadmapNode(int QuizId, string Title, int QuestionCount);
 
@@ -614,6 +644,7 @@ else
     {
         Session.OnChanged += OnSessionChanged;
         Session.OnPromptRequested += HandleExternalPromptAsync;
+        Nav.LocationChanged += OnLocationChanged;
         if (AutoExpand)
         {
             Session.SetHomeExpanded(true);
@@ -622,8 +653,63 @@ else
         await RefreshUsageAsync();
     }
 
+    protected override void OnParametersSet()
+    {
+        HandleQueryAction(FocusParam, ActionParam);
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        var uri = Nav.ToAbsoluteUri(e.Location);
+        if (!uri.AbsolutePath.Equals("/home", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath != "/")
+            return;
+
+        var qs = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+        var focus = qs.TryGetValue("focus", out var f) ? f.ToString() : null;
+        var action = qs.TryGetValue("action", out var a) ? a.ToString() : null;
+        _ = InvokeAsync(() =>
+        {
+            HandleQueryAction(focus, action);
+            StateHasChanged();
+        });
+    }
+
+    private void HandleQueryAction(string? focus, string? action)
+    {
+        if (string.IsNullOrWhiteSpace(focus) && string.IsNullOrWhiteSpace(action)) return;
+        var key = $"{Nav.Uri}|{focus}|{action}";
+        if (_lastHandledUri == key) return;
+        _lastHandledUri = key;
+
+        if (string.Equals(action, "paste", StringComparison.OrdinalIgnoreCase))
+        {
+            OpenPasteStudio();
+        }
+        else if (string.Equals(action, "upload", StringComparison.OrdinalIgnoreCase))
+        {
+            if (IsInlineStudioOpen) CloseInlineStudio();
+            _pendingJsAction = "upload";
+        }
+        else if (string.Equals(focus, "command", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Session.IsHomeExpanded) Session.SetHomeExpanded(false);
+            if (IsInlineStudioOpen) CloseInlineStudio();
+            _pendingJsAction = "focus";
+        }
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_pendingJsAction is { } act)
+        {
+            _pendingJsAction = null;
+            try { await JS.InvokeVoidAsync("tqHomeAction", act, _fileInputId); } catch { }
+            if (Nav.Uri.Contains("focus=", StringComparison.OrdinalIgnoreCase) ||
+                Nav.Uri.Contains("action=", StringComparison.OrdinalIgnoreCase))
+            {
+                Nav.NavigateTo("/home", replace: true);
+            }
+        }
         if (Session.IsHomeExpanded && (_shouldScroll || firstRender))
         {
             _shouldScroll = false;
@@ -644,19 +730,22 @@ else
             return;
         }
 
-        _pasteMode = false;
-        _hasAttachment = true;
+        _extracting = true;
         _attachmentName = file.Name;
         _attachmentMeta = $"{file.Size / 1024.0:0.#} KB";
-        _subjectInput = CleanSubjectFromFileName(file.Name);
-        _extracting = true;
-        StateHasChanged();
+        _extractedText = "";
+        _pdfImages = null;
 
         try
         {
+            // CRITICAL: Read the entire stream FIRST while <InputFile> stays mounted in DOM.
             using var ms = new MemoryStream();
             await file.OpenReadStream(15 * 1024 * 1024).CopyToAsync(ms);
             var bytes = ms.ToArray();
+
+            _pasteMode = false;
+            _hasAttachment = true;
+            StateHasChanged();
 
             if (file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
             {
@@ -664,12 +753,14 @@ else
                 if (!ext.Ok)
                 {
                     _inlineError = ext.ErrorMessage ?? (IsPh ? "Hindi mabasa ang PDF." : "Could not extract text from PDF.");
+                    _subjectInput = CleanSubjectFromFileName(file.Name);
                 }
                 else
                 {
                     _extractedText = ext.Text ?? "";
                     _pdfImages = ext.Images;
                     _attachmentMeta = $"{ext.TotalPages} pages · {_extractedText.Length:N0} chars";
+                    _subjectInput = DetectSubjectTitleFromContent(_extractedText, file.Name);
                 }
             }
             else
@@ -677,10 +768,14 @@ else
                 _extractedText = System.Text.Encoding.UTF8.GetString(bytes);
                 _pdfImages = null;
                 _attachmentMeta = $"{_extractedText.Length:N0} chars";
+                _subjectInput = DetectSubjectTitleFromContent(_extractedText, file.Name);
             }
         }
         catch (Exception ex)
         {
+            _pasteMode = false;
+            _hasAttachment = true;
+            _subjectInput = CleanSubjectFromFileName(file.Name);
             _inlineError = IsPh ? $"May error sa pagbasa ng file: {ex.Message}" : $"Error reading file: {ex.Message}";
         }
         finally
@@ -715,8 +810,7 @@ else
         _extractedText = clean;
         _pdfImages = null;
         _attachmentMeta = $"{clean.Length:N0} chars";
-        var firstLine = clean.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Study Notes";
-        _subjectInput = firstLine.Length > 48 ? firstLine[..48].Trim() : firstLine.Trim();
+        _subjectInput = DetectSubjectTitleFromContent(clean, "Study Notes");
     }
 
     private async Task RunInlineGenerationAsync()
@@ -756,7 +850,7 @@ else
                 return;
             }
 
-            var mode = _selectedMode == "memorize" ? "both" : "multiple_choice";
+            var mode = "multiple_choice";
             var instruction = $"Subject: {_subjectInput}. Organize strictly as chronological syllabus Topics with max 10 questions per topic.";
             var start = await AiGen.EnqueueFromTextAsync(
                 UserId,
@@ -859,7 +953,43 @@ else
         _pasteMode = false;
         ClearAttachment();
     }
+    private static string DetectSubjectTitleFromContent(string? text, string fallbackFileName)
+    {
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            var noise = new[]
+            {
+                "handout", "module", "sti", "republic of the philippines",
+                "course", "lesson ", "week ", "page ", "copyright", "all rights reserved",
+                "learning objective", "table of contents", "prepared by", "instructor",
+                "student name", "date:", "section:", "subject:", "syllabus",
+                "http://", "https://", "www.", "email", "@", "bm2", "it1", "cs1"
+            };
 
+            var lines = text
+                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => System.Text.RegularExpressions.Regex.Replace(l.Trim(), @"\s+", " "))
+                .Take(40);
+
+            foreach (var raw in lines)
+            {
+                var line = raw.Trim('•', '-', '–', '—', '*', '#', ':', '.', ' ', '\t');
+                if (line.Length < 4 || line.Length > 62) continue;
+
+                var lower = line.ToLowerInvariant();
+                if (noise.Any(n => lower.Contains(n))) continue;
+                if (System.Text.RegularExpressions.Regex.IsMatch(line, @"^[\d\W]+$")) continue;
+                if (System.Text.RegularExpressions.Regex.IsMatch(line, @"^\d{1,2}[/\-]\d{1,2}[/\-]\d{2,4}")) continue;
+                // Skip full sentence paragraphs
+                if (line.EndsWith('.') && line.Split(' ').Length > 7) continue;
+
+                var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length is >= 1 and <= 8)
+                    return line.Length > 52 ? line[..52].Trim() : line;
+            }
+        }
+        return CleanSubjectFromFileName(fallbackFileName);
+    }
     private static string CleanSubjectFromFileName(string name)
     {
         var stem = System.IO.Path.GetFileNameWithoutExtension(name)
@@ -943,6 +1073,7 @@ else
     {
         Session.OnChanged -= OnSessionChanged;
         Session.OnPromptRequested -= HandleExternalPromptAsync;
+        Nav.LocationChanged -= OnLocationChanged;
         Session.SetHomeExpanded(false);
     }
 }

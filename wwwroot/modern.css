@@ -49,36 +49,31 @@
 }
 
 html[data-theme="dark"] {
-  /* Dark Mode — Soft Matte Teal-Slate (eye-friendly, low glare) */
-  --tz-bg: #0E1619;
-  --tz-surface: #152125;
-  --tz-surface-2: #1B2A2F;
-  --tz-glass: rgba(19, 30, 34, 0.88);
-
-  --tz-main: #149B8E;
-  --tz-main-deep: #0F7D72;
-  --tz-mint: #4FD1C5;
-  --tz-mint-soft: rgba(79, 209, 197, 0.12);
-
-  --tz-accent: #F59E56;
-  --tz-accent-deep: #E07A2F;
-  --tz-accent-soft: rgba(245, 158, 86, 0.14);
-
-  --tz-ink: #DCE8E6;
-  --tz-muted: #93ABAA;
-  --tz-line: rgba(148, 197, 192, 0.14);
-  --tz-line-strong: rgba(148, 197, 192, 0.26);
-
-  --tz-danger: #F87171;
-  --tz-danger-soft: rgba(248, 113, 113, 0.15);
-  --tz-ok: #34D399;
-  --tz-ok-soft: rgba(52, 211, 153, 0.14);
-  --tz-gold: #F6C453;
-  --tz-gold-soft: rgba(246, 196, 83, 0.13);
-
-  --tz-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.22);
-  --tz-shadow-md: 0 10px 26px rgba(0, 0, 0, 0.30);
-  --tz-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.44);
+  /* Dark Mode — HD Matte Obsidian-Teal (zero green-haze, crisp neutral text) */
+  --tz-bg: #081211;
+  --tz-surface: #0F1D1B;
+  --tz-surface-2: #152724;
+  --tz-glass: #081211;
+  --tz-main: #0E8F7B;
+  --tz-main-deep: #0A7363;
+  --tz-mint: #62D2BF;
+  --tz-mint-soft: rgba(98, 210, 191, 0.10);
+  --tz-accent: #F09C56;
+  --tz-accent-deep: #D9823A;
+  --tz-accent-soft: rgba(240, 156, 86, 0.14);
+  --tz-ink: #F5F7F7;
+  --tz-muted: #BAC7C4;
+  --tz-line: rgba(255, 255, 255, 0.08);
+  --tz-line-strong: rgba(255, 255, 255, 0.15);
+  --tz-danger: #FF948A;
+  --tz-danger-soft: rgba(255, 148, 138, 0.14);
+  --tz-ok: #56D9A8;
+  --tz-ok-soft: rgba(86, 217, 168, 0.14);
+  --tz-gold: #F2CC6B;
+  --tz-gold-soft: rgba(242, 204, 107, 0.13);
+  --tz-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --tz-shadow-md: 0 8px 20px rgba(0, 0, 0, 0.30);
+  --tz-shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.44);
 }
 
 /* ---------- Base Typography & Accessibility ---------- */
@@ -326,7 +321,7 @@ html[data-theme="dark"] .tz-theme-btn .tz-icon-moon { display: none; }
 
 /* ---------- Main Canvas & Bento Stage ---------- */
 .tz-main {
-  padding: 20px 24px 48px;
+  padding: 20px 24px 96px;
 }
 
 .tz-bento-stage {
@@ -534,19 +529,20 @@ html[data-theme="dark"] .flow-page {
   color: var(--tz-ink);
 }
 
-/* Calm CTA glow & readable active nav in Dark Mode */
+/* Matte CTA & calm active nav in Dark Mode (zero neon glow) */
 html[data-theme="dark"] .tz-cta-study {
-  background: #0F766E;
-  color: #F0FDFA !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  background: var(--tz-main);
+  color: #EFF9F6 !important;
+  box-shadow: none;
 }
 html[data-theme="dark"] .tz-cta-study:hover {
-  background: #149B8E;
+  background: #129E8A;
+  box-shadow: none;
 }
 html[data-theme="dark"] .tz-nav a.active {
-  background: rgba(79, 209, 197, 0.12);
-  color: #6EE7DE !important;
-  box-shadow: inset 3px 0 0 #4FD1C5;
+  background: rgba(89, 194, 176, 0.10);
+  color: #B6E7DD !important;
+  box-shadow: inset 2px 0 0 var(--tz-mint);
 }
 html[data-theme="dark"] .tz-shell {
   background: var(--tz-bg);

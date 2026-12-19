@@ -1,5 +1,6 @@
 @inject SocialService SocialSvc
 @inject NavigationManager Nav
+@inject PersistentComponentState ApplicationState
 @implements IDisposable
 
 <style>
@@ -241,10 +242,13 @@
     private List<UserNotificationItem> _items = new();
     private string _loadedUserId = "";
     private bool _disposed;
+    private PersistingComponentStateSubscription _persistSub;
+    private string PersistKey => $"tz-notif-unread:{UserId}";
 
     protected override void OnInitialized()
     {
         SocialSvc.SocialChanged += OnSocialChanged;
+        _persistSub = ApplicationState.RegisterOnPersisting(PersistAsync);
     }
 
     protected override async Task OnParametersSetAsync()
@@ -252,8 +256,20 @@
         if (!string.IsNullOrWhiteSpace(UserId) && _loadedUserId != UserId)
         {
             _loadedUserId = UserId;
+            if (ApplicationState.TryTakeFromJson<int>(PersistKey, out var cachedUnread))
+            {
+                _unread = cachedUnread;
+                return;
+            }
             await RefreshCountAndListAsync();
         }
+    }
+
+    private Task PersistAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(UserId))
+            ApplicationState.PersistAsJson(PersistKey, _unread);
+        return Task.CompletedTask;
     }
 
     private void OnSocialChanged(string affectedUserId)
@@ -326,5 +342,6 @@
     {
         _disposed = true;
         SocialSvc.SocialChanged -= OnSocialChanged;
+        _persistSub.Dispose();
     }
 }

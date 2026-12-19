@@ -5,12 +5,22 @@
 
 <style>
     .tq-dock:not(.open):hover {
-        transform: translateY(-4px);
-        background: #f0fdfa;
-        box-shadow: 0 14px 32px rgba(15, 118, 110, 0.28);
+        transform: translateY(-3px);
+        background: var(--tz-surface-2);
+        box-shadow: 0 12px 26px rgba(15, 118, 110, 0.18);
     }
     .tq-dock:not(.open):active {
         transform: translateY(-1px);
+    }
+    .tq-quota-strip {
+        padding: 5px 12px 2px;
+        font-size: 0.73rem;
+        font-weight: 700;
+        color: var(--tz-muted);
+        background: var(--tz-surface);
+    }
+    .tq-quota-strip.exhausted {
+        color: var(--tz-danger);
     }
 </style>
 
@@ -103,7 +113,7 @@
                 }
             </div>
 
-            <div style="padding:4px 12px 0;font-size:0.73rem;font-weight:700;color:@(_used >= _limit ? "#b91c1c" : "#64748b");background:#fff;">
+            <div class="tq-quota-strip @(_used >= _limit ? "exhausted" : "")">
                 @if (_used >= _limit)
                 {
                     <span>⛔ @(IsPh ? $"AI limit ({_used}/{_limit}). Refresh sa 12:00 AM Manila ({ResetText})." : $"AI calls exhausted ({_used}/{_limit}). Resets 12:00 AM Manila ({ResetText}).")</span>

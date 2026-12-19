@@ -69,10 +69,10 @@
 
     .cb-share-kicker {
         font-size: 0.72rem;
-        font-weight: 900;
+        font-weight: 800;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        color: #0f766e;
+        color: var(--tz-mint, #0f766e);
     }
 
     .cb-share-title {
@@ -153,13 +153,14 @@
         @if (!string.IsNullOrWhiteSpace(Message.SharedType))
         {
             <div class="cb-share">
-                <span class="cb-share-kicker">
-                    @(Message.SharedType switch
+                <span class="cb-share-kicker" style="display:inline-flex;align-items:center;gap:5px;">
+                    <TaraIcon Name="@(Message.SharedType == "reviewer" ? "book" : (Message.SharedType == "subject" ? "library" : "layers"))" Size="12" />
+                    <span>@(Message.SharedType switch
                     {
-                        "subject" => IsFilipino ? "📚 Ibinahaging Subject" : "📚 Shared Subject",
-                        "reviewer" => IsFilipino ? "📖 Ibinahaging Reviewer" : "📖 Shared Reviewer",
-                        _ => IsFilipino ? "📝 Ibinahaging Quiz" : "📝 Shared Quiz"
-                    })
+                        "subject" => IsFilipino ? "Ibinahaging Subject" : "Shared Subject",
+                        "reviewer" => IsFilipino ? "Ibinahaging Reviewer" : "Shared Reviewer",
+                        _ => IsFilipino ? "Ibinahaging Quiz" : "Shared Quiz"
+                    })</span>
                 </span>
                 <div class="cb-share-title">@(Message.SharedTitle ?? "Study Item")</div>
                 @if (!string.IsNullOrWhiteSpace(Message.SharedSubtitle) || Message.SharedQuestionCount.HasValue)
@@ -224,7 +225,7 @@
                     class="cb-report-btn"
                     title="@(IsFilipino ? "I-report ang message" : "Report message")"
                     @onclick="() => OnReport.InvokeAsync(Message)">
-                🚩
+                <TaraIcon Name="alert" Size="12" />
             </button>
         }
     </div>

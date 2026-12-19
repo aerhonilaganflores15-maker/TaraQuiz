@@ -10,13 +10,17 @@
 		<link rel="stylesheet" href='@Assets["app.css"]' />
 		<link rel="stylesheet" href='@Assets["TaraQuiz.styles.css"]' />
 		<link rel="stylesheet" href="tara.css?v=11" />
-		<link rel="stylesheet" href="modern.css?v=13" />
-		<link rel="stylesheet" href="dark.css?v=1" />
+		<link rel="stylesheet" href="modern.css?v=15" />
+		<link rel="stylesheet" href="dark.css?v=3" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
 		<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
 		<ImportMap />
 		<link rel="icon" type="image/png" href="favicon.png" />
+		<style>
+			html, body { background: #F3FAF8; }
+			html[data-theme="dark"], html[data-theme="dark"] body { background: #081211; color: #F5F7F7; }
+		</style>
 		<script>
 			try {
 			var root = document.documentElement;
@@ -30,7 +34,7 @@
 			root.style.colorScheme = m;
 			} catch (e) { }
 		</script>
-		<script src="js/splash.js"></script>
+		<script src="js/splash.js?v=2"></script>
 		<HeadOutlet />
 	</head>
 	<body>
@@ -117,7 +121,7 @@
 		<script src="js/guest-tab.js?v=4"></script>
 		<script src="js/streak-fx.js?v=1"></script>
 		<script src="js/chat-scroll.js?v=1"></script>
-		<script src="js/theme.js?v=2"></script>
+		<script src="js/theme.js?v=4"></script>
 	</body>
 </html>
 

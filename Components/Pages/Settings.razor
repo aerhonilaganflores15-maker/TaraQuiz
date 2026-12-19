@@ -8,7 +8,6 @@
         max-width: 680px;
         margin: 0 auto;
         padding-bottom: 60px;
-        animation: stMorphIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
         transform-origin: center top;
     }
 
@@ -224,7 +223,7 @@ else
         <!-- Language -->
         <section class="st-card st-lang">
             <div>
-                <h2>🌐 @L["settings.lang"]</h2>
+                <h2 style="display:flex;align-items:center;gap:8px;"><TaraIcon Name="globe" Size="18" /> @L["settings.lang"]</h2>
                 <p class="st-muted">@L["settings.lang.d"]</p>
             </div>
             <LanguageMenu />
@@ -233,7 +232,7 @@ else
         <!-- Public vs Private Library (Batch 10) -->
         <section class="st-card st-lang">
             <div>
-                <h2>📚 @L["settings.public"]</h2>
+                <h2 style="display:flex;align-items:center;gap:8px;"><TaraIcon Name="library" Size="18" /> @L["settings.public"]</h2>
                 <p class="st-muted">
                     @(L.IsFilipino
                         ? "Kapag Public, makikita at malalaro ng mga kaibigan at learners sa Home Discovery at Profile mo ang iyong mga subject at quiz (hiwalay sa Profile Privacy)."
@@ -241,8 +240,8 @@ else
                 </p>
                 <span class="st-pill-state @(_isLibraryPublic ? "pub" : "priv")">
                     @(_isLibraryPublic
-                        ? (L.IsFilipino ? "🌍 Public Library (Naka-open)" : "🌍 Public Library (Visible)")
-                        : (L.IsFilipino ? "🔒 Private Library (Ikaw lang)" : "🔒 Private Library (Only you)"))
+                        ? (L.IsFilipino ? "Public Library (Naka-open)" : "Public Library (Visible)")
+                        : (L.IsFilipino ? "Private Library (Ikaw lang)" : "Private Library (Only you)"))
                 </span>
             </div>
             <form method="post" action="/settings/library-privacy">
@@ -259,7 +258,7 @@ else
         <!-- Daily Study Goal -->
         <section class="st-card st-lang">
             <div>
-                <h2>🎯 Daily Study Goal</h2>
+                <h2 style="display:flex;align-items:center;gap:8px;"><TaraIcon Name="target" Size="18" /> Daily Study Goal</h2>
                 <p class="st-muted">
                     @(L.IsFilipino
                         ? $"Target bawat araw: {_dailyGoalTarget} items (naka-sync sa Home at Streak Hub)."
@@ -295,7 +294,7 @@ else
         <!-- Email Study Reminders -->
         <section class="st-card st-lang">
             <div>
-                <h2>📧 @L["settings.reminders"]</h2>
+                <h2 style="display:flex;align-items:center;gap:8px;"><TaraIcon Name="bell" Size="18" /> @L["settings.reminders"]</h2>
                 <p class="st-muted">
                     @(L.IsFilipino
                         ? "Magpapadala ng paalala sa gabi (6–9 PM) kung hindi pa active ang streak mo o may due Smart Review cards."
@@ -314,7 +313,7 @@ else
         <!-- TaraOwl Floating Chat Toggle -->
         <section class="st-card st-lang">
             <div>
-                <h2>🦉 @L["settings.ai.title"]</h2>
+                <h2 style="display:flex;align-items:center;gap:8px;"><TaraIcon Name="sparkles" Size="18" /> @L["settings.ai.title"]</h2>
                 <p class="st-muted">@L["settings.ai.d"]</p>
             </div>
             <form method="post" action="/settings/floating-ai">
@@ -329,7 +328,7 @@ else
         <!-- Change password -->
         <section class="st-card st-lang" id="password">
             <div>
-                <h2>🔐 @L["settings.pw"]</h2>
+                <h2 style="display:flex;align-items:center;gap:8px;"><TaraIcon Name="lock" Size="18" /> @L["settings.pw"]</h2>
                 <p class="st-muted">@L["settings.pw.row"]</p>
                 @if (Pw == "done")
                 {
@@ -341,16 +340,16 @@ else
 
         <!-- Coming soon -->
         <section class="st-card">
-            <h2>✨ @L["settings.soon.title"]</h2>
+            <h2 style="display:flex;align-items:center;gap:8px;"><TaraIcon Name="sparkles" Size="18" /> @L["settings.soon.title"]</h2>
             <ul class="st-soon">
-                <li><span>🔊 @L["settings.sounds"]</span><em>@L["profile.soon"]</em></li>
-                <li><span>🎵 @L["settings.music"]</span><em>@L["profile.soon"]</em></li>
+                <li><span>@L["settings.sounds"]</span><em>@L["profile.soon"]</em></li>
+                <li><span>@L["settings.music"]</span><em>@L["profile.soon"]</em></li>
             </ul>
         </section>
 
         <!-- Delete account -->
         <section class="st-card st-danger" id="danger">
-            <h2>⚠️ @L["settings.del.title"]</h2>
+            <h2 style="display:flex;align-items:center;gap:8px;"><TaraIcon Name="alert" Size="18" /> @L["settings.del.title"]</h2>
             <p class="st-muted">@L["settings.del.d"]</p>
             <details open="@(Del is not null)">
                 <summary class="st-danger-btn">@L["settings.del.btn"]</summary>

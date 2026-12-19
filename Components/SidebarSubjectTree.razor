@@ -2,6 +2,8 @@
 @using Microsoft.Extensions.DependencyInjection
 @using global::TaraQuiz.Data
 @inject IServiceScopeFactory ScopeFactory
+@inject PersistentComponentState ApplicationState
+@implements IDisposable
 
 <div class="tz-tree-wrap">
     <div class="tz-tree-head">
@@ -53,7 +55,10 @@
             @foreach (var sub in Filtered)
             {
                 var isOpen = _expanded.Contains(sub.Name);
-                var href = $"library?subject={Uri.EscapeDataString(sub.Name)}";
+                var encoded = Uri.EscapeDataString(sub.Name);
+                var href = sub.QuizCount == 0 && sub.ReviewerCount > 0
+                    ? $"library?subject={encoded}&tab=reviewers"
+                    : $"library?subject={encoded}";
                 <div class="tz-tree-group">
                     <div class="tz-tree-row">
                         @if (sub.Topics.Count > 0)
@@ -128,8 +133,10 @@
     private sealed class SubjectNode
     {
         public string Name { get; set; } = "";
-        public string Color { get; set; } = "#0F766E";
+        public string Color { get; set; } = "#14B8A6";
         public int Count { get; set; }
+        public int QuizCount { get; set; }
+        public int ReviewerCount { get; set; }
         public List<string> Topics { get; set; } = new();
     }
 
@@ -139,6 +146,8 @@
     private bool _showSearch;
     private string _query = "";
     private string _loadedUserId = "";
+    private PersistingComponentStateSubscription _persistSub;
+    private string PersistKey => $"tz-sidebar-tree:{UserId}";
 
     private List<SubjectNode> Filtered =>
         string.IsNullOrWhiteSpace(_query)
@@ -147,6 +156,11 @@
                     s.Name.Contains(_query, StringComparison.OrdinalIgnoreCase) ||
                     s.Topics.Any(t => t.Contains(_query, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
+
+    protected override void OnInitialized()
+    {
+        _persistSub = ApplicationState.RegisterOnPersisting(PersistAsync);
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -157,7 +171,29 @@
         }
         if (_loadedUserId == UserId) return;
         _loadedUserId = UserId;
+
+        if (ApplicationState.TryTakeFromJson<List<SubjectNode>>(PersistKey, out var cached) && cached is not null)
+        {
+            _items = cached;
+            if (_items.Count > 0 && _expanded.Count == 0)
+                _expanded.Add(_items[0].Name);
+            _loading = false;
+            return;
+        }
+
         await LoadAsync();
+    }
+
+    private Task PersistAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(UserId) && !_loading)
+            ApplicationState.PersistAsJson(PersistKey, _items);
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        _persistSub.Dispose();
     }
 
     private async Task LoadAsync()
@@ -189,11 +225,12 @@
                     node = new SubjectNode
                     {
                         Name = row.SubjectName,
-                        Color = NormalizeColor(row.SubjectColor)
+                        Color = NormalizeColor(row.SubjectColor, row.SubjectName)
                     };
                     map[row.SubjectName] = node;
                 }
                 node.Count++;
+                node.QuizCount++;
                 if (!string.IsNullOrWhiteSpace(row.TopicName) &&
                     !node.Topics.Contains(row.TopicName, StringComparer.OrdinalIgnoreCase))
                 {
@@ -214,11 +251,12 @@
                     node = new SubjectNode
                     {
                         Name = rev.SubjectName,
-                        Color = NormalizeColor(rev.SubjectColor)
+                        Color = NormalizeColor(rev.SubjectColor, rev.SubjectName)
                     };
                     map[rev.SubjectName] = node;
                 }
                 node.Count++;
+                node.ReviewerCount++;
             }
 
             _items = map.Values
@@ -252,8 +290,21 @@
             _expanded.Remove(name);
     }
 
-    private static string NormalizeColor(string? c) =>
-        !string.IsNullOrWhiteSpace(c) && c.StartsWith('#') && (c.Length == 4 || c.Length == 7)
-            ? c
-            : "#0F766E";
+    private static readonly string[] FallbackPalette =
+    {
+        "#14B8A6", "#6366F1", "#F59E0B", "#EC4899",
+        "#38BDF8", "#84CC16", "#F97316", "#A855F7"
+    };
+
+    private static string NormalizeColor(string? c, string name)
+    {
+        if (!string.IsNullOrWhiteSpace(c) && c.StartsWith('#') && (c.Length == 4 || c.Length == 7))
+        {
+            var upper = c.ToUpperInvariant();
+            if (upper is not "#0F766E" and not "#102A2A" and not "#000000" and not "#000" and not "#111827")
+                return c;
+        }
+        var hash = Math.Abs(StringComparer.OrdinalIgnoreCase.GetHashCode(name ?? ""));
+        return FallbackPalette[hash % FallbackPalette.Length];
+    }
 }

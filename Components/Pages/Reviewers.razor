@@ -59,6 +59,11 @@
             return;
         }
 
+        if (OpenId is null or <= 0)
+        {
+            Nav.NavigateTo("/library", replace: true);
+            return;
+        }
         _userId = profile.UserId;
         (_savedCount, _guestLimit) = await ReviewerExporter.GetReviewerQuotaAsync(_userId);
     }

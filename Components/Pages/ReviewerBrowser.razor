@@ -6,6 +6,7 @@
 @inject QuizService Quizzes
 @inject ProgressService ProgressSvc
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 @inject PersistentComponentState ApplicationState
 @implements IDisposable
 
@@ -170,19 +171,36 @@
     }
 
     .rv-reader-top {
-        display: flex; align-items: center; justify-content: space-between; gap: 12px;
-        padding: 18px 24px; border-bottom: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 10px 18px; border-bottom: 1px solid var(--tz-line); background: var(--tz-surface); flex-shrink: 0;
+    }
+    .rv-read-progress {
+        width: 100%; height: 2px; background: var(--tz-line); flex-shrink: 0; overflow: hidden;
+    }
+    .rv-read-progress-fill {
+        height: 100%; width: 0%; background: var(--tz-main); transition: width 0.08s linear;
     }
     .rv-reader-title-wrap { flex: 1; min-width: 0; }
-    .rv-reader-title-wrap h2 { margin: 0; font-size: 1.22rem; font-weight: 900; color: #102a2a; overflow-wrap: anywhere; }
-    .rv-reader-title-wrap small { display: block; margin-top: 2px; color: #0f766e; font-weight: 700; font-size: 0.82rem; }
-    .rv-head-btns { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .rv-reader-title-wrap h2 { margin: 0; font-size: 1.04rem; font-weight: 800; color: var(--tz-ink); line-height: 1.25; overflow-wrap: anywhere; }
+    .rv-reader-title-wrap small { display: block; margin-top: 1px; color: var(--tz-mint, #0f766e); font-weight: 600; font-size: 0.76rem; }
+    .rv-head-btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .rv-modal-icon {
-        width: 34px; height: 34px; border-radius: 50%; border: 1px solid #e2e8f0;
-        background: #f8fafc; font-weight: 800; cursor: pointer; color: #475569; flex-shrink: 0;
-        display: grid; place-items: center; transition: all .14s ease;
+        width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--tz-line-strong);
+        background: var(--tz-surface-2); font-weight: 800; cursor: pointer; color: var(--tz-muted); flex-shrink: 0;
+        display: grid; place-items: center; transition: border-color .14s ease, color .14s ease, background-color .14s ease;
     }
-    .rv-modal-icon:hover { background: #f0fdfa; border-color: #0f766e; color: #0f766e; transform: translateY(-1px); }
+    .rv-modal-icon:hover { background: var(--tz-mint-soft); border-color: var(--tz-main); color: var(--tz-main); }
+    .rv-modal-icon.danger:hover { background: var(--tz-danger-soft); border-color: var(--tz-danger); color: var(--tz-danger); }
+    .rv-undo-toast {
+        position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1200;
+        display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 12px;
+        background: var(--tz-surface); border: 1px solid var(--tz-line-strong); color: var(--tz-ink);
+        box-shadow: var(--tz-shadow-lg); font-size: 0.88rem; font-weight: 600; max-width: calc(100vw - 24px);
+    }
+    .rv-undo-btn {
+        border: 0; background: var(--tz-main); color: #fff; font: inherit; font-size: 0.82rem; font-weight: 700;
+        padding: 5px 12px; border-radius: 8px; cursor: pointer;
+    }
 
     .rv-reader-body {
         flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; background: #f8fafc;
@@ -287,15 +305,15 @@
     .tq-table tr:nth-child(even) td { background: #f8fafc; }
 
     .rv-reader-foot {
-        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-        padding: 14px 24px; border-top: 1px solid #dcebe7; background: #fff; flex-shrink: 0;
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 8px 18px; border-top: 1px solid var(--tz-line); background: var(--tz-surface); flex-shrink: 0;
     }
-    .rv-dl-row { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+    .rv-dl-row { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
     .tz-shell a.rv-dl-btn,
     .rv-dl-btn {
-        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-        padding: 11px 18px; border-radius: 12px; font-weight: 800; font-size: 0.9rem;
-        text-decoration: none !important; color: #fff !important; transition: transform .15s ease, box-shadow .15s ease;
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        padding: 7px 14px; border-radius: 9px; font-weight: 700; font-size: 0.84rem;
+        text-decoration: none !important; color: #fff !important; transition: background-color .15s ease;
     }
     .rv-dl-btn.pdf { background: #0f766e; }
     .rv-dl-btn.pdf:hover { background: #115e59; transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15, 118, 110, 0.25); }
@@ -501,6 +519,20 @@ else
                 <div class="rv-head-btns">
                     <button type="button"
                             class="rv-modal-icon"
+                            title="@Tr("rev.edit.meta")"
+                            aria-label="Rename reviewer"
+                            @onclick="OpenRenameFromReaderAsync">
+                        <TaraIcon Name="edit" Size="15" />
+                    </button>
+                    <button type="button"
+                            class="rv-modal-icon danger"
+                            title="@Tr("library.delete")"
+                            aria-label="Delete reviewer"
+                            @onclick="QueueDeleteFromReader">
+                        <TaraIcon Name="trash" Size="15" />
+                    </button>
+                    <button type="button"
+                            class="rv-modal-icon"
                             title="@(_isFullscreen ? (IsPh ? "Ibalik sa floating" : "Restore size") : (IsPh ? "I-fullscreen" : "Expand full screen"))"
                             aria-label="Toggle full screen"
                             @onclick="ToggleFullscreen">
@@ -513,6 +545,16 @@ else
                                 <line x1="3" y1="21" x2="10" y2="14" />
                             </svg>
                         }
+                        @if (_pendingDeleteId is not null)
+                       {
+                       <div class="rv-undo-toast" role="status" aria-live="polite">
+                       <TaraIcon Name="trash" Size="15" />
+                       <span>@(IsPh ? $"Buburahin ang \"{_pendingDeleteTitle}\"..." : $"Deleting \"{_pendingDeleteTitle}\"...")</span>
+                       <button type="button" class="rv-undo-btn" @onclick="UndoPendingDelete">
+                       @(IsPh ? "I-undo" : "Undo")
+                       </button>
+                       </div>
+                       }
                         else
                         {
                             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -523,11 +565,15 @@ else
                             </svg>
                         }
                     </button>
-                    <button type="button" class="rv-modal-icon" @onclick="CloseReader" aria-label="Close">✕</button>
+                    <button type="button" class="rv-modal-icon" @onclick="CloseReader" aria-label="Close">
+                        <TaraIcon Name="x" Size="15" />
+                    </button>
                 </div>
             </div>
-
-            <div class="rv-reader-body">
+            <div class="rv-read-progress" aria-hidden="true">
+                <div id="rv-read-progress-fill" class="rv-read-progress-fill"></div>
+            </div>
+            <div id="rv-reader-scroll" class="rv-reader-body">
                 <div class="rv-ed-toolbar tz-glass" role="toolbar" aria-label="Editorial reader controls">
                     <button type="button"
                             class="rv-ed-btn @(_highlightsOn ? "on" : "")"
@@ -555,7 +601,6 @@ else
                         </button>
                     }
                 </div>
-
                 <div class="rv-reader-inner @(_highlightsOn ? "hl-on" : "")">
                     @if (_isStreamingReveal && _visibleSections == 0)
                     {
@@ -639,28 +684,32 @@ else
             </div>
 
             <div class="rv-reader-foot">
-                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-                    <span class="qz-tag">
-                        @(IsPh ? "✅ Naka-save (Libre ang pag-export)" : "✅ Saved (Free unlimited PDF exports)")
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                    <span class="qz-tag" style="display:inline-flex;align-items:center;gap:5px;font-size:0.78rem;padding:4px 9px;">
+                        <TaraIcon Name="check" Size="13" />
+                        <span>@(IsPh ? "Naka-save" : "Saved")</span>
                     </span>
                     @if (_trackStreak)
                     {
                         @if (_streakJustLitHere)
                         {
-                            <span class="qz-tag" style="background:#ecfdf5;border-color:#a7f3d0;color:#047857;">
-                                🔥 @(IsPh ? "Na-activate na ang streak today!" : "Today's streak activated!")
+                            <span class="qz-tag" style="display:inline-flex;align-items:center;gap:5px;font-size:0.78rem;padding:4px 9px;background:var(--tz-ok-soft);border-color:rgba(74,201,155,0.28);color:var(--tz-ok);">
+                                <TaraIcon Name="flame" Size="13" />
+                                <span>@(IsPh ? "Streak activated!" : "Streak activated!")</span>
                             </span>
                         }
                         else if (_streakActiveToday)
                         {
-                            <span class="qz-tag" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c;">
-                                🔥 @(IsPh ? "Active na ang streak today" : "Today's streak active")
+                            <span class="qz-tag" style="display:inline-flex;align-items:center;gap:5px;font-size:0.78rem;padding:4px 9px;background:var(--tz-accent-soft);border-color:rgba(240,156,86,0.28);color:var(--tz-accent);">
+                                <TaraIcon Name="flame" Size="13" />
+                                <span>@(IsPh ? "Streak active" : "Streak active")</span>
                             </span>
                         }
                         else
                         {
-                            <span class="qz-tag" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c;">
-                                🔥 @(TimeSpan.FromSeconds(_studySeconds).ToString("m\\:ss")) / 5:00 @(IsPh ? "para sa streak" : "for today's streak")
+                            <span class="qz-tag tz-num" style="display:inline-flex;align-items:center;gap:5px;font-size:0.78rem;padding:4px 9px;background:var(--tz-accent-soft);border-color:rgba(240,156,86,0.28);color:var(--tz-accent);">
+                                <TaraIcon Name="flame" Size="13" />
+                                <span>@(TimeSpan.FromSeconds(_studySeconds).ToString("m\\:ss")) / 5:00</span>
                             </span>
                         }
                     }
@@ -670,7 +719,8 @@ else
                        href="@($"/reviewers/export/{_openReviewer.Id}?format=pdf")"
                        download
                        data-enhance-nav="false">
-                        @Tr("rev.dl.pdf")
+                        <TaraIcon Name="download" Size="14" />
+                        <span>@(IsPh ? "Download PDF" : "Download PDF")</span>
                     </a>
                 </div>
             </div>
@@ -1089,19 +1139,105 @@ else
 
     private void ToggleFullscreen() => _isFullscreen = !_isFullscreen;
 
+    private int? _pendingDeleteId;
+    private string _pendingDeleteTitle = "";
+    private string _pendingDeleteSubject = "";
+    private System.Threading.CancellationTokenSource? _undoCts;
+
     private void CloseReader()
     {
+        var subj = _openReviewer?.SubjectName;
         StopStudyTimer();
         _openReviewer = null;
         _isFullscreen = false;
+        if (OpenReviewerId is > 0)
+        {
+            var dest = string.IsNullOrWhiteSpace(subj)
+                ? "/library"
+                : $"/library?subject={Uri.EscapeDataString(subj)}&tab=reviewers";
+            Nav.NavigateTo(dest);
+        }
     }
 
-    protected override void OnAfterRender(bool firstRender)
+    private async Task OpenRenameFromReaderAsync()
     {
-        if (!firstRender || _disposed) return;
-        _renderedInteractive = true;
-        if (_openReviewer is not null)
-            StartStudyTimerIfNeeded();
+        if (_openReviewer is null) return;
+        var summary = _items.FirstOrDefault(i => i.Id == _openReviewer.Id);
+        if (summary is null)
+        {
+            _items = await ReviewerExporter.GetAllAsync(UserId);
+            summary = _items.FirstOrDefault(i => i.Id == _openReviewer.Id);
+        }
+        if (summary is not null)
+            await OpenEditModalAsync(summary);
+    }
+
+    private void QueueDeleteFromReader()
+    {
+        if (_openReviewer is null) return;
+        _undoCts?.Cancel();
+        _pendingDeleteId = _openReviewer.Id;
+        _pendingDeleteTitle = _openReviewer.Title;
+        _pendingDeleteSubject = _openReviewer.SubjectName ?? "";
+        StopStudyTimer();
+        _openReviewer = null;
+        _isFullscreen = false;
+
+        var cts = new System.Threading.CancellationTokenSource();
+        _undoCts = cts;
+        var deleteId = _pendingDeleteId.Value;
+        var subj = _pendingDeleteSubject;
+        _ = RunDelayedDeleteAsync(deleteId, subj, cts.Token);
+    }
+
+    private async Task RunDelayedDeleteAsync(int reviewerId, string subj, System.Threading.CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(5000, ct);
+            if (ct.IsCancellationRequested || _disposed) return;
+            await ReviewerExporter.DeleteAsync(UserId, reviewerId);
+            _items.RemoveAll(i => i.Id == reviewerId);
+            _pendingDeleteId = null;
+            await InvokeAsync(() =>
+            {
+                if (OpenReviewerId is > 0)
+                {
+                    var dest = string.IsNullOrWhiteSpace(subj)
+                        ? "/library"
+                        : $"/library?subject={Uri.EscapeDataString(subj)}&tab=reviewers";
+                    Nav.NavigateTo(dest);
+                }
+                else
+                {
+                    StateHasChanged();
+                }
+            });
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task UndoPendingDelete()
+    {
+        var restoreId = _pendingDeleteId;
+        _undoCts?.Cancel();
+        _pendingDeleteId = null;
+        if (restoreId is int id)
+            await OpenReaderAsync(id);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_disposed)
+        {
+            _renderedInteractive = true;
+            if (_openReviewer is not null)
+                StartStudyTimerIfNeeded();
+        }
+        if (_openReviewer is not null && !_disposed)
+        {
+            try { await JS.InvokeVoidAsync("tqBindReaderProgress", "rv-reader-scroll", "rv-read-progress-fill"); } catch { }
+        }
     }
 
     private void StartStudyTimerIfNeeded()
@@ -1211,6 +1347,8 @@ else
 
             _items = await ReviewerExporter.GetAllAsync(UserId);
             await RefreshSubjectChoicesAsync();
+            if (_openReviewer is not null && _openReviewer.Id == _editTarget.Id)
+                _openReviewer = await ReviewerExporter.GetByIdAsync(UserId, _editTarget.Id);
             _toastError = false;
             _toastMsg = Tr("rev.updated");
             _editTarget = null;
@@ -1331,6 +1469,8 @@ else
     public void Dispose()
     {
         _disposed = true;
+        _undoCts?.Cancel();
+        _undoCts?.Dispose();
         StopStudyTimer();
         _persistSub?.Dispose();
     }

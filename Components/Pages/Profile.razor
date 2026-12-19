@@ -257,12 +257,21 @@ else if (_view is not null)
         </section>
 
         <nav class="pf-tabs" aria-label="@(L["profile.title"])">
-            <a class="@(IsFeed ? "on" : "")" href="/profile?tab=feed">📣 Feed</a>
-            <a class="@(IsStats ? "on" : "")" href="/profile?tab=stats">📊 Stats</a>
-            <a class="@(IsLibrary ? "on" : "")" href="/profile?tab=library">@L["profile.tab.library"]</a>
-            <a class="@(IsReviewers ? "on" : "")" href="/profile?tab=reviewers">@L["profile.tab.reviewers"]</a>
-            <a class="@(IsFinished ? "on" : "")" href="/profile?tab=finished">@L["profile.tab.done"]</a>
-            <a class="@(IsHistory ? "on" : "")" href="/profile?tab=history">@L["profile.tab.history"]</a>
+            <a class="@(IsFeed ? "on" : "")" href="/profile?tab=feed" style="display:inline-flex;align-items:center;gap:6px;">
+                <TaraIcon Name="globe" Size="15" /><span>Feed</span>
+            </a>
+            <a class="@(IsStats ? "on" : "")" href="/profile?tab=stats" style="display:inline-flex;align-items:center;gap:6px;">
+                <TaraIcon Name="target" Size="15" /><span>Stats</span>
+            </a>
+            <a class="@(IsLibrary ? "on" : "")" href="/profile?tab=library" style="display:inline-flex;align-items:center;gap:6px;">
+                <TaraIcon Name="library" Size="15" /><span>@L["profile.tab.library"].Replace("📚", "").Trim()</span>
+            </a>
+            <a class="@(IsFinished ? "on" : "")" href="/profile?tab=finished" style="display:inline-flex;align-items:center;gap:6px;">
+                <TaraIcon Name="check" Size="15" /><span>@L["profile.tab.done"]</span>
+            </a>
+            <a class="@(IsHistory ? "on" : "")" href="/profile?tab=history" style="display:inline-flex;align-items:center;gap:6px;">
+                <TaraIcon Name="clock" Size="15" /><span>@L["profile.tab.history"]</span>
+            </a>
         </nav>
 
         @if (IsFeed)
@@ -283,10 +292,6 @@ else if (_view is not null)
         else if (IsLibrary)
         {
             <LibraryBrowser @rendermode="InteractiveServer" UserId="@_userId" Lang="@L.Lang" Compact="true" />
-        }
-        else if (IsReviewers)
-        {
-            <ReviewerBrowser @rendermode="InteractiveServer" UserId="@_userId" Lang="@L.Lang" Compact="true" />
         }
         else if (IsFinished)
         {
@@ -390,7 +395,6 @@ else if (_view is not null)
     private bool IsFeed => string.IsNullOrWhiteSpace(Tab) || string.Equals(Tab, "feed", StringComparison.OrdinalIgnoreCase);
     private bool IsStats => string.Equals(Tab, "stats", StringComparison.OrdinalIgnoreCase);
     private bool IsLibrary => string.Equals(Tab, "library", StringComparison.OrdinalIgnoreCase);
-    private bool IsReviewers => string.Equals(Tab, "reviewers", StringComparison.OrdinalIgnoreCase);
     private bool IsFinished => string.Equals(Tab, "finished", StringComparison.OrdinalIgnoreCase);
     private bool IsHistory => string.Equals(Tab, "history", StringComparison.OrdinalIgnoreCase);
     private int TakeCount => Math.Clamp(Take ?? 10, 10, 200);
@@ -406,6 +410,12 @@ else if (_view is not null)
         if (!profile.OnboardingCompleted)
         {
             Nav.NavigateTo("/welcome");
+            return;
+        }
+
+        if (string.Equals(Tab, "reviewers", StringComparison.OrdinalIgnoreCase))
+        {
+            Nav.NavigateTo("/library", replace: true);
             return;
         }
 

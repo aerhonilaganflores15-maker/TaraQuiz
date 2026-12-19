@@ -279,7 +279,7 @@ public class SocialService
                 IsFriend: true,
                 IsBlockedByMe: false,
                 HasBlockedMe: false,
-                Subtitle: effStreak > 0 ? $"🔥 {effStreak}-day streak · Lv.{lvl}" : $"Lv.{lvl} learner");
+                Subtitle: effStreak > 0 ? $"{effStreak}-day streak · Lv.{lvl}" : $"Lv.{lvl} learner");
         }).ToList();
     }
 
@@ -366,7 +366,7 @@ public class SocialService
                 IsFriend: isFollowing && followsYou,
                 IsBlockedByMe: false,
                 HasBlockedMe: false,
-                Subtitle: effStreak > 0 ? $"🔥 {effStreak}-day streak · Lv.{lvl}" : $"Lv.{lvl} learner");
+                Subtitle: effStreak > 0 ? $"{effStreak}-day streak · Lv.{lvl}" : $"Lv.{lvl} learner");
         }).ToList();
     }
 
@@ -446,7 +446,7 @@ public class SocialService
             bool backFollow = followsMe.Contains(u.Id);
             var sub = backFollow
                 ? "Follows you · Follow back to connect"
-                : (effStreak > 0 ? $"🔥 {effStreak}-day streak · Lv.{lvl}" : $"Lv.{lvl} learner");
+                : (effStreak > 0 ? $"{effStreak}-day streak · Lv.{lvl}" : $"Lv.{lvl} learner");
             return new SocialUserCard(
                 UserId: u.Id,
                 Handle: BuildHandle(u.Id, u.Nickname),
@@ -558,7 +558,7 @@ public class SocialService
                 IsFriend: isFollowing && followsYou,
                 IsBlockedByMe: false,
                 HasBlockedMe: false,
-                Subtitle: effStreak > 0 ? $"🔥 {effStreak}-day streak · Lv.{lvl}" : $"Lv.{lvl} learner");
+                Subtitle: effStreak > 0 ? $"{effStreak}-day streak · Lv.{lvl}" : $"Lv.{lvl} learner");
         }).ToList();
     }
 

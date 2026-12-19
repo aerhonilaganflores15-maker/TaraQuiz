@@ -338,24 +338,20 @@ public sealed class StudyChatService
             return;
         }
 
-        // Ask Quiz Format
+        // Default directly to Multiple Choice (mode can be switched inside PlayQuiz)
         if (intent == "ask_quiz_type" && parsed.QuizRequest is not null)
         {
             _session.PendingReviewerTopic = null;
             _session.PendingReviewerSubject = null;
             _session.PendingReviewerTitle = null;
 
-            _session.PendingQuizTopic = parsed.QuizRequest.Topic;
-            _session.PendingQuizSubject = parsed.QuizRequest.Subject;
-            _session.PendingQuizCount = Math.Clamp(parsed.QuizRequest.QuestionCount, 8, 15);
-
-            _session.Messages.Add(new StudyChatMessage
-            {
-                Role = "assistant",
-                Text = replyText,
-                AskQuizFormat = true
-            });
-            _session.Notify();
+            var qTopic = !string.IsNullOrWhiteSpace(parsed.QuizRequest.Topic)
+                ? parsed.QuizRequest.Topic
+                : text;
+            var qCount = parsed.QuizRequest.QuestionCount > 0
+                ? Math.Clamp(parsed.QuizRequest.QuestionCount, 8, 15)
+                : 10;
+            await CreateQuizIntoChatAsync(userId, isAuthenticated, lang, qTopic, parsed.QuizRequest.Subject, "multiple_choice", qCount, ct);
             return;
         }
 
@@ -371,7 +367,7 @@ public sealed class StudyChatService
             var qCount = parsed.QuizRequest.QuestionCount > 0
                 ? Math.Clamp(parsed.QuizRequest.QuestionCount, 8, 15)
                 : _session.PendingQuizCount;
-            var qMode = parsed.QuizRequest.QuestionType ?? "both";
+            var qMode = "multiple_choice";
 
             await CreateQuizIntoChatAsync(userId, isAuthenticated, lang, qTopic, qSubj, qMode, qCount, ct);
             return;
@@ -665,7 +661,7 @@ public sealed class StudyChatService
         var shortcuts = new List<ChatShortcut>
         {
             new($"▶ {Strings.Get("chat.quiz.playnow", lang)}", $"/play/{result.QuizId}", "quiz"),
-            new($"📁 {result.SubjectName}", $"/library?subject={Uri.EscapeDataString(result.SubjectName ?? "")}", "subject")
+            new(result.SubjectName ?? "", $"/library?subject={Uri.EscapeDataString(result.SubjectName ?? "")}", "subject")
         };
 
         _session.Messages.Add(new StudyChatMessage
@@ -694,8 +690,7 @@ public sealed class StudyChatService
 
         var shortcuts = new List<ChatShortcut>
         {
-            new($"📚 {Strings.Get("layout.library", lang)}", "/library", "subject"),
-            new($"📖 {Strings.Get("layout.reviewers", lang)}", "/reviewers", "quiz")
+            new(Strings.Get("layout.library", lang), "/library", "subject")
         };
         if (isGuest)
             shortcuts.Add(new(Strings.Get("layout.signup", lang), "/auth?mode=signup", "quiz"));
@@ -736,9 +731,9 @@ public sealed class StudyChatService
         var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
         return new List<ChatShortcut>
         {
-            new(isPh ? "📖 Buksan ang Reviewer" : "📖 Open Reviewer", $"/reviewers?open={reviewerId}", "quiz"),
-            new("📄 Download PDF", $"/reviewers/export/{reviewerId}?format=pdf", "subject", IsDownload: true),
-            new($"📚 {Strings.Get("layout.reviewers", lang)}", "/reviewers", "subject")
+            new(isPh ? "Buksan ang Reviewer" : "Open Reviewer", $"/reviewers?open={reviewerId}", "quiz"),
+            new("Download PDF", $"/reviewers/export/{reviewerId}?format=pdf", "subject", IsDownload: true),
+            new(Strings.Get("layout.library", lang), "/library", "subject")
         };
     }
 
@@ -798,7 +793,7 @@ public sealed class StudyChatService
 
                 var href = $"/reviewers?open={rev.Id}";
                 if (seenHref.Add(href))
-                    list.Add(new($"📖 {rev.Title}", href, "quiz"));
+                    list.Add(new(rev.Title, href, "quiz"));
             }
         }
 
@@ -817,14 +812,14 @@ public sealed class StudyChatService
                     {
                         var rHref = $"/reviewers?open={r.Id}";
                         if (seenHref.Add(rHref))
-                            list.Add(new($"📖 {r.Title}", rHref, "quiz"));
+                            list.Add(new(r.Title, rHref, "quiz"));
                     }
                 }
                 else
                 {
                     var href = $"/library?subject={Uri.EscapeDataString(match)}";
                     if (seenHref.Add(href))
-                        list.Add(new($"📁 {match}", href, "subject"));
+                        list.Add(new(match, href, "subject"));
                 }
             }
         }

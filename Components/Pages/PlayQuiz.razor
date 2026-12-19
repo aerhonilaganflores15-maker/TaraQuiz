@@ -1,5 +1,6 @@
 @using System.Globalization
 @using System.Text
+@using System.Text.Json
 @using Microsoft.EntityFrameworkCore
 @using global::TaraQuiz.Data
 @using global::TaraQuiz.Models
@@ -7,6 +8,7 @@
 @inject ApplicationDbContext Db
 @inject QuizService Quizzes
 @inject ProgressService ProgressSvc
+@inject AiProviderRouter AiRouter
 @inject NavigationManager Nav
 @inject PersistentComponentState ApplicationState
 @inject SocialService SocialSvc
@@ -393,6 +395,26 @@
         .pq-fc-sub-actions { grid-template-columns: 1fr; }
         .pq-mistake-row { flex-direction: column; gap: 2px; }
     }
+    .pq-opt-wrap { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+    .pq-opt-btn {
+        display: inline-flex; align-items: center; gap: 5px;
+        padding: 4px 10px; border-radius: 9px; border: 1px solid var(--tz-line-strong);
+        background: var(--tz-surface-2); color: var(--tz-ink); font: inherit; font-size: 0.78rem;
+        font-weight: 700; cursor: pointer;
+    }
+    .pq-opt-btn:hover { border-color: var(--tz-main); color: var(--tz-main); }
+    .pq-opt-menu {
+        position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 210px;
+        background: var(--tz-surface); border: 1px solid var(--tz-line-strong); border-radius: 12px;
+        padding: 6px; box-shadow: var(--tz-shadow-lg); display: flex; flex-direction: column; gap: 3px;
+    }
+    .pq-opt-item {
+        width: 100%; border: 0; background: transparent; color: var(--tz-ink); text-align: left;
+        padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 0.82rem; font-weight: 600;
+        cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+    }
+    .pq-opt-item:hover { background: var(--tz-surface-2); }
+    .pq-opt-item.on { background: var(--tz-mint-soft); color: var(--tz-main); font-weight: 700; }
 </style>
 
 @if (_phase == Phase.Loading)
@@ -639,9 +661,8 @@ else if (_phase == Phase.SmartReviewDone)
 else
 {
     var currentItem = Current;
-    <div class="pq-wrap">
+    <div class="pq-wrap" tabindex="-1" @onkeydown="OnQuizKeyDown">
         <a class="pq-back" href="/library">@T("play.back")</a>
-
         <div class="pq-card">
             <div class="pq-top">
                 <div class="pq-topic">
@@ -690,16 +711,42 @@ else
                             <span>🃏 @(Lang == "ph" ? "Flashcards (Ungraded) · Locked" : "Flashcards (Ungraded) · Locked")</span>
                         }
                     </span>
-                    @if (_mode == StudyMode.Flashcards)
-                    {
-                        <span class="pq-round-chip">
-                            @(Lang == "ph" ? $"Round {_fcRound} · ✅ {_fcGotItIds.Count} · 🔁 {_fcRetryQueue.Count}" : $"Round {_fcRound} · ✅ {_fcGotItIds.Count} · 🔁 {_fcRetryQueue.Count}")
-                        </span>
-                    }
-                    else
-                    {
-                        <span class="pq-round-chip">@(_index + 1) / @_items.Count</span>
-                    }
+                    <div class="pq-opt-wrap">
+                        @if (_mode == StudyMode.Flashcards)
+                        {
+                            <span class="pq-round-chip">
+                                @($"Round {_fcRound} · {_fcGotItIds.Count} ok · {_fcRetryQueue.Count} retry")
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="pq-round-chip">@(_index + 1) / @_items.Count</span>
+                            <button type="button" class="pq-opt-btn" @onclick="() => _showFormatMenu = !_showFormatMenu" aria-label="Quiz options">
+                                <TaraIcon Name="settings" Size="13" />
+                                <span>Options</span>
+                            </button>
+                            @if (_showFormatMenu)
+                            {
+                                <div class="pq-opt-menu" role="menu">
+                                    <button type="button" class="pq-opt-item @(_formatMode == FormatMode.MultipleChoice ? "on" : "")"
+                                            @onclick="() => SetFormatMode(FormatMode.MultipleChoice)">
+                                        <span>Multiple Choice only</span>
+                                        @if (_formatMode == FormatMode.MultipleChoice) { <TaraIcon Name="check" Size="13" /> }
+                                    </button>
+                                    <button type="button" class="pq-opt-item @(_formatMode == FormatMode.Identification ? "on" : "")"
+                                            @onclick="() => SetFormatMode(FormatMode.Identification)">
+                                        <span>Identification only</span>
+                                        @if (_formatMode == FormatMode.Identification) { <TaraIcon Name="check" Size="13" /> }
+                                    </button>
+                                    <button type="button" class="pq-opt-item @(_formatMode == FormatMode.Mixed ? "on" : "")"
+                                            @onclick="() => SetFormatMode(FormatMode.Mixed)">
+                                        <span>Mixed (70% MC / 30% ID)</span>
+                                        @if (_formatMode == FormatMode.Mixed) { <TaraIcon Name="check" Size="13" /> }
+                                    </button>
+                                </div>
+                            }
+                        }
+                    </div>
                 </div>
 
                 @if (_mode == StudyMode.Timed)
@@ -843,8 +890,8 @@ else
                         <button type="button" class="pq-action @(_shake ? "shake" : "")" @onclick="Hint" disabled="@(!HintAvailable)">
                             <TaraIcon Name="sparkles" Size="14" /> @T("quiz.hint") (@HintsLeft)
                         </button>
-                        <button type="button" class="pq-action" @onclick="() => _showClarify = !_showClarify">
-                            <TaraIcon Name="info" Size="14" /> Clarify
+                        <button type="button" class="pq-action" disabled="@_clarifyLoading" @onclick="ToggleClarifyAsync">
+                            <TaraIcon Name="info" Size="14" /> @(_clarifyLoading ? "Thinking..." : "Clarify")
                         </button>
                         <button type="button" class="pq-action" @onclick="Reveal">
                             <TaraIcon Name="eye" Size="14" /> @T("quiz.reveal")
@@ -854,7 +901,14 @@ else
                     {
                         <div class="pq-explain" style="margin-top:10px;">
                             <small>Clarify · Zero Hint Penalty</small>
-                            @GetClarifyText(currentItem.Q)
+                            @if (_clarifyLoading)
+                            {
+                                <span>@(Lang == "ph" ? "Binubuo ang paliwanag..." : "Generating a quick explanation...")</span>
+                            }
+                            else
+                            {
+                                @GetClarifyDisplay(currentItem.Q)
+                            }
                         </div>
                     }
                 }
@@ -1082,17 +1136,134 @@ else
 
     private string _topicLabel = "";
     private int _index;
-    private bool _checked, _isCorrect, _revealed, _showClarify;
+    private enum FormatMode { MultipleChoice, Identification, Mixed }
+    private FormatMode _formatMode = FormatMode.MultipleChoice;
+    private bool _showFormatMenu;
+    private bool _checked, _isCorrect, _revealed, _showClarify, _clarifyLoading;
+    private readonly Dictionary<int, string> _clarifyCache = new();
+    private readonly HashSet<int> _mixedIdQuestionIds = new();
 
-    private string GetClarifyText(Question q)
+    private void SetFormatMode(FormatMode mode)
     {
-        if (!string.IsNullOrWhiteSpace(q.PreBakedExplanationJson))
-            return q.PreBakedExplanationJson;
+        _formatMode = mode;
+        _showFormatMenu = false;
+        _mixedIdQuestionIds.Clear();
+        if (mode == FormatMode.Mixed && _items.Count > 0)
+        {
+            var idCount = Math.Max(1, (int)Math.Round(_items.Count * 0.30));
+            foreach (var q in _items.OrderBy(_ => Random.Shared.Next()).Take(idCount))
+                _mixedIdQuestionIds.Add(q.Q.Id);
+        }
+        _hintLevel = 0;
+        _typed = "";
+        _focusPending = _modeSelected && IsText && !_checked;
+    }
+
+    private async Task OnQuizKeyDown(KeyboardEventArgs e)
+    {
+        if (_phase != Phase.Playing || !_modeSelected || _mode == StudyMode.Flashcards) return;
+        // Never hijack typing while filling out Identification input
+        if (IsText && !_checked && e.Key is not "Enter") return;
+
+        if (e.Key == "Enter" && _checked)
+        {
+            await Next();
+            return;
+        }
+        if (e.Key is "c" or "C" && !_checked)
+        {
+            await ToggleClarifyAsync();
+            return;
+        }
+        if (e.Key is "h" or "H" && HintAvailable)
+        {
+            Hint();
+            return;
+        }
+        if (!IsText && !_checked && e.Key is "1" or "2" or "3" or "4")
+        {
+            var idx = e.Key[0] - '1';
+            if (idx >= 0 && idx < Current.Choices.Count)
+                await Pick(Current.Choices[idx]);
+        }
+    }
+
+    private static string? TryExtractExplanationJson(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        if (!trimmed.StartsWith('{')) return trimmed;
+        try
+        {
+            using var doc = JsonDocument.Parse(trimmed);
+            var root = doc.RootElement;
+            foreach (var prop in new[] { "explanation", "summary", "concept", "clarify", "text" })
+            {
+                if (root.TryGetProperty(prop, out var val) && val.ValueKind == JsonValueKind.String)
+                {
+                    var s = val.GetString();
+                    if (!string.IsNullOrWhiteSpace(s)) return s.Trim();
+                }
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private string GetClarifyDisplay(Question q)
+    {
+        if (_clarifyCache.TryGetValue(q.Id, out var cached) && !string.IsNullOrWhiteSpace(cached))
+            return cached;
+        var preBaked = TryExtractExplanationJson(q.PreBakedExplanationJson);
+        if (!string.IsNullOrWhiteSpace(preBaked))
+            return preBaked;
         if (!string.IsNullOrWhiteSpace(q.Explanation))
             return q.Explanation;
         return Lang == "ph"
-            ? "Basahin nang mabuti ang tanong at ihambing ang bawat pagpipilian sa pangunahing konsepto ng topic."
-            : "Focus on the key term in the prompt and compare each option against the core definition from your handout.";
+            ? "Walang dagdag na paliwanag pa ngayon — subukan ulit mamaya."
+            : "No explanation available yet — check back after your next AI refresh.";
+    }
+
+    private async Task ToggleClarifyAsync()
+    {
+        if (_showClarify)
+        {
+            _showClarify = false;
+            return;
+        }
+        _showClarify = true;
+        var q = Current.Q;
+        if (_clarifyCache.ContainsKey(q.Id) ||
+            !string.IsNullOrWhiteSpace(TryExtractExplanationJson(q.PreBakedExplanationJson)) ||
+            !string.IsNullOrWhiteSpace(q.Explanation))
+            return;
+
+        _clarifyLoading = true;
+        StateHasChanged();
+        try
+        {
+            var pickedWrong = _wrongIds.Count > 0
+                ? string.Join(", ", Current.Choices.Where(c => _wrongIds.Contains(c.Id)).Select(c => c.Text))
+                : "";
+            var opts = string.Join(" | ", Current.Choices.Select(c => c.Text));
+            var sys = Lang == "ph"
+                ? "Respond ONLY with JSON {\"explanation\":\"...\"}. In 2 short clear Taglish sentences, explain the core concept and why a wrong pick does not fit. Do NOT spoil the exact answer letter directly if not yet answered."
+                : "Respond ONLY with JSON {\"explanation\":\"...\"}. In 2 short clear sentences, explain the core concept of the question and clarify what distinguishes the right idea from wrong picks.";
+            var prompt = $"Question: {q.Text}\nOptions: {opts}\n{(string.IsNullOrWhiteSpace(pickedWrong) ? "" : $"Wrong pick so far: {pickedWrong}")}";
+            var res = await AiRouter.CompleteChatJsonAsync(UserId, sys, Array.Empty<ChatTurn>(), prompt, "[clarify] ");
+            if (res.Ok)
+            {
+                var parsed = TryExtractExplanationJson(res.Json);
+                if (!string.IsNullOrWhiteSpace(parsed))
+                    _clarifyCache[q.Id] = parsed;
+            }
+        }
+        catch { }
+        finally
+        {
+            _clarifyLoading = false;
+            StateHasChanged();
+        }
     }
     private int? _selectedId;
     private string _typed = "";
@@ -1141,7 +1312,15 @@ else
             ? _index >= _fcDeck.Count - 1
             : _index >= _items.Count - 1;
 
-    private bool IsText => Current.Q.Type is QuestionType.Identification or QuestionType.Flashcard;
+    private bool IsText => Current.Q.Type == QuestionType.Flashcard
+        ? true
+        : _formatMode switch
+        {
+            FormatMode.MultipleChoice => false,
+            FormatMode.Identification => Current.Choices.Any(c => c.IsCorrect),
+            FormatMode.Mixed => _mixedIdQuestionIds.Contains(Current.Q.Id) && Current.Choices.Any(c => c.IsCorrect),
+            _ => false
+        };
 
     private int Progress => _phase == Phase.SmartReview
         ? (_smartTotal == 0 ? 0 : (int)Math.Round(_smartMastered * 100.0 / _smartTotal))
@@ -1247,7 +1426,7 @@ else
             .ToList();
 
         var subject = set.Topic?.Subject?.Name;
-        _topicLabel = (string.IsNullOrWhiteSpace(subject) ? set.Title : subject) + " 📚";
+        _topicLabel = string.IsNullOrWhiteSpace(subject) ? set.Title : subject;
 
         if (_items.Count == 0)
         {

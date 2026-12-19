@@ -13,39 +13,37 @@
 
 <style>
     .sc-wrap {
-        max-width: 1060px;
+        max-width: 1260px;
         margin: 0 auto;
-        padding-bottom: 30px;
-        animation: scIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-    }
-
-    @@keyframes scIn {
-        from { opacity: 0; transform: translateY(10px); }
-        to { opacity: 1; transform: translateY(0); }
+        padding-bottom: 12px;
     }
 
     .sc-shell {
         display: grid;
-        grid-template-columns: 310px minmax(0, 1fr);
-        gap: 16px;
-        height: min(76vh, 720px);
-        min-height: 520px;
+        grid-template-columns: 290px minmax(0, 1fr) 250px;
+        gap: 12px;
+        height: calc(100vh - 104px);
+        min-height: 540px;
+    }
+
+    .sc-shell.no-info {
+        grid-template-columns: 290px minmax(0, 1fr);
     }
 
     .sc-card {
-        background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
-        border-radius: 22px;
-        box-shadow: 0 10px 26px rgba(16, 42, 42, 0.05);
+        background: var(--tz-surface);
+        border: 1px solid var(--tz-line);
+        border-radius: 16px;
         display: flex;
         flex-direction: column;
-        overflow: hidden;
         min-height: 0;
+        overflow: hidden;
     }
 
+    /* Left: Threads */
     .sc-side-head {
-        padding: 16px 18px 12px;
-        border-bottom: 1.5px solid #e6f2ef;
+        padding: 14px 14px 10px;
+        border-bottom: 1px solid var(--tz-line);
         display: flex;
         flex-direction: column;
         gap: 10px;
@@ -60,36 +58,334 @@
 
     .sc-side-top h1 {
         margin: 0;
-        font-size: 1.2rem;
-        font-weight: 900;
-        color: var(--tz-ink, #102a2a);
+        font-size: 1.08rem;
+        font-weight: 800;
+        color: var(--tz-ink);
     }
 
     .sc-find-link {
-        font-size: 0.78rem;
-        font-weight: 800;
-        color: #0f766e !important;
-        text-decoration: none !important;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
         padding: 5px 10px;
-        border-radius: 999px;
-        background: #f0fdfa;
-        border: 1px solid #99f6e4;
+        border-radius: 9px;
+        border: 1px solid var(--tz-line-strong);
+        background: var(--tz-surface-2);
+        color: var(--tz-ink) !important;
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-decoration: none !important;
+    }
+
+    .sc-find-link:hover {
+        border-color: var(--tz-main);
+        color: var(--tz-mint, var(--tz-main)) !important;
+    }
+
+    .sc-search-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+
+    .sc-search-ico {
+        position: absolute;
+        left: 10px;
+        color: var(--tz-muted);
+        pointer-events: none;
+        display: inline-flex;
     }
 
     .sc-search {
         width: 100%;
         box-sizing: border-box;
-        padding: 9px 12px;
-        border: 1.5px solid #dcebe7;
-        border-radius: 12px;
+        padding: 8px 11px 8px 32px;
+        border-radius: 10px;
+        border: 1px solid var(--tz-line-strong);
+        background: var(--tz-surface-2);
+        color: var(--tz-ink);
         font: inherit;
-        font-size: 0.88rem;
+        font-size: 0.86rem;
+        outline: none;
+    }
+
+    .sc-search:focus { border-color: var(--tz-main); }
+    .sc-search::placeholder { color: var(--tz-muted); }
+
+    .sc-threads {
+        flex: 1;
+        overflow-y: auto;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+    }
+
+    .sc-thread {
+        width: 100%;
+        border: 1px solid transparent;
+        background: transparent;
+        border-radius: 12px;
+        padding: 9px 10px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        cursor: pointer;
+        text-align: left;
+        color: var(--tz-ink);
+        font: inherit;
+        transition: background-color 0.14s ease, border-color 0.14s ease;
+    }
+
+    .sc-thread:hover { background: var(--tz-surface-2); }
+
+    .sc-thread.on {
+        background: var(--tz-mint-soft);
+        border-color: var(--tz-line-strong);
+    }
+
+    .sc-thread-copy { flex: 1; min-width: 0; }
+    .sc-thread-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .sc-thread-name {
+        font-size: 0.89rem;
+        font-weight: 700;
+        color: var(--tz-ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .sc-thread-last {
+        font-size: 0.78rem;
+        color: var(--tz-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 1px;
+    }
+
+    .sc-unread {
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 99px;
+        background: var(--tz-main);
+        color: #fff;
+        font-size: 0.7rem;
+        font-weight: 800;
+        display: inline-grid;
+        place-items: center;
+        flex-shrink: 0;
+    }
+
+    /* Center: Active Conversation */
+    .sc-chat-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--tz-line);
+        background: var(--tz-surface);
+        flex-shrink: 0;
+    }
+
+    .sc-peer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .sc-peer-name {
+        font-weight: 800;
+        font-size: 0.96rem;
+        color: var(--tz-ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .sc-peer-sub {
+        font-size: 0.76rem;
+        color: var(--tz-muted);
         font-weight: 600;
     }
 
-    .sc-search:focus { outline: none; border-color: #0f766e; }
+    .sc-icon-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        border: 1px solid var(--tz-line-strong);
+        background: var(--tz-surface-2);
+        color: var(--tz-ink);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
 
-    .sc-threads {
+    .sc-icon-btn:hover { border-color: var(--tz-main); color: var(--tz-main); }
+
+    .sc-back-mobile { display: none; }
+
+    .sc-more-wrap { position: relative; }
+    .sc-more-menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 6px);
+        z-index: 40;
+        min-width: 170px;
+        padding: 5px;
+        border-radius: 12px;
+        background: var(--tz-surface);
+        border: 1px solid var(--tz-line-strong);
+        box-shadow: var(--tz-shadow-lg);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .sc-menu-item {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        color: var(--tz-ink);
+        font: inherit;
+        font-size: 0.84rem;
+        font-weight: 600;
+        padding: 8px 10px;
+        border-radius: 8px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        text-align: left;
+    }
+
+    .sc-menu-item:hover { background: var(--tz-surface-2); }
+    .sc-menu-item.danger { color: var(--tz-danger); }
+    .sc-menu-item.danger:hover { background: var(--tz-danger-soft); }
+
+    .sc-alert {
+        margin: 8px 14px 0;
+        padding: 8px 12px;
+        border-radius: 10px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        background: var(--tz-accent-soft);
+        color: var(--tz-accent);
+        border: 1px solid var(--tz-line-strong);
+    }
+    .sc-alert.ok { background: var(--tz-ok-soft); color: var(--tz-ok); }
+    .sc-alert.info { background: var(--tz-mint-soft); color: var(--tz-ink); }
+
+    .sc-messages {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        background: var(--tz-bg);
+    }
+
+    .sc-empty {
+        margin: auto;
+        text-align: center;
+        max-width: 340px;
+        padding: 24px;
+        color: var(--tz-muted);
+    }
+
+    .sc-empty h2 {
+        margin: 10px 0 4px;
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: var(--tz-ink);
+    }
+
+    /* Composer + popup menu */
+    .sc-composer-wrap {
+        position: relative;
+        padding: 10px 14px;
+        border-top: 1px solid var(--tz-line);
+        background: var(--tz-surface);
+        flex-shrink: 0;
+    }
+
+    .sc-plus-menu {
+        position: absolute;
+        left: 14px;
+        bottom: calc(100% + 6px);
+        z-index: 35;
+        min-width: 196px;
+        padding: 6px;
+        border-radius: 12px;
+        background: var(--tz-surface);
+        border: 1px solid var(--tz-line-strong);
+        box-shadow: var(--tz-shadow-lg);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .sc-composer {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .sc-input {
+        flex: 1;
+        min-width: 0;
+        padding: 10px 14px;
+        border-radius: 11px;
+        border: 1px solid var(--tz-line-strong);
+        background: var(--tz-surface-2);
+        color: var(--tz-ink);
+        font: inherit;
+        font-size: 0.9rem;
+        outline: none;
+    }
+
+    .sc-input:focus { border-color: var(--tz-main); }
+    .sc-input::placeholder { color: var(--tz-muted); }
+
+    .sc-send {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 40px;
+        padding: 0 15px;
+        border: 0;
+        border-radius: 11px;
+        background: var(--tz-main);
+        color: #fff;
+        font: inherit;
+        font-size: 0.86rem;
+        font-weight: 700;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .sc-send:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Right Info Rail */
+    .sc-info-head {
+        padding: 14px;
+        border-bottom: 1px solid var(--tz-line);
+        font-size: 0.86rem;
+        font-weight: 800;
+        color: var(--tz-ink);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .sc-info-list {
         flex: 1;
         overflow-y: auto;
         padding: 10px;
@@ -98,220 +394,107 @@
         gap: 6px;
     }
 
-    .sc-thread-btn {
-        width: 100%;
+    .sc-info-item {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 9px 10px;
+        border-radius: 10px;
+        border: 1px solid var(--tz-line);
+        background: var(--tz-surface-2);
+        color: var(--tz-ink) !important;
+        text-decoration: none !important;
+        font-size: 0.82rem;
+        cursor: pointer;
         text-align: left;
-        border: 1.5px solid transparent;
-        background: transparent;
-        border-radius: 16px;
+        width: 100%;
+    }
+
+    .sc-info-item:hover { border-color: var(--tz-main); }
+    .sc-info-item b { display: block; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sc-info-item small { color: var(--tz-muted); font-size: 0.72rem; }
+
+    /* Modals (Searchable Share Picker, Report, Shared Subject) */
+    .sc-mback {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: rgba(0, 0, 0, 0.55);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+    }
+
+    .sc-mcard {
+        width: 100%;
+        max-width: 460px;
+        max-height: 82vh;
+        background: var(--tz-surface);
+        border: 1px solid var(--tz-line-strong);
+        border-radius: 18px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        box-shadow: var(--tz-shadow-lg);
+        overflow: hidden;
+    }
+
+    .sc-picker-list {
+        flex: 1;
+        min-height: 160px;
+        max-height: 46vh;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .sc-pick-row {
+        width: 100%;
+        border: 1px solid var(--tz-line);
+        background: var(--tz-surface-2);
+        color: var(--tz-ink);
+        border-radius: 12px;
         padding: 10px 12px;
         display: flex;
         align-items: center;
         gap: 10px;
         cursor: pointer;
-        transition: all 0.14s ease;
-    }
-
-    .sc-thread-btn:hover { background: #f4faf8; border-color: #dcebe7; }
-    .sc-thread-btn.on { background: #f0fdfa; border-color: #0f766e; }
-
-    .sc-tinfo { flex: 1; min-width: 0; }
-    .sc-tname-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .sc-tname { font-weight: 800; font-size: 0.92rem; color: var(--tz-ink, #102a2a); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sc-tpreview { font-size: 0.78rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
-
-    .sc-unread {
-        flex-shrink: 0;
-        min-width: 20px;
-        height: 20px;
-        padding: 0 6px;
-        border-radius: 999px;
-        background: #f97316;
-        color: #fff;
-        font-size: 0.72rem;
-        font-weight: 900;
-        display: grid;
-        place-items: center;
-    }
-
-    /* Main chat panel */
-    .sc-chat-head {
-        padding: 14px 18px;
-        border-bottom: 1.5px solid #e6f2ef;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-    }
-
-    .sc-peer-left {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        min-width: 0;
-    }
-
-    .sc-peer-name {
-        font-weight: 900;
-        font-size: 1.02rem;
-        color: var(--tz-ink, #102a2a);
-        text-decoration: none !important;
-    }
-
-    .sc-peer-name:hover { color: #0f766e; }
-    .sc-peer-sub { font-size: 0.76rem; color: #64748b; font-weight: 700; }
-
-    .sc-head-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-    .sc-sm-btn {
-        border: 1.5px solid #dcebe7;
-        background: #fff;
-        color: #475569;
-        border-radius: 999px;
-        padding: 5px 11px;
-        font: inherit;
-        font-size: 0.76rem;
-        font-weight: 800;
-        cursor: pointer;
-    }
-    .sc-sm-btn:hover { border-color: #0f766e; color: #0f766e; background: #f0fdfa; }
-    .sc-sm-btn.danger:hover { border-color: #ef4444; color: #dc2626; background: #fef2f2; }
-
-    .sc-messages {
-        flex: 1;
-        overflow-y: auto;
-        padding: 18px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        background: #f9fcfb;
-    }
-
-    .sc-empty {
-        margin: auto;
-        text-align: center;
-        color: #64748b;
-        max-width: 340px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 10px;
-    }
-
-    .sc-alert {
-        margin: 0 14px 8px;
-        padding: 9px 14px;
-        border-radius: 12px;
-        font-size: 0.84rem;
-        font-weight: 700;
-    }
-
-    .sc-alert.warn { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-    .sc-alert.info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
-    .sc-alert.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
-
-    /* Share drawer */
-    .sc-share-drawer {
-        border-top: 1.5px solid #e6f2ef;
-        background: #f4faf8;
-        padding: 12px 16px;
-        max-height: 220px;
-        overflow-y: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-    }
-
-    .sc-stabs { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-    .sc-stab {
-        border: 1.5px solid #cbd5e1;
-        background: #fff;
-        color: #475569;
-        border-radius: 999px;
-        padding: 4px 12px;
-        font: inherit;
-        font-size: 0.78rem;
-        font-weight: 800;
-        cursor: pointer;
-    }
-    .sc-stab.on { background: #0f766e; border-color: #0f766e; color: #fff; }
-
-    .sc-slist {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-        gap: 8px;
-    }
-
-    .sc-sitem {
         text-align: left;
-        border: 1.5px solid #dcebe7;
-        background: #fff;
-        border-radius: 13px;
-        padding: 9px 12px;
-        cursor: pointer;
-        transition: all 0.14s ease;
+        font: inherit;
     }
 
-    .sc-sitem:hover { border-color: #0f766e; background: #f0fdfa; transform: translateY(-1px); }
-    .sc-sitem b { display: block; font-size: 0.84rem; color: var(--tz-ink, #102a2a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .sc-sitem small { font-size: 0.74rem; color: #64748b; font-weight: 600; }
-
-    /* Composer */
-    .sc-composer {
-        padding: 12px 14px;
-        border-top: 1.5px solid #e6f2ef;
-        background: #fff;
-        display: flex;
-        align-items: center;
-        gap: 8px;
+    .sc-pick-row.on {
+        border-color: var(--tz-main);
+        background: var(--tz-mint-soft);
     }
 
-    .sc-attach-btn {
-        width: 40px;
-        height: 40px;
-        border-radius: 12px;
-        border: 1.5px solid #dcebe7;
-        background: #f8fafc;
-        font-size: 1.1rem;
-        cursor: pointer;
+    .sc-radio {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        border: 2px solid var(--tz-line-strong);
         flex-shrink: 0;
         display: grid;
         place-items: center;
     }
 
-    .sc-attach-btn:hover, .sc-attach-btn.on { border-color: #0f766e; background: #f0fdfa; }
-
-    .sc-input {
-        flex: 1;
-        padding: 10px 14px;
-        border: 2px solid #dcebe7;
-        border-radius: 14px;
-        font: inherit;
-        font-weight: 600;
-        color: var(--tz-ink, #102a2a);
+    .sc-pick-row.on .sc-radio { border-color: var(--tz-main); }
+    .sc-pick-row.on .sc-radio::after {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--tz-main);
     }
-
-    .sc-input:focus { outline: none; border-color: #0f766e; }
-
-    .sc-send {
-        padding: 10px 18px;
-        border: none;
-        border-radius: 14px;
-        background: #0f766e;
-        color: #fff;
-        font: inherit;
-        font-weight: 800;
-        cursor: pointer;
-        flex-shrink: 0;
-    }
-
-    .sc-send:hover:not(:disabled) { background: #0c5c56; }
-    .sc-send:disabled { background: #94a3b8; opacity: 0.72; cursor: not-allowed; }
 
     .sc-subj-list {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        max-height: 52vh;
+        gap: 7px;
+        max-height: 50vh;
         overflow-y: auto;
     }
 
@@ -320,104 +503,86 @@
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding: 11px 13px;
-        border: 1.5px solid #dcebe7;
-        border-radius: 14px;
-        background: #f9fcfb;
+        padding: 10px 12px;
+        border-radius: 11px;
+        border: 1px solid var(--tz-line);
+        background: var(--tz-surface-2);
+        color: var(--tz-ink) !important;
         text-decoration: none !important;
-        color: var(--tz-ink, #102a2a) !important;
-        transition: all 0.14s ease;
     }
 
-    .sc-subj-quiz:hover {
-        border-color: #0f766e;
-        background: #f0fdfa;
+    .sc-subj-quiz:hover { border-color: var(--tz-main); }
+
+    @@media (max-width: 1080px) {
+        .sc-shell { grid-template-columns: 270px minmax(0, 1fr); }
+        .sc-info-rail { display: none; }
     }
 
-    /* Report modal */
-    .sc-mback {
-        position: fixed;
-        inset: 0;
-        z-index: 1000;
-        background: rgba(15, 23, 42, 0.5);
-        display: grid;
-        place-items: center;
-        padding: 16px;
-    }
-
-    .sc-mcard {
-        width: 100%;
-        max-width: 420px;
-        background: #fff;
-        border-radius: 22px;
-        padding: 22px;
-        border: 1.5px solid #dcebe7;
-        box-shadow: 0 22px 46px rgba(15, 23, 42, 0.25);
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-    }
-
-    @@media (max-width: 780px) {
-        .sc-shell { grid-template-columns: 1fr; height: auto; }
-        .sc-side-card { max-height: 240px; }
-        .sc-chat-card { min-height: 460px; max-height: 68vh; }
+    @@media (max-width: 820px) {
+        .sc-shell { grid-template-columns: 1fr; height: calc(100vh - 138px); }
+        .sc-shell.has-active .sc-side-card { display: none; }
+        .sc-shell:not(.has-active) .sc-chat-card { display: none; }
+        .sc-back-mobile { display: grid; }
     }
 </style>
 
 <div class="sc-wrap">
     @if (_loading)
     {
-        <div class="sc-card" style="padding:40px;text-align:center;color:#64748b;font-weight:700;">
-            @(L.IsFilipino ? "Binubuksan ang Study Chat..." : "Opening Study Chat...")
+        <div class="sc-card" style="padding:40px;text-align:center;color:var(--tz-muted);font-weight:700;">
+            Loading Study Chat...
         </div>
     }
     else
     {
-        <div class="sc-shell">
-            <!-- Left: Conversations & Friends -->
+        var sharedInThread = _messages.Where(m => !string.IsNullOrWhiteSpace(m.SharedType)).Reverse().Take(20).ToList();
+        <div class="sc-shell @(_activePeer is not null ? "has-active" : "no-info")">
+            <!-- Left: Conversations -->
             <aside class="sc-card sc-side-card">
                 <div class="sc-side-head">
                     <div class="sc-side-top">
-                        <h1>💬 Study Chat</h1>
-                        <a class="sc-find-link" href="/profile">🔍 Find Friends</a>
+                        <h1>Study Chat</h1>
+                        <a class="sc-find-link" href="/profile">
+                            <TaraIcon Name="users" Size="13" />
+                            <span>Find Friends</span>
+                        </a>
                     </div>
-                    <input type="text"
-                           class="sc-search"
-                           placeholder="@(L.IsFilipino ? "Hanapin ang kausap..." : "Filter friends & chats...")"
-                           @bind="_threadFilter"
-                           @bind:event="oninput" />
+                    <div class="sc-search-wrap">
+                        <span class="sc-search-ico"><TaraIcon Name="search" Size="14" /></span>
+                        <input type="search"
+                               class="sc-search"
+                               placeholder="@(L.IsFilipino ? "Hanapin ang kaibigan..." : "Search conversations...")"
+                               @bind="_threadFilter"
+                               @bind:event="oninput" />
+                    </div>
                 </div>
-
                 <div class="sc-threads">
                     @if (FilteredThreads.Count == 0)
                     {
-                        <div class="sc-empty" style="padding:24px 10px;">
-                            <p style="margin:0;font-size:0.86rem;">
-                                @(L.IsFilipino
-                                    ? "Wala pang chat threads. Mag-follow ng friends sa Profile para makipag-chat!"
-                                    : "No conversations yet. Find friends on your Profile to start chatting!")
-                            </p>
+                        <div class="sc-empty" style="padding:20px 10px;font-size:0.84rem;">
+                            @(L.IsFilipino ? "Wala pang conversations." : "No conversations yet. Find friends to start chatting!")
                         </div>
                     }
                     else
                     {
                         @foreach (var t in FilteredThreads)
                         {
-                            <button type="button"
-                                    class="sc-thread-btn @(_activePeer?.PeerUserId == t.PeerUserId ? "on" : "")"
-                                    @onclick="() => SelectThreadAsync(t)">
-                                <UserAvatarFrame Emoji="@t.PeerAvatarEmoji" BgColor="@t.PeerAvatarBg" FrameKey="@t.PeerFrameKey" Size="42" />
-                                <div class="sc-tinfo">
-                                    <div class="sc-tname-row">
-                                        <span class="sc-tname">@t.PeerDisplayName</span>
+                            var active = _activePeer?.PeerUserId == t.PeerUserId;
+                            <button type="button" class="sc-thread @(active ? "on" : "")" @onclick="() => SelectThreadAsync(t)">
+                                <UserAvatarFrame Emoji="@t.PeerAvatarEmoji"
+                                                 BgColor="@t.PeerAvatarBg"
+                                                 FrameKey="@t.PeerFrameKey"
+                                                 Size="36" />
+                                <div class="sc-thread-copy">
+                                    <div class="sc-thread-top">
+                                        <span class="sc-thread-name">@t.PeerDisplayName</span>
                                         @if (t.UnreadCount > 0)
                                         {
-                                            <span class="sc-unread">@t.UnreadCount</span>
+                                            <span class="sc-unread tz-num">@t.UnreadCount</span>
                                         }
                                     </div>
-                                    <div class="sc-tpreview">
-                                        @(t.IsBlockedByMe ? "🚫 Blocked" : t.LastMessage)
+                                    <div class="sc-thread-last">
+                                        @(t.IsBlockedByMe ? "Blocked" : (_mutedPeerIds.Contains(t.PeerUserId) ? "Muted · " : "") + t.LastMessage)
                                     </div>
                                 </div>
                             </button>
@@ -426,73 +591,91 @@
                 </div>
             </aside>
 
-            <!-- Right: Active Conversation -->
+            <!-- Center: Active Chat -->
             <section class="sc-card sc-chat-card">
                 @if (_activePeer is null)
                 {
                     <div class="sc-empty">
-                        <TaraOwlMascot Pose="wave" Anim="wave" Size="76" />
-                        <h2 style="margin:0;color:var(--tz-ink,#102a2a);font-size:1.2rem;">
-                            @(L.IsFilipino ? "Pumili ng kakwentuhan sa kaliwa" : "Select a study buddy to chat")
-                        </h2>
-                        <p style="margin:0;font-size:0.9rem;">
+                        <TaraOwlMascot Pose="wave" Anim="none" Size="72" />
+                        <h2>@(L.IsFilipino ? "Pumili ng kaibigan" : "Select a conversation")</h2>
+                        <p style="font-size:0.86rem;margin:0;">
                             @(L.IsFilipino
-                                ? "Mag-share ng public quizzes & subjects o mag-aya ng Duel match nang ligtas!"
-                                : "Share quizzes & subjects in 1 click or invite a friend to a Duel safely.")
+                                ? "Mag-share ng public subjects, reviewers, o mag-aral nang sabay."
+                                : "Share subjects, reviewers, or study together safely.")
                         </p>
                     </div>
                 }
                 else
                 {
                     <header class="sc-chat-head">
-                        <div class="sc-peer-left">
+                        <div class="sc-peer">
+                            <button type="button" class="sc-icon-btn sc-back-mobile" aria-label="Back to conversations" @onclick="ClearActivePeer">
+                                <TaraIcon Name="arrow-left" Size="16" />
+                            </button>
                             <UserAvatarFrame Emoji="@_activePeer.PeerAvatarEmoji"
                                              BgColor="@_activePeer.PeerAvatarBg"
                                              FrameKey="@_activePeer.PeerFrameKey"
-                                             Size="44" />
+                                             Size="36" />
                             <div style="min-width:0;">
-                                @if (_activePeer.CanOpenProfile)
-                                {
-                                    <a class="sc-peer-name" href="/u/@Uri.EscapeDataString(_activePeer.PeerHandle)">@_activePeer.PeerDisplayName</a>
-                                }
-                                else
-                                {
-                                    <div class="sc-peer-name">@_activePeer.PeerDisplayName</div>
-                                }
+                                <div class="sc-peer-name">@_activePeer.PeerDisplayName</div>
                                 <div class="sc-peer-sub">
                                     @(_activePeer.IsFriend ? "Mutual Friends" : "Study Chat")
+                                    @if (_mutedPeerIds.Contains(_activePeer.PeerUserId))
+                                    {
+                                        <span> · Muted</span>
+                                    }
                                 </div>
                             </div>
                         </div>
 
-                        <div class="sc-head-actions">
-                            @if (_activePeer.IsBlockedByMe)
-                            {
-                                <button type="button" class="sc-sm-btn" @onclick="UnblockActiveAsync">
-                                    🔓 @(L.IsFilipino ? "Unblock" : "Unblock")
-                                </button>
-                            }
-                            else
-                            {
-                                <button type="button" class="sc-sm-btn danger" @onclick="BlockActiveAsync">
-                                    🚫 @(L.IsFilipino ? "Block" : "Block")
-                                </button>
-                            }
-                            <button type="button" class="sc-sm-btn danger" @onclick="() => OpenReportModal(null)">
-                                🚩 @(L.IsFilipino ? "Report" : "Report")
+                        <div class="sc-more-wrap">
+                            <button type="button" class="sc-icon-btn" aria-label="Conversation options" @onclick="() => _showMoreMenu = !_showMoreMenu">
+                                <TaraIcon Name="more" Size="16" />
                             </button>
+                            @if (_showMoreMenu)
+                            {
+                                <div class="sc-more-menu" role="menu">
+                                    <button type="button" class="sc-menu-item" @onclick="ToggleMuteActive">
+                                        <TaraIcon Name="@(_mutedPeerIds.Contains(_activePeer.PeerUserId) ? "volume" : "eye-off")" Size="14" />
+                                        <span>@(_mutedPeerIds.Contains(_activePeer.PeerUserId) ? "Unmute" : "Mute")</span>
+                                    </button>
+                                    @if (_activePeer.IsBlockedByMe)
+                                    {
+                                        <button type="button" class="sc-menu-item" @onclick="async () => { _showMoreMenu = false; await UnblockActiveAsync(); }">
+                                            <TaraIcon Name="check" Size="14" />
+                                            <span>Unblock</span>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="sc-menu-item danger" @onclick="async () => { _showMoreMenu = false; await BlockActiveAsync(); }">
+                                            <TaraIcon Name="shield" Size="14" />
+                                            <span>Block</span>
+                                        </button>
+                                    }
+                                    <button type="button" class="sc-menu-item danger" @onclick="() => { _showMoreMenu = false; OpenReportModal(null); }">
+                                        <TaraIcon Name="alert" Size="14" />
+                                        <span>Report</span>
+                                    </button>
+                                </div>
+                            }
                         </div>
                     </header>
+
+                    @if (!string.IsNullOrEmpty(_alertText))
+                    {
+                        <div class="sc-alert @_alertTone" role="status">@_alertText</div>
+                    }
 
                     <div class="sc-messages" @ref="_messagesEl">
                         @if (_messages.Count == 0)
                         {
                             <div class="sc-empty">
-                                <TaraOwlMascot Pose="cheer" Anim="idle" Size="64" />
-                                <p style="margin:0;font-size:0.9rem;">
+                                <TaraOwlMascot Pose="read" Anim="none" Size="56" />
+                                <p style="font-size:0.86rem;margin:8px 0 0;">
                                     @(L.IsFilipino
-                                        ? $"Simulan ang pag-aaral kasama si {_activePeer.PeerDisplayName}! Mag-hi o mag-share ng subject o reviewer."
-                                        : $"Start studying with {_activePeer.PeerDisplayName}! Say hi or share a subject or reviewer.")
+                                        ? $"Simulan ang pag-aaral kasama si {_activePeer.PeerDisplayName}!"
+                                        : $"Start studying with {_activePeer.PeerDisplayName}! Say hi or tap + to share.")
                                 </p>
                             </div>
                         }
@@ -500,121 +683,218 @@
                         {
                             @foreach (var msg in _messages)
                             {
-                                <ChatBubble Message="@msg"
+                                <ChatBubble Message="msg"
                                             PeerHandle="@_activePeer.PeerHandle"
-                                            FrameKey="@(msg.IsMine ? "common" : _activePeer.PeerFrameKey)"
                                             IsFilipino="@L.IsFilipino"
-                                            OnReport="m => OpenReportModal(m)"
-                                            OnOpenSharedSubject="OpenSharedSubjectAsync" />
+                                            OnOpenSharedSubject="OpenSharedSubjectAsync"
+                                            OnReport="m => OpenReportModal(m)" />
                             }
                         }
                     </div>
 
-                    @if (!string.IsNullOrWhiteSpace(_alertText))
-                    {
-                        <div class="sc-alert @_alertTone" role="status">@_alertText</div>
-                    }
-
-                    @if (_showShareDrawer && !_activePeer.IsBlockedByMe && !_activePeer.HasBlockedMe)
-                    {
-                        <div class="sc-share-drawer">
-                            <div class="sc-stabs">
-                                <div style="display:flex;gap:6px;">
-                                    <button type="button" class="sc-stab @(_shareTab == "subject" ? "on" : "")" @onclick='() => _shareTab = "subject"' style="display:inline-flex;align-items:center;gap:6px;">
-                                        <TaraIcon Name="library" Size="14" />
-                                        <span class="tz-num">Library Subjects (@_shareSubjects.Count)</span>
-                                    </button>
-                                    <button type="button" class="sc-stab @(_shareTab == "reviewer" ? "on" : "")" @onclick='() => _shareTab = "reviewer"' style="display:inline-flex;align-items:center;gap:6px;">
-                                        <TaraIcon Name="book" Size="14" />
-                                        <span class="tz-num">Study Reviewers (@_shareReviewers.Count)</span>
-                                    </button>
-                                </div>
-                                <button type="button" class="sc-sm-btn" aria-label="Close share drawer" @onclick="() => _showShareDrawer = false">
-                                    <TaraIcon Name="x" Size="14" />
-                                </button>
-                            </div>
-
-                            @if (_shareTab == "subject")
-                            {
-                                @if (_shareSubjects.Count == 0)
-                                {
-                                    <small style="color:#64748b;">@(L.IsFilipino ? "Wala ka pang subjects na maise-share." : "No subjects available to share yet.")</small>
-                                }
-                                else
-                                {
-                                    <div class="sc-slist">
-                                        @foreach (var s in _shareSubjects.Take(24))
-                                        {
-                                            <button type="button" class="sc-sitem" disabled="@_sending" @onclick='() => SendShareAsync("subject", s.SubjectId)'>
-                                                <b>@s.Name</b>
-                                                <small>@s.QuizCount @(s.QuizCount == 1 ? "quiz" : "quizzes") · @s.QuestionCount Qs</small>
-                                            </button>
-                                        }
-                                    </div>
-                                }
-                            }
-                            else
-                            {
-                                @if (_shareReviewers.Count == 0)
-                                {
-                                    <small style="color:#64748b;">@(L.IsFilipino ? "Wala ka pang reviewers na maise-share." : "You don't have any saved reviewers to share yet.")</small>
-                                }
-                                else
-                                {
-                                    <div class="sc-slist">
-                                        @foreach (var r in _shareReviewers.Take(24))
-                                        {
-                                            <button type="button" class="sc-sitem" disabled="@_sending" @onclick='() => SendShareAsync("reviewer", r.ReviewerId)'>
-                                                <b>@r.Title</b>
-                                                <small>@r.SubjectName</small>
-                                            </button>
-                                        }
-                                    </div>
-                                }
-                            }
-                        </div>
-                    }
-
                     @if (_activePeer.IsBlockedByMe || _activePeer.HasBlockedMe)
                     {
-                        <div class="sc-composer" style="justify-content:center;color:#64748b;font-weight:700;font-size:0.88rem;">
+                        <div class="sc-composer-wrap" style="text-align:center;color:var(--tz-muted);font-weight:600;font-size:0.85rem;">
                             @(_activePeer.IsBlockedByMe
-                                ? (L.IsFilipino ? "Naka-block ang user na ito. I-unblock para makapag-chat." : "You blocked this user. Unblock them to message.")
-                                : (L.IsFilipino ? "Hindi available ang messaging sa user na ito." : "Messaging is unavailable with this user."))
+                                ? (L.IsFilipino ? "Naka-block ang user na ito." : "You blocked this user. Unblock from options to message.")
+                                : (L.IsFilipino ? "Hindi available ang messaging." : "Messaging is unavailable with this user."))
                         </div>
                     }
                     else
                     {
-                        <form class="sc-composer" @onsubmit="SendTextAsync">
-                            <button type="button"
-                                    class="sc-attach-btn @(_showShareDrawer ? "on" : "")"
-                                    title="@(L.IsFilipino ? "Mag-share ng Subject o Reviewer" : "Share a Subject or Reviewer")"
-                                    @onclick="ToggleShareDrawerAsync">
-                                📎
-                            </button>
-                            <input type="text"
-                                   class="sc-input"
-                                   maxlength="800"
-                                   placeholder="@(L.IsFilipino ? "Mag-type ng safe study message..." : "Write a respectful study message...")"
-                                   @bind="_draft"
-                                   @bind:event="oninput" />
-                            <button type="submit" class="sc-send" disabled="@(_sending || string.IsNullOrWhiteSpace(_draft))">
-                                @(_sending ? "..." : (L.IsFilipino ? "Ipadala" : "Send")) ➤
-                            </button>
-                        </form>
+                        <div class="sc-composer-wrap">
+                            @if (_showPlusMenu)
+                            {
+                                <div class="sc-plus-menu" role="menu">
+                                    <button type="button" class="sc-menu-item" @onclick='() => OpenShareModalAsync("subject")'>
+                                        <TaraIcon Name="library" Size="15" />
+                                        <span>Share Subject / Quiz</span>
+                                    </button>
+                                    <button type="button" class="sc-menu-item" @onclick='() => OpenShareModalAsync("reviewer")'>
+                                        <TaraIcon Name="book" Size="15" />
+                                        <span>Share Reviewer</span>
+                                    </button>
+                                </div>
+                            }
+                            <form class="sc-composer" @onsubmit="SendTextAsync">
+                                <button type="button"
+                                        class="sc-icon-btn"
+                                        style="width:40px;height:40px;"
+                                        title="Share study item"
+                                        aria-label="Open share menu"
+                                        @onclick="() => _showPlusMenu = !_showPlusMenu">
+                                    <TaraIcon Name="plus" Size="18" />
+                                </button>
+                                <input type="text"
+                                       class="sc-input"
+                                       maxlength="800"
+                                       placeholder="@(L.IsFilipino ? "Mag-type ng study message..." : "Write a study message...")"
+                                       @bind="_draft"
+                                       @bind:event="oninput" />
+                                <button type="submit" class="sc-send" disabled="@(_sending || string.IsNullOrWhiteSpace(_draft))">
+                                    <TaraIcon Name="send" Size="14" />
+                                    <span>@(_sending ? "..." : "Send")</span>
+                                </button>
+                            </form>
+                        </div>
                     }
                 }
             </section>
+
+            <!-- Right Info Rail (Shared items in thread) -->
+            @if (_activePeer is not null)
+            {
+                <aside class="sc-card sc-info-rail" aria-label="Shared items">
+                    <div class="sc-info-head">
+                        <TaraIcon Name="share" Size="14" />
+                        <span>Shared in Chat</span>
+                    </div>
+                    <div class="sc-info-list">
+                        @if (sharedInThread.Count == 0)
+                        {
+                            <div style="padding:14px 8px;font-size:0.8rem;color:var(--tz-muted);text-align:center;">
+                                No shared subjects or reviewers yet. Tap <b>+</b> to share.
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var s in sharedInThread)
+                            {
+                                @if (s.SharedType == "reviewer" && s.SharedReviewerId.HasValue)
+                                {
+                                    <a class="sc-info-item" href="/reviewers?open=@s.SharedReviewerId.Value">
+                                        <TaraIcon Name="book" Size="15" />
+                                        <div style="min-width:0;flex:1;">
+                                            <b>@(s.SharedTitle ?? "Reviewer")</b>
+                                            <small>Reviewer</small>
+                                        </div>
+                                    </a>
+                                }
+                                else if (s.SharedType == "subject" && s.SharedSubjectId.HasValue)
+                                {
+                                    <button type="button" class="sc-info-item" @onclick="() => OpenSharedSubjectAsync(s)">
+                                        <TaraIcon Name="library" Size="15" />
+                                        <div style="min-width:0;flex:1;">
+                                            <b>@(s.SharedTitle ?? "Subject")</b>
+                                            <small>Subject</small>
+                                        </div>
+                                    </button>
+                                }
+                                else if (s.SharedQuizSetId.HasValue)
+                                {
+                                    <a class="sc-info-item" href="/play/@s.SharedQuizSetId.Value">
+                                        <TaraIcon Name="play" Size="15" />
+                                        <div style="min-width:0;flex:1;">
+                                            <b>@(s.SharedTitle ?? "Quiz")</b>
+                                            <small>Quiz</small>
+                                        </div>
+                                    </a>
+                                }
+                            }
+                        }
+                    </div>
+                </aside>
+            }
         </div>
     }
 </div>
 
+<!-- Searchable Full-Height Share Modal -->
+@if (_showShareModal && _activePeer is not null)
+{
+    <div class="sc-mback" @onclick="CloseShareModal">
+        <div class="sc-mcard" @onclick:stopPropagation="true" role="dialog" aria-modal="true" aria-label="Share study item">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                <h3 style="margin:0;font-size:1.05rem;font-weight:800;color:var(--tz-ink);display:flex;align-items:center;gap:7px;">
+                    <TaraIcon Name="@(_shareTab == "reviewer" ? "book" : "library")" Size="16" />
+                    <span>@(_shareTab == "reviewer" ? "Share Reviewer" : "Share Subject")</span>
+                </h3>
+                <button type="button" class="sc-icon-btn" @onclick="CloseShareModal" aria-label="Close">
+                    <TaraIcon Name="x" Size="15" />
+                </button>
+            </div>
+
+            <div class="sc-search-wrap">
+                <span class="sc-search-ico"><TaraIcon Name="search" Size="14" /></span>
+                <input type="search"
+                       class="sc-search"
+                       placeholder="@(_shareTab == "reviewer" ? "Search reviewers..." : "Search subjects...")"
+                       @bind="_shareQuery"
+                       @bind:event="oninput" />
+            </div>
+
+            <div class="sc-picker-list">
+                @if (_shareTab == "subject")
+                {
+                    var subs = FilteredShareSubjects;
+                    if (subs.Count == 0)
+                    {
+                        <div style="padding:20px;text-align:center;color:var(--tz-muted);font-size:0.84rem;">No subjects found.</div>
+                    }
+                    else
+                    {
+                        foreach (var s in subs)
+                        {
+                            var selected = _selectedShareId == s.SubjectId;
+                            <button type="button" class="sc-pick-row @(selected ? "on" : "")" @onclick="() => _selectedShareId = s.SubjectId">
+                                <span class="sc-radio" aria-hidden="true"></span>
+                                <div style="flex:1;min-width:0;">
+                                    <div style="font-weight:700;font-size:0.9rem;color:var(--tz-ink);">@s.Name</div>
+                                    <div style="font-size:0.76rem;color:var(--tz-muted);">@s.QuestionCount Qs</div>
+                                </div>
+                            </button>
+                        }
+                    }
+                }
+                else
+                {
+                    var revs = FilteredShareReviewers;
+                    if (revs.Count == 0)
+                    {
+                        <div style="padding:20px;text-align:center;color:var(--tz-muted);font-size:0.84rem;">No reviewers found.</div>
+                    }
+                    else
+                    {
+                        foreach (var r in revs)
+                        {
+                            var selected = _selectedShareId == r.ReviewerId;
+                            <button type="button" class="sc-pick-row @(selected ? "on" : "")" @onclick="() => _selectedShareId = r.ReviewerId">
+                                <span class="sc-radio" aria-hidden="true"></span>
+                                <div style="flex:1;min-width:0;">
+                                    <div style="font-weight:700;font-size:0.9rem;color:var(--tz-ink);">@r.Title</div>
+                                    <div style="font-size:0.76rem;color:var(--tz-muted);">@r.SubjectName</div>
+                                </div>
+                            </button>
+                        }
+                    }
+                }
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px;border-top:1px solid var(--tz-line);">
+                <button type="button" class="qz-btn ghost small" @onclick="CloseShareModal">Cancel</button>
+                <button type="button"
+                        class="sc-send"
+                        style="height:36px;padding:0 16px;"
+                        disabled="@(_sending || !_selectedShareId.HasValue)"
+                        @onclick="ConfirmShareModalAsync">
+                    <TaraIcon Name="share" Size="13" />
+                    <span>Share</span>
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Report Modal -->
 @if (_showReportModal && _activePeer is not null)
 {
     <div class="sc-mback" @onclick="() => _showReportModal = false">
         <div class="sc-mcard" @onclick:stopPropagation="true" role="dialog" aria-modal="true">
-            <h3 style="margin:0;font-weight:900;">🚩 @(L.IsFilipino ? "I-report sa TaraQuiz Safety" : "Report for Safety Review")</h3>
-            <p style="margin:0;font-size:0.86rem;color:#64748b;">
+            <h3 style="margin:0;font-weight:800;color:var(--tz-ink);display:flex;align-items:center;gap:7px;">
+                <TaraIcon Name="alert" Size="16" />
+                <span>@(L.IsFilipino ? "I-report sa TaraQuiz Safety" : "Report for Safety Review")</span>
+            </h3>
+            <p style="margin:0;font-size:0.86rem;color:var(--tz-muted);">
                 @(L.IsFilipino
                     ? "Sabihin ang dahilan (spam, kabastusan, o di-angkop na mensahe)."
                     : "Tell us what happened (spam, harassment, or unsafe content).")
@@ -622,7 +902,7 @@
             <input type="text"
                    class="sc-input"
                    maxlength="250"
-                   placeholder="@(L.IsFilipino ? "Ilagay ang detalye (optional)..." : "Reason or details (optional)...")"
+                   placeholder="Reason or details (optional)..."
                    @bind="_reportReason" />
             <div style="display:flex;justify-content:flex-end;gap:8px;">
                 <button type="button" class="qz-btn ghost" @onclick="() => _showReportModal = false">Cancel</button>
@@ -632,22 +912,23 @@
     </div>
 }
 
+<!-- Shared Subject Modal -->
 @if (_sharedSubjectModal is not null || _loadingSharedSubject || !string.IsNullOrEmpty(_sharedSubjectError))
 {
     <div class="sc-mback" @onclick="CloseSharedSubjectModal">
-        <div class="sc-mcard" style="max-width:540px;" @onclick:stopPropagation="true" role="dialog" aria-modal="true">
+        <div class="sc-mcard" style="max-width:520px;" @onclick:stopPropagation="true" role="dialog" aria-modal="true">
             @if (_loadingSharedSubject)
             {
-                <div style="padding:20px;text-align:center;color:#64748b;font-weight:700;">
-                    @(L.IsFilipino ? "Binubuksan ang shared subject..." : "Loading shared subject quizzes...")
+                <div style="padding:20px;text-align:center;color:var(--tz-muted);font-weight:700;">
+                    Loading shared subject...
                 </div>
             }
             else if (!string.IsNullOrEmpty(_sharedSubjectError))
             {
-                <h3 style="margin:0;font-weight:900;">📚 @(L.IsFilipino ? "Hindi available" : "Unavailable")</h3>
-                <p style="margin:0;font-size:0.9rem;color:#64748b;font-weight:600;">@_sharedSubjectError</p>
+                <h3 style="margin:0;font-weight:800;color:var(--tz-ink);">Unavailable</h3>
+                <p style="margin:0;font-size:0.9rem;color:var(--tz-muted);">@_sharedSubjectError</p>
                 <div style="display:flex;justify-content:flex-end;">
-                    <button type="button" class="qz-btn ghost" @onclick="CloseSharedSubjectModal">@(L.IsFilipino ? "Isara" : "Close")</button>
+                    <button type="button" class="qz-btn ghost" @onclick="CloseSharedSubjectModal">Close</button>
                 </div>
             }
             else if (_sharedSubjectModal is not null)
@@ -657,35 +938,35 @@
                         <UserAvatarFrame Emoji="@_sharedSubjectModal.OwnerAvatarEmoji"
                                          BgColor="@_sharedSubjectModal.OwnerAvatarBg"
                                          FrameKey="@_sharedSubjectModal.OwnerFrameKey"
-                                         Size="40" />
+                                         Size="38" />
                         <div style="min-width:0;">
-                            <h3 style="margin:0;font-weight:900;font-size:1.12rem;color:var(--tz-ink,#102a2a);">@_sharedSubjectModal.SubjectName</h3>
-                            <p style="margin:2px 0 0;font-size:0.82rem;color:#64748b;font-weight:700;">
-                                by @_sharedSubjectModal.OwnerDisplayName · @_sharedSubjectModal.QuizCount @(_sharedSubjectModal.QuizCount == 1 ? "quiz" : "quizzes")
-                            </p>
+                            <h3 style="margin:0;font-weight:800;font-size:1.06rem;color:var(--tz-ink);">@_sharedSubjectModal.SubjectName</h3>
+                            <p style="margin:2px 0 0;font-size:0.78rem;color:var(--tz-muted);">by @_sharedSubjectModal.OwnerDisplayName</p>
                         </div>
                     </div>
-                    <button type="button" class="sc-sm-btn" @onclick="CloseSharedSubjectModal" aria-label="Close">✕</button>
+                    <button type="button" class="sc-icon-btn" @onclick="CloseSharedSubjectModal" aria-label="Close">
+                        <TaraIcon Name="x" Size="15" />
+                    </button>
                 </div>
-
                 <div class="sc-subj-list">
                     @foreach (var q in _sharedSubjectModal.Quizzes)
                     {
                         <a class="sc-subj-quiz" href="/play/@q.QuizId">
                             <div style="min-width:0;">
-                                <div style="font-weight:800;color:var(--tz-ink,#102a2a);">@q.Title</div>
+                                <div style="font-weight:700;color:var(--tz-ink);">@q.Title</div>
                                 @if (!string.IsNullOrWhiteSpace(q.TopicName))
                                 {
-                                    <div style="font-size:0.78rem;color:#64748b;font-weight:600;">@q.TopicName</div>
+                                    <div style="font-size:0.76rem;color:var(--tz-muted);">@q.TopicName</div>
                                 }
                             </div>
-                            <span style="font-weight:900;color:#0f766e;white-space:nowrap;">▶ Play (@q.QuestionCount)</span>
+                            <span style="display:inline-flex;align-items:center;gap:4px;font-weight:800;color:var(--tz-mint,var(--tz-main));white-space:nowrap;">
+                                <TaraIcon Name="play" Size="12" /> Play (@q.QuestionCount)
+                            </span>
                         </a>
                     }
                 </div>
-
                 <div style="display:flex;justify-content:flex-end;">
-                    <button type="button" class="qz-btn ghost" @onclick="CloseSharedSubjectModal">@(L.IsFilipino ? "Isara" : "Close")</button>
+                    <button type="button" class="qz-btn ghost" @onclick="CloseSharedSubjectModal">Close</button>
                 </div>
             }
         </div>
@@ -702,24 +983,26 @@
     private string _draft = "";
     private string? _alertText;
     private string _alertTone = "warn";
-
     private List<ChatThreadPreview> _threads = new();
     private ChatThreadPreview? _activePeer;
     private List<ChatMessageItem> _messages = new();
+    private readonly HashSet<string> _mutedPeerIds = new(StringComparer.OrdinalIgnoreCase);
 
-    private bool _showShareDrawer;
+    private bool _showMoreMenu;
+    private bool _showPlusMenu;
+    private bool _showShareModal;
     private string _shareTab = "subject";
+    private string _shareQuery = "";
+    private int? _selectedShareId;
     private List<ShareableSubjectOption> _shareSubjects = new();
     private List<ShareableReviewerOption> _shareReviewers = new();
 
     private DiscoverySubjectRow? _sharedSubjectModal;
     private bool _loadingSharedSubject;
     private string? _sharedSubjectError;
-
     private bool _showReportModal;
     private int? _reportingMsgId;
     private string _reportReason = "";
-
     private ElementReference _messagesEl;
     private bool _shouldScrollBottom;
     private bool _disposed;
@@ -727,6 +1010,16 @@
     private List<ChatThreadPreview> FilteredThreads => string.IsNullOrWhiteSpace(_threadFilter)
         ? _threads
         : _threads.Where(t => t.PeerDisplayName.Contains(_threadFilter.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private List<ShareableSubjectOption> FilteredShareSubjects => string.IsNullOrWhiteSpace(_shareQuery)
+        ? _shareSubjects
+        : _shareSubjects.Where(s => s.Name.Contains(_shareQuery.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private List<ShareableReviewerOption> FilteredShareReviewers => string.IsNullOrWhiteSpace(_shareQuery)
+        ? _shareReviewers
+        : _shareReviewers.Where(r =>
+            r.Title.Contains(_shareQuery.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            r.SubjectName.Contains(_shareQuery.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
 
     protected override async Task OnInitializedAsync()
     {
@@ -736,7 +1029,6 @@
         var state = await Auth.GetAuthenticationStateAsync();
         bool isGuest = state.User.HasClaim("tq_guest", "1");
         _userId = state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
-
         if (string.IsNullOrWhiteSpace(_userId) || isGuest)
         {
             Nav.NavigateTo("/auth?mode=signin&returnUrl=%2Fchat");
@@ -776,14 +1068,12 @@
                     _threads.Insert(0, match);
                 }
             }
-
             if (match is not null)
             {
                 await SelectThreadAsync(match);
                 return;
             }
         }
-
         if (_activePeer is null && _threads.Count > 0)
             await SelectThreadAsync(_threads[0]);
     }
@@ -791,6 +1081,8 @@
     private async Task SelectThreadAsync(ChatThreadPreview peer)
     {
         _activePeer = peer;
+        _showMoreMenu = false;
+        _showPlusMenu = false;
         _alertText = null;
         _messages = (await MessagingSvc.GetMessagesAsync(_userId, peer.PeerUserId))
             .GroupBy(m => m.Id)
@@ -801,13 +1093,42 @@
         _shouldScrollBottom = true;
     }
 
-    private async Task ToggleShareDrawerAsync()
+    private void ClearActivePeer()
     {
-        _showShareDrawer = !_showShareDrawer;
-        if (_showShareDrawer)
-        {
-            (_shareSubjects, _shareReviewers) = await MessagingSvc.GetShareableItemsAsync(_userId);
-        }
+        _activePeer = null;
+        _showMoreMenu = false;
+        _showPlusMenu = false;
+    }
+
+    private void ToggleMuteActive()
+    {
+        _showMoreMenu = false;
+        if (_activePeer is null) return;
+        if (!_mutedPeerIds.Add(_activePeer.PeerUserId))
+            _mutedPeerIds.Remove(_activePeer.PeerUserId);
+    }
+
+    private async Task OpenShareModalAsync(string tab)
+    {
+        _showPlusMenu = false;
+        _shareTab = tab;
+        _shareQuery = "";
+        _selectedShareId = null;
+        (_shareSubjects, _shareReviewers) = await MessagingSvc.GetShareableItemsAsync(_userId);
+        _showShareModal = true;
+    }
+
+    private void CloseShareModal()
+    {
+        _showShareModal = false;
+        _selectedShareId = null;
+        _shareQuery = "";
+    }
+
+    private async Task ConfirmShareModalAsync()
+    {
+        if (!_selectedShareId.HasValue) return;
+        await SendShareAsync(_shareTab, _selectedShareId.Value);
     }
 
     private async Task SendTextAsync()
@@ -815,7 +1136,6 @@
         if (_activePeer is null || _sending || string.IsNullOrWhiteSpace(_draft)) return;
         _sending = true;
         _alertText = null;
-
         var res = await MessagingSvc.SendMessageAsync(_userId, _activePeer.PeerUserId, _draft);
         HandleSendResult(res, clearDraft: true);
         _sending = false;
@@ -826,9 +1146,8 @@
         if (_activePeer is null || _sending) return;
         _sending = true;
         _alertText = null;
-
         var res = await MessagingSvc.SendMessageAsync(_userId, _activePeer.PeerUserId, _draft, type, id);
-        if (res.Ok) _showShareDrawer = false;
+        if (res.Ok) _showShareModal = false;
         HandleSendResult(res, clearDraft: true);
         _sending = false;
     }
@@ -843,21 +1162,20 @@
             _shouldScrollBottom = true;
             return;
         }
-
         _alertTone = res.ErrorKey == "SafetySupport" ? "info" : "warn";
         _alertText = res.ErrorKey switch
         {
             "SafetyBlocked" => L.IsFilipino
-                ? "🛡️ Na-block ng content filter ang mensahe. Panatilihing magalang at safe ang Study Chat."
-                : "🛡️ Message blocked by content filter. Keep Study Chat respectful and safe!",
+                ? "Na-block ng content filter ang mensahe. Panatilihing magalang at safe ang Study Chat."
+                : "Message blocked by content filter. Keep Study Chat respectful and safe!",
             "SafetySupport" => L.IsFilipino
-                ? "💙 Kung nakakaranas ka ng mabigat na pinagdadaanan, makipag-usap sa pinagkakatiwalaang adult, counselor, o tumawag sa NCMH Hotline (1553)."
-                : "💙 If you're going through a tough time, please reach out to a trusted adult, school counselor, or NCMH Crisis Hotline (1553).",
-            "Cooldown" => L.IsFilipino ? "⏳ Saglit lang, wait 1 second bago mag-send uli." : "⏳ Easy there! Please wait a second before sending again.",
-            "RateHour" => L.IsFilipino ? "⚠️ Naabot na ang hourly chat limit (60 msgs/hr)." : "⚠️ Hourly message limit reached (60/hr). Take a quick study break!",
-            "RateDay" => L.IsFilipino ? "⚠️ Naabot na ang daily chat limit (200 msgs/day)." : "⚠️ Daily message limit reached (200/day).",
-            "Blocked" => L.IsFilipino ? "🚫 Hindi makapagpadala dahil may active block." : "🚫 Cannot message because one of you blocked the other.",
-            _ => L.IsFilipino ? "Hindi naipadala ang message." : "Could not send message right now."
+                ? "Kung nakakaranas ka ng mabigat na pinagdadaanan, makipag-usap sa pinagkakatiwalaang adult, counselor, o tumawag sa NCMH Hotline (1553)."
+                : "If you're going through a tough time, please reach out to a trusted adult, school counselor, or NCMH Crisis Hotline (1553).",
+            "Cooldown" => "Please wait a second before sending again.",
+            "RateHour" => "Hourly message limit reached (60/hr). Take a quick study break!",
+            "RateDay" => "Daily message limit reached (200/day).",
+            "Blocked" => "Cannot message because one of you blocked the other.",
+            _ => "Could not send message right now."
         };
     }
 
@@ -868,7 +1186,7 @@
         await LoadThreadsAsync();
         _activePeer = _threads.FirstOrDefault(t => t.PeerUserId == _activePeer.PeerUserId) ?? _activePeer with { IsBlockedByMe = true };
         _alertTone = "info";
-        _alertText = L.IsFilipino ? "Na-block na ang user." : "User blocked.";
+        _alertText = "User blocked.";
     }
 
     private async Task UnblockActiveAsync()
@@ -878,7 +1196,7 @@
         await LoadThreadsAsync();
         _activePeer = _threads.FirstOrDefault(t => t.PeerUserId == _activePeer.PeerUserId) ?? _activePeer with { IsBlockedByMe = false };
         _alertTone = "ok";
-        _alertText = L.IsFilipino ? "Na-unblock na ang user." : "User unblocked.";
+        _alertText = "User unblocked.";
     }
 
     private void OpenReportModal(ChatMessageItem? msg)
@@ -894,7 +1212,7 @@
         await MessagingSvc.ReportChatAsync(_userId, _activePeer.PeerUserId, _reportingMsgId, _reportReason);
         _showReportModal = false;
         _alertTone = "ok";
-        _alertText = L.IsFilipino ? "✅ Naipadala ang safety report mo. Salamat!" : "✅ Report submitted for review. Thank you!";
+        _alertText = "Report submitted for review. Thank you!";
     }
 
     private async Task OpenSharedSubjectAsync(ChatMessageItem msg)
@@ -907,11 +1225,7 @@
         {
             _sharedSubjectModal = await SocialSvc.GetSharedSubjectForChatAsync(_userId, msg.SenderId, msg.SharedSubjectId.Value);
             if (_sharedSubjectModal is null)
-            {
-                _sharedSubjectError = L.IsFilipino
-                    ? "Hindi na available o walang quizzes ang subject na ito."
-                    : "This shared subject has no available quizzes.";
-            }
+                _sharedSubjectError = "This shared subject has no available quizzes.";
         }
         finally
         {
@@ -951,8 +1265,7 @@
                     int prevLastId = _messages.Count > 0 ? _messages[^1].Id : 0;
                     _messages = latest.GroupBy(m => m.Id).Select(g => g.First()).ToList();
                     int newLastId = _messages.Count > 0 ? _messages[^1].Id : 0;
-                    if (newLastId > prevLastId)
-                        _shouldScrollBottom = true;
+                    if (newLastId > prevLastId) _shouldScrollBottom = true;
                     _activePeer = _threads.FirstOrDefault(t => t.PeerUserId == _activePeer.PeerUserId) ?? _activePeer;
                 }
                 StateHasChanged();
