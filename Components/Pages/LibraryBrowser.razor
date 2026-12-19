@@ -63,7 +63,7 @@
                     border-color .16s ease,
                     background-color .16s ease;
     }
-    .lb-row-card.menu-open { z-index: 30; }
+    .lb-row-card.menu-open { z-index: 120; }
     .lb-clickable { cursor: pointer; }
     .lb-clickable:hover {
         transform: translateY(-3px);
@@ -173,7 +173,7 @@
     }
     .lb-dots:hover { background: #e6f4f1; color: var(--tz-ink, #102a2a); }
     .lb-popover {
-        position: absolute; top: 36px; right: 0; z-index: 40;
+        position: absolute; top: 38px; right: 0; z-index: 200;
         background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 14px;
         padding: 6px; box-shadow: 0 12px 28px rgba(16, 42, 42, 0.16); min-width: 162px;
         display: flex; flex-direction: column; gap: 2px;
@@ -486,10 +486,9 @@ else
                     var allDone = totalQ > 0 && doneQ == totalQ;
                     var key = subj.Key;
 
-                    <div class="lb-row-card lb-clickable"
+                    <div class="lb-row-card lb-clickable @(_subjMenuKey == key ? "menu-open" : "")"
                          role="button"
                          tabindex="0"
-                         @(_subjMenuKey == key ? "menu-open" : "")
                          @onclick="() => OpenSubject(key)"
                          @onkeydown="@(e => OnCardKey(e, key))">
                         <span class="lb-spine colored" style="--spine-color:@subj.Color" aria-hidden="true"></span>

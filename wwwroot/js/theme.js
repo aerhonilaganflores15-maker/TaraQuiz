@@ -69,10 +69,12 @@
     // Hook Blazor enhanced navigation properly so <html> NEVER reverts on route change
     function hookBlazor() {
         if (window.Blazor && typeof window.Blazor.addEventListener === "function") {
-            window.Blazor.addEventListener("enhancedload", () => {
+            const sync = () => {
                 activePref = getPref();
                 apply(activePref);
-            });
+            };
+            window.Blazor.addEventListener("enhancedload", sync);
+            window.Blazor.addEventListener("enhancednavigationend", sync);
             return true;
         }
         return false;

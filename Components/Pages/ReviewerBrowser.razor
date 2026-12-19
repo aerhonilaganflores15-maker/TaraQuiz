@@ -1064,14 +1064,20 @@ else
                 _waitingJobId = PendingJobId;
                 _waitingJobTitle = job.Title;
                 _waitingJobError = null;
-                _jobPollCts?.Cancel();
-                var cts = new System.Threading.CancellationTokenSource();
-                _jobPollCts = cts;
-                _ = PollPendingJobAsync(PendingJobId, cts.Token);
+                if (_renderedInteractive)
+                {
+                    _jobPollCts?.Cancel();
+                    var cts = new System.Threading.CancellationTokenSource();
+                    _jobPollCts = cts;
+                    _ = PollPendingJobAsync(PendingJobId, cts.Token);
+                }
             }
             else
             {
-                Nav.NavigateTo("/library", replace: true);
+                _waitingJobId = PendingJobId;
+                _waitingJobError = IsPh
+                    ? "Nawala o natapos na ang reviewer generation job na ito. Subukan ulit mula sa Home."
+                    : "This reviewer generation job expired. Please start again from Home.";
             }
         }
         else if (OpenReviewerId is int openId && openId > 0 && _lastAutoOpenId != openId)
@@ -1315,7 +1321,13 @@ else
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender && !_disposed)
-        {
+        {   
+            if (!string.IsNullOrWhiteSpace(_waitingJobId) && string.IsNullOrWhiteSpace(_waitingJobError) && _jobPollCts is null)
+            {
+                var cts = new System.Threading.CancellationTokenSource();
+                _jobPollCts = cts;
+                _ = PollPendingJobAsync(_waitingJobId, cts.Token);
+            }
             _renderedInteractive = true;
             if (_openReviewer is not null)
                 StartStudyTimerIfNeeded();

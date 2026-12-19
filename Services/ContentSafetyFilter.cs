@@ -67,13 +67,16 @@ public static class ContentSafetyFilter
                 return SafetyOutcome.Blocked;
         }
 
-        foreach (var bad in BlockedExactWords)
+        if (!treatAsDoc)
         {
-            if (Regex.IsMatch(normSpaced, $@"\b{Regex.Escape(bad)}\b", RegexOptions.CultureInvariant))
-                return SafetyOutcome.Blocked;
+            foreach (var bad in BlockedExactWords)
+            {
+                if (Regex.IsMatch(normSpaced, $@"\b{Regex.Escape(bad)}\b", RegexOptions.CultureInvariant))
+                    return SafetyOutcome.Blocked;
 
-            if (!treatAsDoc && bad.Length >= 5 && normCompact.Contains(bad, StringComparison.Ordinal))
-                return SafetyOutcome.Blocked;
+                if (bad.Length >= 5 && normCompact.Contains(bad, StringComparison.Ordinal))
+                    return SafetyOutcome.Blocked;
+            }
         }
 
         return SafetyOutcome.Safe;
