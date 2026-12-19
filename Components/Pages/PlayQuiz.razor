@@ -840,9 +840,23 @@ else
                         </button>
                     }
                     <div class="pq-actions">
-                        <button type="button" class="pq-action @(_shake ? "shake" : "")" @onclick="Hint" disabled="@(!HintAvailable)">@T("quiz.hint") (@HintsLeft)</button>
-                        <button type="button" class="pq-action" @onclick="Reveal">@T("quiz.reveal")</button>
+                        <button type="button" class="pq-action @(_shake ? "shake" : "")" @onclick="Hint" disabled="@(!HintAvailable)">
+                            <TaraIcon Name="sparkles" Size="14" /> @T("quiz.hint") (@HintsLeft)
+                        </button>
+                        <button type="button" class="pq-action" @onclick="() => _showClarify = !_showClarify">
+                            <TaraIcon Name="info" Size="14" /> Clarify
+                        </button>
+                        <button type="button" class="pq-action" @onclick="Reveal">
+                            <TaraIcon Name="eye" Size="14" /> @T("quiz.reveal")
+                        </button>
                     </div>
+                    @if (_showClarify)
+                    {
+                        <div class="pq-explain" style="margin-top:10px;">
+                            <small>Clarify · Zero Hint Penalty</small>
+                            @GetClarifyText(currentItem.Q)
+                        </div>
+                    }
                 }
             }
             else
@@ -879,11 +893,11 @@ else
 
             <div class="pq-mode-list">
                 <button type="button" class="pq-mode-choice" @onclick="() => StartWithMode(StudyMode.Quiz)">
-                    <span class="pq-mode-ico">📝</span>
+                    <span class="pq-mode-ico"><TaraIcon Name="layers" Size="20" /></span>
                     <span class="pq-mode-body">
                         <span class="pq-mode-title">
-                            <span>@(Lang == "ph" ? "Standard Quiz" : "Standard Quiz")</span>
-                            <span class="pq-mode-tag">@(Lang == "ph" ? "Graded" : "Graded")</span>
+                            <span>@(Lang == "ph" ? "Memorize · Standard Quiz" : "Memorize · Standard Quiz")</span>
+                            <span class="pq-mode-tag">@(Lang == "ph" ? "Graded · Unlimited" : "Graded · Free")</span>
                         </span>
                         <span class="pq-mode-desc">
                             @(Lang == "ph"
@@ -895,10 +909,10 @@ else
                 </button>
 
                 <button type="button" class="pq-mode-choice timed" @onclick="() => StartWithMode(StudyMode.Timed)">
-                    <span class="pq-mode-ico">⏱️</span>
+                    <span class="pq-mode-ico"><TaraIcon Name="zap" Size="20" /></span>
                     <span class="pq-mode-body">
                         <span class="pq-mode-title">
-                            <span>@(Lang == "ph" ? "Timed Challenge" : "Timed Mode")</span>
+                            <span>@(Lang == "ph" ? "Challenge · Timed Drill" : "Challenge · Timed Speed")</span>
                             <span class="pq-mode-tag">10s / @(Lang == "ph" ? "tanong" : "question")</span>
                         </span>
                         <span class="pq-mode-desc">
@@ -911,10 +925,10 @@ else
                 </button>
 
                 <button type="button" class="pq-mode-choice flash" @onclick="() => StartWithMode(StudyMode.Flashcards)">
-                    <span class="pq-mode-ico">🃏</span>
+                    <span class="pq-mode-ico"><TaraIcon Name="book" Size="20" /></span>
                     <span class="pq-mode-body">
                         <span class="pq-mode-title">
-                            <span>@(Lang == "ph" ? "Flashcards" : "Flashcards")</span>
+                            <span>@(Lang == "ph" ? "Understand · Flashcards" : "Understand · Flashcards")</span>
                             <span class="pq-mode-tag">@(Lang == "ph" ? "Active Recall" : "Ungraded")</span>
                         </span>
                         <span class="pq-mode-desc">
@@ -1068,7 +1082,18 @@ else
 
     private string _topicLabel = "";
     private int _index;
-    private bool _checked, _isCorrect, _revealed;
+    private bool _checked, _isCorrect, _revealed, _showClarify;
+
+    private string GetClarifyText(Question q)
+    {
+        if (!string.IsNullOrWhiteSpace(q.PreBakedExplanationJson))
+            return q.PreBakedExplanationJson;
+        if (!string.IsNullOrWhiteSpace(q.Explanation))
+            return q.Explanation;
+        return Lang == "ph"
+            ? "Basahin nang mabuti ang tanong at ihambing ang bawat pagpipilian sa pangunahing konsepto ng topic."
+            : "Focus on the key term in the prompt and compare each option against the core definition from your handout.";
+    }
     private int? _selectedId;
     private string _typed = "";
     private int _hintLevel;
@@ -1543,6 +1568,7 @@ else
     private void ResetQuestion()
     {
         _checked = false;
+        _showClarify = false;
         _isCorrect = false;
         _revealed = false;
         _selectedId = null;

@@ -36,6 +36,12 @@ namespace TaraQuiz.Models
 
         public string SectionsJson { get; set; } = "[]";
 
+        // Batch 11: Image Occlusion masks, inline tutor notes, keyword highlights & source doc link
+        public string ImageOcclusionsJson { get; set; } = "[]";
+        public string TutorNotesJson { get; set; } = "[]";
+        public string HighlightsJson { get; set; } = "[]";
+        public int? SourceDocumentId { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

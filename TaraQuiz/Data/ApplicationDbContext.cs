@@ -68,6 +68,15 @@ namespace TaraQuiz.Data
                 .HasMaxLength(30)
                 .HasDefaultValue("common");
 
+            builder.Entity<ApplicationUser>()
+                .Property(u => u.DailyGoalMinutes)
+                .HasDefaultValue(15);
+
+            builder.Entity<ApplicationUser>()
+                .Property(u => u.ThemePreference)
+                .HasMaxLength(12)
+                .HasDefaultValue("system");
+
             // Subject configuration
             builder.Entity<Subject>(entity =>
             {
@@ -86,11 +95,14 @@ namespace TaraQuiz.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Name).IsRequired().HasMaxLength(100);
                 entity.Property(e => e.Description).HasMaxLength(500);
+                entity.Property(e => e.SortOrder).HasDefaultValue(0);
+                entity.Property(e => e.Color).HasMaxLength(20);
                 entity.HasOne(t => t.Subject)
                     .WithMany(s => s.Topics)
                     .HasForeignKey(t => t.SubjectId)
                     .OnDelete(DeleteBehavior.Cascade);
                 entity.HasIndex(e => new { e.SubjectId, e.Name });
+                entity.HasIndex(e => new { e.SubjectId, e.SortOrder });
             });
 
             // Document configuration
@@ -103,6 +115,8 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.ContentType).HasMaxLength(100);
                 entity.Property(e => e.FilePath).IsRequired().HasMaxLength(500);
                 entity.Property(e => e.ExtractedText).HasColumnType("longtext");
+                entity.Property(e => e.StoredSourcePath).HasMaxLength(500);
+                entity.Property(e => e.SourcePagesJson).HasColumnType("longtext");
                 entity.Property(e => e.UploadedByUserId).HasMaxLength(450);
 
                 entity.HasOne(d => d.UploadedByUser)
@@ -145,7 +159,8 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.Type).HasMaxLength(30);
                 entity.Property(e => e.Language).HasMaxLength(20);
                 entity.Property(e => e.SourcePassage).HasColumnType("longtext");
-
+                entity.Property(e => e.MetadataJson).HasColumnType("longtext");
+                entity.Property(e => e.PreBakedExplanationJson).HasColumnType("longtext");
                 entity.HasOne(q => q.QuestionSet)
                     .WithMany(qs => qs.Questions)
                     .HasForeignKey(q => q.QuestionSetId)
@@ -413,6 +428,9 @@ namespace TaraQuiz.Data
                 entity.Property(e => e.DetailLevel).HasMaxLength(20);
                 entity.Property(e => e.Overview).HasColumnType("longtext");
                 entity.Property(e => e.SectionsJson).HasColumnType("longtext");
+                entity.Property(e => e.ImageOcclusionsJson).HasColumnType("longtext");
+                entity.Property(e => e.TutorNotesJson).HasColumnType("longtext");
+                entity.Property(e => e.HighlightsJson).HasColumnType("longtext");
                 entity.HasIndex(e => new { e.UserId, e.UpdatedAt });
 
                 entity.HasOne(r => r.User)

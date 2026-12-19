@@ -1,8 +1,9 @@
 @inject SocialService SocialSvc
 @implements IDisposable
 
-<a class="tz-pill tz-coins-pill" href="leaderboard" title="TaraCoins & Leaderboard">
-    🪙 @_coins
+<a class="tz-pill tz-coins-pill" href="leaderboard" title="TaraCoins & Leaderboard" aria-label="@($"{_coins} TaraCoins")">
+    <TaraIcon Name="coins" Size="15" />
+    <span class="tz-num">@_coins</span>
 </a>
 
 @code {

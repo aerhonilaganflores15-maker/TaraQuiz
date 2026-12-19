@@ -23,6 +23,8 @@ public sealed class ProfileInfo
     public bool IsLibraryPublic { get; init; }
     public int TaraCoins { get; init; }
     public string EquippedFrameKey { get; init; } = "common";
+    public int DailyGoalMinutes { get; init; } = 15;
+    public string ThemePreference { get; init; } = "system";
 }
 
 public sealed class CurrentProfile
@@ -81,7 +83,9 @@ public sealed class CurrentProfile
                     EmailRemindersEnabled = user.EmailRemindersEnabled,
                     IsLibraryPublic = user.IsLibraryPublic,
                     TaraCoins = user.TaraCoins,
-                    EquippedFrameKey = string.IsNullOrWhiteSpace(user.EquippedFrameKey) ? "common" : user.EquippedFrameKey
+                    EquippedFrameKey = string.IsNullOrWhiteSpace(user.EquippedFrameKey) ? "common" : user.EquippedFrameKey,
+                    DailyGoalMinutes = user.DailyGoalMinutes is 5 or 15 or 30 or 60 ? user.DailyGoalMinutes : 15,
+                    ThemePreference = string.IsNullOrWhiteSpace(user.ThemePreference) ? "system" : user.ThemePreference
                 };
             }
         }

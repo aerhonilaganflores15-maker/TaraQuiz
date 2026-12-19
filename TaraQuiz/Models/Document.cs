@@ -27,6 +27,11 @@ namespace TaraQuiz.Models
 
         public string? ExtractedText { get; set; }
 
+        // Batch 11: Split-screen "View Source" drawer metadata
+        [MaxLength(500)]
+        public string? StoredSourcePath { get; set; }
+        public string? SourcePagesJson { get; set; }
+
         [MaxLength(450)]
         public string? UploadedByUserId { get; set; }
 

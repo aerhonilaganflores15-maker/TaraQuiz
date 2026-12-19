@@ -9,7 +9,11 @@ namespace TaraQuiz.Models
         MultipleChoice,
         TrueFalse,
         Identification,
-        Flashcard
+        Flashcard,
+        // Batch 11: Appended at end to preserve existing numeric enum values
+        TypedAnswer,
+        ClozeHighlight,
+        OrderSequence
     }
 
     public enum DifficultyLevel
@@ -42,6 +46,11 @@ namespace TaraQuiz.Models
 
         [MaxLength(500)]
         public string? SourcePassage { get; set; }
+
+        // Batch 11: Mode metadata, source page anchor & instant pre-baked explanation
+        public string? MetadataJson { get; set; }
+        public int? SourcePageNumber { get; set; }
+        public string? PreBakedExplanationJson { get; set; }
 
         // Navigation properties
         public virtual QuestionSet? QuestionSet { get; set; }

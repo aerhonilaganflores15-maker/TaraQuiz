@@ -11,24 +11,22 @@
 
     .tz-notif-btn {
         position: relative;
-        width: 40px;
-        height: 40px;
-        border-radius: 50%;
-        border: 1.5px solid var(--tz-line, #dcebe7);
-        background: #ffffff;
-        color: var(--tz-ink, #102a2a);
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        border: 1px solid var(--tz-line);
+        background: var(--tz-surface);
+        color: var(--tz-ink);
         display: grid;
         place-items: center;
-        font-size: 1.12rem;
         cursor: pointer;
-        transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+        transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
     }
-
     .tz-notif-btn:hover,
     .tz-notif-btn.open {
-        border-color: var(--tz-main, #0f766e);
-        background: #f0fdfa;
-        transform: translateY(-1px);
+        border-color: var(--tz-main);
+        background: var(--tz-mint-soft);
+        color: var(--tz-main);
     }
 
     .tz-notif-badge {
@@ -61,8 +59,9 @@
         right: 0;
         top: 48px;
         width: min(340px, 88vw);
-        background: #ffffff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
+        background: var(--tz-surface);
+        border: 1px solid var(--tz-line-strong);
+        color: var(--tz-ink);
         border-radius: 18px;
         box-shadow: 0 16px 38px rgba(16, 42, 42, 0.16);
         z-index: 50;
@@ -169,7 +168,7 @@
             title="@(IsFilipino ? "Mga Notification" : "Notifications")"
             aria-label="@(IsFilipino ? "Mga Notification" : "Notifications")"
             @onclick="ToggleAsync">
-        <span aria-hidden="true">🔔</span>
+        <TaraIcon Name="bell" Size="17" />
         @if (_unread > 0)
         {
             <span class="tz-notif-badge">@(_unread > 9 ? "9+" : _unread.ToString())</span>
@@ -181,7 +180,7 @@
         <div class="tz-notif-clickout" @onclick="() => _open = false"></div>
         <div class="tz-notif-pop" role="dialog" aria-label="Notifications" @onclick:stopPropagation="true">
             <div class="tz-notif-head">
-                <b>🔔 @(IsFilipino ? "Notifications" : "Notifications")</b>
+                <b style="display:inline-flex;align-items:center;gap:6px;"><TaraIcon Name="bell" Size="15" /> Notifications</b>
                 @if (_unread > 0)
                 {
                     <button type="button" class="tz-notif-markall" @onclick="MarkAllReadAsync">

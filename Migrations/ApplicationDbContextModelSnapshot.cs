@@ -173,6 +173,11 @@ namespace TaraQuiz.Migrations
                         .HasMaxLength(2)
                         .HasColumnType("varchar(2)");
 
+                    b.Property<int>("DailyGoalMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(15);
+
                     b.Property<int>("DailyGoalTarget")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -285,6 +290,13 @@ namespace TaraQuiz.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(0);
+
+                    b.Property<string>("ThemePreference")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(12)
+                        .HasColumnType("varchar(12)")
+                        .HasDefaultValue("system");
 
                     b.Property<string>("TimeZone")
                         .HasColumnType("longtext");
@@ -611,6 +623,13 @@ namespace TaraQuiz.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");
 
+                    b.Property<string>("SourcePagesJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("StoredSourcePath")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
                     b.Property<string>("UploadedByUserId")
                         .HasMaxLength(450)
                         .HasColumnType("varchar(450)");
@@ -823,7 +842,16 @@ namespace TaraQuiz.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<string>("MetadataJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("PreBakedExplanationJson")
+                        .HasColumnType("longtext");
+
                     b.Property<int?>("QuestionSetId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SourcePageNumber")
                         .HasColumnType("int");
 
                     b.Property<string>("SourcePassage")
@@ -874,6 +902,12 @@ namespace TaraQuiz.Migrations
                     b.Property<string>("ShareCode")
                         .HasMaxLength(8)
                         .HasColumnType("varchar(8)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SourceDocumentId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -999,6 +1033,14 @@ namespace TaraQuiz.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<string>("HighlightsJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("ImageOcclusionsJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
                     b.Property<string>("Language")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -1011,6 +1053,9 @@ namespace TaraQuiz.Migrations
                     b.Property<string>("SectionsJson")
                         .IsRequired()
                         .HasColumnType("longtext");
+
+                    b.Property<int?>("SourceDocumentId")
+                        .HasColumnType("int");
 
                     b.Property<string>("SourceType")
                         .IsRequired()
@@ -1031,6 +1076,10 @@ namespace TaraQuiz.Migrations
                         .IsRequired()
                         .HasMaxLength(180)
                         .HasColumnType("varchar(180)");
+
+                    b.Property<string>("TutorNotesJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
@@ -1082,6 +1131,10 @@ namespace TaraQuiz.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Color")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<string>("Description")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
@@ -1091,12 +1144,22 @@ namespace TaraQuiz.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<int?>("ParentTopicId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("SubjectId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
 
                     b.HasIndex("SubjectId", "Name");
+
+                    b.HasIndex("SubjectId", "SortOrder");
 
                     b.ToTable("Topics", (string)null);
                 });

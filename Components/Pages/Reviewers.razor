@@ -32,12 +32,14 @@
         <ReviewerBrowser @rendermode="InteractiveServer"
                          UserId="@_userId"
                          Lang="@L.Lang"
-                         OpenReviewerId="@OpenId" />
+                         OpenReviewerId="@OpenId"
+                         StreamOnOpen="@(StreamParam == "1")" />
     }
 </div>
 
 @code {
     [SupplyParameterFromQuery(Name = "open")] public int? OpenId { get; set; }
+    [SupplyParameterFromQuery(Name = "stream")] public string? StreamParam { get; set; }
 
     private string? _userId;
     private int _savedCount;

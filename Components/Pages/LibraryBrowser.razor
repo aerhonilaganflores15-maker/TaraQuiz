@@ -1,6 +1,10 @@
 @using global::TaraQuiz.Services
+@using global::TaraQuiz.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.DependencyInjection
 @using System.Text.RegularExpressions;
 @inject QuizService Quizzes
+@inject IServiceScopeFactory ScopeFactory
 @inject QuizEditService QuizEditor
 @inject NavigationManager Nav
 @inject PersistentComponentState ApplicationState
@@ -102,7 +106,47 @@
 
     .lb-topic-section { margin-bottom: 24px; }
     .lb-topic-title { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 0.96rem; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.03em; }
-    .lb-topic-title small { background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 99px; padding: 1px 9px; color: var(--tz-main, #0f766e); font-size: 0.78rem; }
+    .lb-topic-title small { background: var(--tz-surface); border: 1px solid var(--tz-line); border-radius: 99px; padding: 1px 9px; color: var(--tz-main); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+    .lb-hub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 16px; }
+    .lb-hub-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--tz-surface-2); border: 1px solid var(--tz-line); }
+    .lb-hub-tab {
+        display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 9px;
+        border: 0; background: transparent; color: var(--tz-muted); font: inherit; font-size: 0.86rem;
+        font-weight: 700; cursor: pointer; transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    .lb-hub-tab:hover { color: var(--tz-ink); }
+    .lb-hub-tab.on { background: var(--tz-surface); color: var(--tz-main); box-shadow: var(--tz-shadow-sm); }
+    .lb-source-btn {
+        margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+        padding: 7px 12px; border-radius: 10px; border: 1px solid var(--tz-line-strong);
+        background: var(--tz-surface); color: var(--tz-ink); font: inherit; font-size: 0.84rem;
+        font-weight: 700; cursor: pointer;
+    }
+    .lb-source-btn:hover, .lb-source-btn.on { border-color: var(--tz-main); color: var(--tz-main); background: var(--tz-mint-soft); }
+    .lb-hub-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+    .lb-hub-layout.split { grid-template-columns: minmax(0, 1fr) 320px; }
+    .lb-source-drawer {
+        position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto;
+        border: 1px solid var(--tz-line-strong); border-radius: 16px; padding: 14px;
+        box-shadow: var(--tz-shadow-md);
+    }
+    .lb-src-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .lb-src-card {
+        padding: 10px 12px; border-radius: 11px; background: var(--tz-surface);
+        border: 1px solid var(--tz-line); margin-bottom: 8px; font-size: 0.85rem; line-height: 1.48;
+    }
+    .lb-src-card small { display: block; color: var(--tz-main); font-weight: 700; margin-bottom: 4px; font-size: 0.74rem; }
+    .lb-hub-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+    .lb-kpi { background: var(--tz-surface); border: 1px solid var(--tz-line); border-radius: 14px; padding: 16px; }
+    .lb-kpi b { display: block; font-family: var(--tz-font-display); font-size: 1.5rem; color: var(--tz-ink); font-variant-numeric: tabular-nums; }
+    .lb-kpi span { font-size: 0.8rem; color: var(--tz-muted); font-weight: 600; }
+    .lb-rev-link {
+        display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px;
+        border: 1px solid var(--tz-line); background: var(--tz-surface); color: var(--tz-ink) !important;
+        transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .lb-rev-link:hover { border-color: var(--tz-main); transform: translateY(-1px); }
+    @@media (max-width: 980px) { .lb-hub-layout.split { grid-template-columns: 1fr; } .lb-source-drawer { position: static; max-height: 360px; } }
 
     .tz-shell a.lb-play-btn,
     .lb-play-btn {
@@ -189,7 +233,7 @@ else
     {
         <div class="lb-toolbar">
             <div class="lb-search-wrap">
-                <span class="lb-search-icon" aria-hidden="true">🔍</span>
+                <span class="lb-search-icon" aria-hidden="true"><TaraIcon Name="search" Size="15" /></span>
                 <input class="lb-search"
                        type="search"
                        placeholder="@Tr("library.search")"
@@ -268,41 +312,163 @@ else
             </div>
         </section>
 
-        @if (subj.Topics.Count > 1)
-        {
-            <div class="lb-topic-pills" role="tablist">
-                <button type="button"
-                        class="lb-topic-pill @(_selectedTopic is null ? "on" : "")"
-                        @onclick="() => _selectedTopic = null">
-                    @Tr("library.alltopics") (@totalInSubj)
+        <div class="lb-hub-bar">
+            <div class="lb-hub-tabs" role="tablist" aria-label="Subject Hub sections">
+                <button type="button" class="lb-hub-tab @(_hubTab == "quizzes" ? "on" : "")" @onclick='() => SetHubTabAsync("quizzes", subj.Name)'>
+                    <TaraIcon Name="layers" Size="15" />
+                    <span>Quizzes</span>
                 </button>
-                @foreach (var t in subj.Topics)
+                <button type="button" class="lb-hub-tab @(_hubTab == "reviewers" ? "on" : "")" @onclick='() => SetHubTabAsync("reviewers", subj.Name)'>
+                    <TaraIcon Name="book" Size="15" />
+                    <span>Reviewers</span>
+                </button>
+                <button type="button" class="lb-hub-tab @(_hubTab == "stats" ? "on" : "")" @onclick='() => SetHubTabAsync("stats", subj.Name)'>
+                    <TaraIcon Name="target" Size="15" />
+                    <span>Stats</span>
+                </button>
+            </div>
+
+            <button type="button"
+                    class="lb-source-btn @(_showSourceDrawer ? "on" : "")"
+                    @onclick="() => ToggleSourceDrawerAsync(subj.Quizzes.Select(q => q.Id).ToList())">
+                <TaraIcon Name="file" Size="15" />
+                <span>@(_showSourceDrawer ? "Hide Source" : "View Source")</span>
+            </button>
+        </div>
+
+        <div class="lb-hub-layout @(_showSourceDrawer ? "split" : "")">
+            <div>
+                @if (_hubTab == "quizzes")
                 {
-                    var tName = t.Name;
-                    <button type="button"
-                            class="lb-topic-pill @(_selectedTopic == tName ? "on" : "")"
-                            @onclick="() => _selectedTopic = tName">
-                        @(tName.Length == 0 ? Tr("library.notopic") : tName) (@t.Items.Count)
-                    </button>
+                    <div class="lb-topic-pills" role="tablist">
+                        <button type="button" class="lb-topic-pill @(_statusFilter == "all" ? "on" : "")" @onclick='() => _statusFilter = "all"'>
+                            All (@totalInSubj)
+                        </button>
+                        <button type="button" class="lb-topic-pill @(_statusFilter == "new" ? "on" : "")" @onclick='() => _statusFilter = "new"'>
+                            New (@(totalInSubj - doneInSubj))
+                        </button>
+                        <button type="button" class="lb-topic-pill @(_statusFilter == "done" ? "on" : "")" @onclick='() => _statusFilter = "done"'>
+                            Done (@doneInSubj)
+                        </button>
+                    </div>
+
+                    @if (subj.Topics.Count > 1)
+                    {
+                        <div class="lb-topic-pills" role="tablist">
+                            <button type="button"
+                                    class="lb-topic-pill @(_selectedTopic is null ? "on" : "")"
+                                    @onclick="() => _selectedTopic = null">
+                                @Tr("library.alltopics") (@totalInSubj)
+                            </button>
+                            @foreach (var t in subj.Topics)
+                            {
+                                var tName = t.Name;
+                                <button type="button"
+                                        class="lb-topic-pill @(_selectedTopic == tName ? "on" : "")"
+                                        @onclick="() => _selectedTopic = tName">
+                                    @(tName.Length == 0 ? Tr("library.notopic") : tName) (@t.Items.Count)
+                                </button>
+                            }
+                        </div>
+                    }
+
+                    @foreach (var topic in subj.Topics.Where(t => _selectedTopic is null || t.Name == _selectedTopic))
+                    {
+                        var shown = topic.Items.Where(q =>
+                            _statusFilter == "all" ||
+                            (_statusFilter == "done" && _done.ContainsKey(q.Id)) ||
+                            (_statusFilter == "new" && !_done.ContainsKey(q.Id))).ToList();
+                        if (shown.Count == 0) { continue; }
+                        <div class="lb-topic-section">
+                            <h3 class="lb-topic-title">
+                                @(topic.Name.Length == 0 ? Tr("library.notopic") : topic.Name)
+                                <small>@shown.Count</small>
+                            </h3>
+                            <div class="lb-stack">
+                                @foreach (var item in shown)
+                                {
+                                    @RenderQuizRow(item, showContext: false)
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+                else if (_hubTab == "reviewers")
+                {
+                    @if (_hubLoadingExtras)
+                    {
+                        <div class="lb-kpi"><div class="tz-shimmer tz-shimmer-line" style="width:60%;"></div><div class="tz-shimmer tz-shimmer-line" style="width:40%;"></div></div>
+                    }
+                    else if (_subjectReviewers.Count == 0)
+                    {
+                        <div class="tz-empty">
+                            <p>No reviewers linked to this subject yet.</p>
+                            <a href="/home?focus=command">Generate one from Home</a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="lb-stack">
+                            @foreach (var rev in _subjectReviewers)
+                            {
+                                <a class="lb-rev-link" href="/reviewers?open=@rev.Id">
+                                    <span class="lb-row-ico"><TaraIcon Name="book" Size="18" /></span>
+                                    <div style="flex:1;min-width:0;">
+                                        <b>@rev.Title</b>
+                                        <div style="font-size:0.8rem;color:var(--tz-muted);">@rev.DetailLevel · Updated @rev.UpdatedAt.ToLocalTime().ToString("MMM d")</div>
+                                    </div>
+                                    <TaraIcon Name="arrow-right" Size="16" />
+                                </a>
+                            }
+                        </div>
+                    }
+                }
+                else
+                {
+                    var totalQs = subj.Quizzes.Sum(q => q.QuestionCount);
+                    <div class="lb-hub-kpis">
+                        <div class="lb-kpi"><b>@pct%</b><span>Mastery Rate</span></div>
+                        <div class="lb-kpi"><b>@doneInSubj / @totalInSubj</b><span>Quizzes Completed</span></div>
+                        <div class="lb-kpi"><b>@totalQs</b><span>Total Questions</span></div>
+                        <div class="lb-kpi"><b>@(totalInSubj - doneInSubj)</b><span>Remaining Topics</span></div>
+                    </div>
                 }
             </div>
-        }
 
-        @foreach (var topic in subj.Topics.Where(t => _selectedTopic is null || t.Name == _selectedTopic))
-        {
-            <div class="lb-topic-section">
-                <h3 class="lb-topic-title">
-                    @(topic.Name.Length == 0 ? Tr("library.notopic") : topic.Name)
-                    <small>@topic.Items.Count</small>
-                </h3>
-                <div class="lb-stack">
-                    @foreach (var item in topic.Items)
+            @if (_showSourceDrawer)
+            {
+                <aside class="lb-source-drawer tz-glass" aria-label="Source handout excerpts">
+                    <div class="lb-src-head">
+                        <b style="display:inline-flex;align-items:center;gap:6px;"><TaraIcon Name="file" Size="15" /> Source Passages</b>
+                        <button type="button" class="tz-tree-mini-btn" aria-label="Close source drawer" @onclick="() => _showSourceDrawer = false">
+                            <TaraIcon Name="x" Size="14" />
+                        </button>
+                    </div>
+                    @if (_sourceLoading)
                     {
-                        @RenderQuizRow(item, showContext: false)
+                        <div class="tz-shimmer tz-shimmer-line" style="width:90%;"></div>
+                        <div class="tz-shimmer tz-shimmer-line" style="width:78%;"></div>
+                        <div class="tz-shimmer tz-shimmer-line" style="width:84%;"></div>
                     }
-                </div>
-            </div>
-        }
+                    else if (_sourceSnippets.Count == 0)
+                    {
+                        <p style="font-size:0.84rem;color:var(--tz-muted);margin:0;">
+                            No saved source excerpts for this subject yet. Upload a PDF/handout from Home to anchor questions to pages.
+                        </p>
+                    }
+                    else
+                    {
+                        @foreach (var sn in _sourceSnippets)
+                        {
+                            <div class="lb-src-card">
+                                <small>@(sn.Page.HasValue ? $"Page {sn.Page}" : "Handout Excerpt")</small>
+                                <div>@sn.Text</div>
+                            </div>
+                        }
+                    }
+                </aside>
+            }
+        </div>
     }
     else
     {
@@ -386,6 +552,60 @@ else
     private string _sourceFilter = "all";
     private string? _selectedSubjectKey;
     private string? _selectedTopic;
+    private string _hubTab = "quizzes";
+    private string _statusFilter = "all";
+    private bool _showSourceDrawer;
+    private bool _sourceLoading;
+    private bool _hubLoadingExtras;
+    private List<LinkedReviewerRow> _subjectReviewers = new();
+    private List<SourceSnippetRow> _sourceSnippets = new();
+
+    private sealed record LinkedReviewerRow(int Id, string Title, string DetailLevel, DateTime UpdatedAt);
+    private sealed record SourceSnippetRow(int? Page, string Text);
+
+    private async Task SetHubTabAsync(string tab, string subjectName)
+    {
+        _hubTab = tab;
+        if (tab == "reviewers" && !string.IsNullOrWhiteSpace(UserId))
+        {
+            _hubLoadingExtras = true;
+            try
+            {
+                using var scope = ScopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                _subjectReviewers = await db.StudyReviewers
+                    .AsNoTracking()
+                    .Where(r => r.UserId == UserId && r.SubjectName == subjectName)
+                    .OrderByDescending(r => r.UpdatedAt)
+                    .Select(r => new LinkedReviewerRow(r.Id, r.Title, r.DetailLevel, r.UpdatedAt))
+                    .Take(30)
+                    .ToListAsync();
+            }
+            catch { _subjectReviewers = new(); }
+            finally { _hubLoadingExtras = false; }
+        }
+    }
+
+    private async Task ToggleSourceDrawerAsync(List<int> quizIds)
+    {
+        _showSourceDrawer = !_showSourceDrawer;
+        if (!_showSourceDrawer || quizIds.Count == 0) return;
+        _sourceLoading = true;
+        try
+        {
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            _sourceSnippets = await db.Questions
+                .AsNoTracking()
+                .Where(q => q.QuestionSetId != null && quizIds.Contains(q.QuestionSetId.Value) && !string.IsNullOrWhiteSpace(q.SourcePassage))
+                .Select(q => new SourceSnippetRow(q.SourcePageNumber, q.SourcePassage!))
+                .Distinct()
+                .Take(20)
+                .ToListAsync();
+        }
+        catch { _sourceSnippets = new(); }
+        finally { _sourceLoading = false; }
+    }
     private int? _menuOpenId;
     private int? _confirmDeleteId;
     private bool _deleting;
@@ -532,6 +752,11 @@ else
     {
         _selectedSubjectKey = null;
         _selectedTopic = null;
+        _hubTab = "quizzes";
+        _statusFilter = "all";
+        _showSourceDrawer = false;
+        _subjectReviewers.Clear();
+        _sourceSnippets.Clear();
         _menuOpenId = null;
         _confirmDeleteId = null;
     }

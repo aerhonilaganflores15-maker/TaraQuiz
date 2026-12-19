@@ -1,5 +1,6 @@
+@inject CurrentProfile Profiles
 <!DOCTYPE html>
-<html lang="en" data-tq-guest="@GuestToken">
+<html lang="en" data-tq-guest="@GuestToken" data-tq-uid="@_uid" data-theme="@_resolvedTheme" data-theme-pref="@_themePref">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,9 +9,27 @@
 		<link rel="stylesheet" href='@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]' />
 		<link rel="stylesheet" href='@Assets["app.css"]' />
 		<link rel="stylesheet" href='@Assets["TaraQuiz.styles.css"]' />
-		<link rel="stylesheet" href="tara.css?v=10" />
+		<link rel="stylesheet" href="tara.css?v=11" />
+		<link rel="stylesheet" href="modern.css?v=13" />
+		<link rel="stylesheet" href="dark.css?v=1" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
+		<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
 		<ImportMap />
 		<link rel="icon" type="image/png" href="favicon.png" />
+		<script>
+			try {
+			var root = document.documentElement;
+			var uid = root.getAttribute("data-tq-uid") || "guest";
+			var sp = root.getAttribute("data-theme-pref");
+			var p = (uid !== "guest" && sp) ? sp : (localStorage.getItem("tq-theme:" + uid) || sp || "system");
+			if (uid !== "guest" && sp) localStorage.setItem("tq-theme:" + uid, sp);
+			var m = (p === "dark" || p === "light") ? p : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+			root.setAttribute("data-theme", m);
+			root.setAttribute("data-theme-pref", p);
+			root.style.colorScheme = m;
+			} catch (e) { }
+		</script>
 		<script src="js/splash.js"></script>
 		<HeadOutlet />
 	</head>
@@ -98,12 +117,29 @@
 		<script src="js/guest-tab.js?v=4"></script>
 		<script src="js/streak-fx.js?v=1"></script>
 		<script src="js/chat-scroll.js?v=1"></script>
+		<script src="js/theme.js?v=2"></script>
 	</body>
 </html>
 
 @code {
 [CascadingParameter]
 private HttpContext? HttpContext { get; set; }
+
+private string _uid = "guest";
+private string _themePref = "system";
+private string _resolvedTheme = "light";
+
+protected override async Task OnInitializedAsync()
+{
+var profile = await Profiles.GetAsync();
+if (profile.IsAuthenticated && !string.IsNullOrWhiteSpace(profile.UserId))
+{
+_uid = profile.UserId;
+var pref = (profile.ThemePreference ?? "system").Trim().ToLowerInvariant();
+_themePref = pref is "light" or "dark" or "system" ? pref : "system";
+_resolvedTheme = _themePref == "dark" ? "dark" : "light";
+}
+}
 
 private string GuestToken
 {

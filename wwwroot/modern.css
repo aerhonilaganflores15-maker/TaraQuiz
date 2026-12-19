@@ -1,0 +1,862 @@
+/* =====================================================================
+   TaraQuiz 2026 Modern Design System (Batch 11 — aligned with DESIGN.md)
+   Original TaraOwl SVG stays untouched; UI adapts around its warmth.
+   ===================================================================== */
+
+:root {
+  /* Light Mode — Soft Jade Frost */
+  --tz-bg: #F3FAF8;
+  --tz-surface: #FFFFFF;
+  --tz-surface-2: #F8FCFB;
+  --tz-glass: rgba(255, 255, 255, 0.82);
+
+  --tz-main: #0F766E;
+  --tz-main-deep: #115E59;
+  --tz-mint: #14B8A6;
+  --tz-mint-soft: rgba(20, 184, 166, 0.12);
+
+  --tz-accent: #F97316;
+  --tz-accent-deep: #EA580C;
+  --tz-accent-soft: rgba(249, 115, 22, 0.12);
+
+  --tz-ink: #0F2424;
+  --tz-muted: #5B7272;
+  --tz-line: rgba(15, 118, 110, 0.13);
+  --tz-line-strong: rgba(15, 118, 110, 0.28);
+
+  --tz-danger: #DC2626;
+  --tz-danger-soft: rgba(220, 38, 38, 0.10);
+  --tz-ok: #059669;
+  --tz-ok-soft: rgba(5, 150, 105, 0.12);
+  --tz-gold: #D97706;
+  --tz-gold-soft: rgba(245, 158, 11, 0.14);
+
+  --tz-shadow-sm: 0 2px 10px rgba(15, 36, 36, 0.04);
+  --tz-shadow-md: 0 10px 28px rgba(15, 118, 110, 0.08);
+  --tz-shadow-lg: 0 18px 46px rgba(15, 36, 36, 0.12);
+
+  --tz-font-display: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --tz-font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --tz-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --tz-radius-card: 16px;
+  --tz-radius-btn: 11px;
+  --tz-radius-chip: 9px;
+  --tz-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --tz-rail-l: 244px;
+  --tz-rail-r: 294px;
+}
+
+html[data-theme="dark"] {
+  /* Dark Mode — Soft Matte Teal-Slate (eye-friendly, low glare) */
+  --tz-bg: #0E1619;
+  --tz-surface: #152125;
+  --tz-surface-2: #1B2A2F;
+  --tz-glass: rgba(19, 30, 34, 0.88);
+
+  --tz-main: #149B8E;
+  --tz-main-deep: #0F7D72;
+  --tz-mint: #4FD1C5;
+  --tz-mint-soft: rgba(79, 209, 197, 0.12);
+
+  --tz-accent: #F59E56;
+  --tz-accent-deep: #E07A2F;
+  --tz-accent-soft: rgba(245, 158, 86, 0.14);
+
+  --tz-ink: #DCE8E6;
+  --tz-muted: #93ABAA;
+  --tz-line: rgba(148, 197, 192, 0.14);
+  --tz-line-strong: rgba(148, 197, 192, 0.26);
+
+  --tz-danger: #F87171;
+  --tz-danger-soft: rgba(248, 113, 113, 0.15);
+  --tz-ok: #34D399;
+  --tz-ok-soft: rgba(52, 211, 153, 0.14);
+  --tz-gold: #F6C453;
+  --tz-gold-soft: rgba(246, 196, 83, 0.13);
+
+  --tz-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.22);
+  --tz-shadow-md: 0 10px 26px rgba(0, 0, 0, 0.30);
+  --tz-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.44);
+}
+
+/* ---------- Base Typography & Accessibility ---------- */
+html, body {
+  background: var(--tz-bg);
+  color: var(--tz-ink);
+  font-family: var(--tz-font-body);
+  font-size: 13.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, h4, .tz-display {
+  font-family: var(--tz-font-display);
+  letter-spacing: -0.02em;
+  color: var(--tz-ink);
+}
+
+code, pre, .tz-mono {
+  font-family: var(--tz-font-mono);
+  font-size: 0.84rem;
+}
+
+.tz-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.tz-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tz-main);
+  outline-offset: 2px;
+}
+
+/* ---------- Selective Glassmorphism (ONLY sticky topbar, sidebar, command bar, drawers) ---------- */
+.tz-glass {
+  background: var(--tz-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* ---------- Modern 3-Column Workspace Shell ---------- */
+.tz-shell {
+  display: flex;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 58% -8%, var(--tz-mint-soft), transparent 62%),
+    var(--tz-bg);
+}
+
+.tz-side {
+  width: var(--tz-rail-l);
+  padding: 18px 14px;
+  gap: 14px;
+  background: var(--tz-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-right: 1px solid var(--tz-line);
+  overflow-y: auto;
+}
+
+.tz-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 6px;
+  font-family: var(--tz-font-display);
+  font-weight: 800;
+  font-size: 1.32rem;
+  letter-spacing: -0.03em;
+  color: var(--tz-ink) !important;
+}
+
+.tz-logo span {
+  color: var(--tz-accent);
+}
+
+.tz-logo-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+}
+
+.tz-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tz-nav a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--tz-radius-btn);
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--tz-muted) !important;
+  transition: background-color 0.16s var(--tz-ease), color 0.16s var(--tz-ease), transform 0.16s var(--tz-ease);
+}
+
+.tz-nav a:hover {
+  background: var(--tz-mint-soft);
+  color: var(--tz-ink) !important;
+}
+
+.tz-nav a.active {
+  background: var(--tz-mint-soft);
+  color: var(--tz-main) !important;
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--tz-main);
+}
+
+/* Primary Study CTA + Compact Quick Bar */
+.tz-cta-study {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--tz-radius-btn);
+  background: var(--tz-main);
+  color: #fff !important;
+  font-family: var(--tz-font-display);
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(15, 118, 110, 0.24);
+  transition: background-color 0.16s var(--tz-ease), transform 0.16s var(--tz-ease), box-shadow 0.16s var(--tz-ease);
+}
+
+.tz-cta-study:hover {
+  background: var(--tz-main-deep);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(15, 118, 110, 0.28);
+}
+
+.tz-quick-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.tz-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--tz-line);
+  background: var(--tz-surface);
+  color: var(--tz-ink) !important;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.tz-quick-btn:hover {
+  border-color: var(--tz-main);
+  color: var(--tz-main) !important;
+  background: var(--tz-surface-2);
+}
+
+/* ---------- Sticky Frosted Topbar ---------- */
+.tz-top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  min-height: 62px;
+  background: var(--tz-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--tz-line);
+}
+
+.tz-top-left {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tz-pill,
+.tz-shell a.tz-pill {
+  background: var(--tz-surface);
+  border: 1px solid var(--tz-line);
+  border-radius: 10px;
+  padding: 7px 12px;
+  min-height: 36px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--tz-ink) !important;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.15s ease, transform 0.15s var(--tz-ease), background-color 0.15s ease;
+}
+
+.tz-pill:hover,
+.tz-shell a.tz-pill:hover {
+  border-color: var(--tz-line-strong);
+  transform: translateY(-1px);
+}
+
+.tz-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--tz-line);
+  background: var(--tz-surface);
+  color: var(--tz-ink);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.tz-icon-btn:hover {
+  border-color: var(--tz-main);
+  color: var(--tz-main);
+}
+
+.tz-theme-btn .tz-icon-sun { display: none; }
+.tz-theme-btn .tz-icon-moon { display: inline-block; }
+html[data-theme="dark"] .tz-theme-btn .tz-icon-sun { display: inline-block; }
+html[data-theme="dark"] .tz-theme-btn .tz-icon-moon { display: none; }
+
+/* ---------- Main Canvas & Bento Stage ---------- */
+.tz-main {
+  padding: 20px 24px 48px;
+}
+
+.tz-bento-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tz-rail-r);
+  gap: 22px;
+  max-width: 1380px;
+  margin: 0 auto;
+  align-items: start;
+}
+
+.tz-bento-card {
+  background: var(--tz-surface);
+  border: 1px solid var(--tz-line);
+  border-radius: var(--tz-radius-card);
+  padding: 16px;
+  box-shadow: var(--tz-shadow-sm);
+  transition: transform 0.2s var(--tz-ease), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tz-bento-card.interactive:hover {
+  transform: translateY(-2px);
+  border-color: var(--tz-line-strong);
+  box-shadow: var(--tz-shadow-md);
+}
+
+/* ---------- Reusable Action Chips & Buttons ---------- */
+.tz-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: var(--tz-radius-chip);
+  border: 1px solid var(--tz-line);
+  background: var(--tz-surface);
+  color: var(--tz-ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, transform 0.15s var(--tz-ease);
+}
+
+.tz-chip:hover {
+  border-color: var(--tz-main);
+  color: var(--tz-main);
+  background: var(--tz-mint-soft);
+}
+
+/* ---------- Sidebar Subject Tree ---------- */
+.tz-tree-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--tz-line);
+}
+
+.tz-tree-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}
+
+.tz-tree-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tz-muted);
+  margin-right: auto;
+}
+
+.tz-tree-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tz-muted);
+  cursor: pointer;
+}
+
+.tz-tree-mini-btn:hover {
+  background: var(--tz-mint-soft);
+  color: var(--tz-main);
+}
+
+.tz-tree-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--tz-line);
+  background: var(--tz-surface);
+  color: var(--tz-ink);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.tz-tree-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+/* ---------- Skeleton Shimmer (Reviewer Streaming & Async Loads) ---------- */
+@keyframes tzShimmer {
+  0% { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+
+.tz-shimmer {
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--tz-surface-2) 20%,
+    var(--tz-mint-soft) 50%,
+    var(--tz-surface-2) 80%
+  );
+  background-size: 220% 100%;
+  animation: tzShimmer 1.35s ease-in-out infinite;
+}
+
+.tz-shimmer-line {
+  height: 12px;
+  margin-bottom: 10px;
+}
+
+.tz-shimmer-title {
+  height: 26px;
+  width: 58%;
+  margin-bottom: 16px;
+}
+
+/* ---------- Dark Mode Safety Overrides for Legacy Components ---------- */
+.tz-menu {
+  background: var(--tz-surface);
+  border: 1px solid var(--tz-line-strong);
+  box-shadow: var(--tz-shadow-lg);
+}
+
+.tz-menu a, .tz-menu button, .tz-menu small {
+  color: var(--tz-ink) !important;
+}
+
+.tz-menu a:hover, .tz-menu button:hover {
+  background: var(--tz-mint-soft);
+}
+
+html[data-theme="dark"] .tz-box,
+html[data-theme="dark"] .tz-card,
+html[data-theme="dark"] .qz-card,
+html[data-theme="dark"] .qz-q,
+html[data-theme="dark"] .qz-set,
+html[data-theme="dark"] .qz-guest-card,
+html[data-theme="dark"] .qz-input,
+html[data-theme="dark"] .qz-btn.ghost,
+html[data-theme="dark"] .flow-card,
+html[data-theme="dark"] .auth-container,
+html[data-theme="dark"] .flow-choice {
+  background: var(--tz-surface) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line) !important;
+}
+
+html[data-theme="dark"] .qz-muted,
+html[data-theme="dark"] .qz-topic,
+html[data-theme="dark"] .qz-hint,
+html[data-theme="dark"] .qz-set p,
+html[data-theme="dark"] .tz-card small,
+html[data-theme="dark"] .flow-sub,
+html[data-theme="dark"] .flow-note {
+  color: var(--tz-muted) !important;
+}
+
+html[data-theme="dark"] .qz-tag {
+  background: var(--tz-mint-soft);
+  color: var(--tz-mint);
+}
+
+html[data-theme="dark"] .tz-pill.tz-streak-active {
+  background: var(--tz-accent-soft);
+  border-color: rgba(251, 146, 60, 0.35);
+  color: var(--tz-accent) !important;
+}
+
+html[data-theme="dark"] .tz-pill.tz-streak-idle {
+  background: var(--tz-surface-2);
+  border-color: var(--tz-line);
+  color: var(--tz-muted) !important;
+}
+
+html[data-theme="dark"] .qz-btn.ghost:hover {
+  border-color: var(--tz-main) !important;
+  color: var(--tz-main) !important;
+}
+
+html[data-theme="dark"] .flow-page {
+  background: var(--tz-bg);
+  color: var(--tz-ink);
+}
+
+/* Calm CTA glow & readable active nav in Dark Mode */
+html[data-theme="dark"] .tz-cta-study {
+  background: #0F766E;
+  color: #F0FDFA !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+html[data-theme="dark"] .tz-cta-study:hover {
+  background: #149B8E;
+}
+html[data-theme="dark"] .tz-nav a.active {
+  background: rgba(79, 209, 197, 0.12);
+  color: #6EE7DE !important;
+  box-shadow: inset 3px 0 0 #4FD1C5;
+}
+html[data-theme="dark"] .tz-shell {
+  background: var(--tz-bg);
+}
+
+/* ---------- Home, AI Command Bar & Right Panel ---------- */
+html[data-theme="dark"] .tz-ask,
+html[data-theme="dark"] .tz-sources a,
+html[data-theme="dark"] .hm-chip,
+html[data-theme="dark"] .tz-shell a.hm-subj-card,
+html[data-theme="dark"] .hm-disc-card,
+html[data-theme="dark"] .hm-disc-empty,
+html[data-theme="dark"] .hm-disc-quiz-item,
+html[data-theme="dark"] .tz-weak-btn,
+html[data-theme="dark"] .hm-weak-viewall,
+html[data-theme="dark"] .tz-preset-chip,
+html[data-theme="dark"] .tz-modal-card,
+html[data-theme="dark"] .tz-modal-date-input,
+html[data-theme="dark"] .hm-gen-modal-card,
+html[data-theme="dark"] .hm-disc-search,
+html[data-theme="dark"] .tz-guest,
+html[data-theme="dark"] .tq-chat-top,
+html[data-theme="dark"] .tq-msg.assistant .tq-bubble,
+html[data-theme="dark"] .tq-shortcut.quiz,
+html[data-theme="dark"] .tq-choice-btn,
+html[data-theme="dark"] .tq-chat-bar {
+  background: var(--tz-surface) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+
+html[data-theme="dark"] .tz-ask input,
+html[data-theme="dark"] .tz-ask input::placeholder,
+html[data-theme="dark"] .tq-chat-form input {
+  color: var(--tz-ink) !important;
+}
+html[data-theme="dark"] .tz-ask input::placeholder {
+  color: var(--tz-muted) !important;
+}
+html[data-theme="dark"] .tz-ask button {
+  background: #0F766E;
+  color: #F0FDFA;
+}
+html[data-theme="dark"] .hm-chip:hover,
+html[data-theme="dark"] .tz-sources a:hover,
+html[data-theme="dark"] .tz-weak-btn:hover,
+html[data-theme="dark"] .hm-weak-viewall:hover,
+html[data-theme="dark"] .hm-disc-quiz-item:hover,
+html[data-theme="dark"] .tz-preset-chip:hover {
+  background: var(--tz-surface-2) !important;
+  border-color: var(--tz-mint) !important;
+  color: var(--tz-mint) !important;
+}
+
+html[data-theme="dark"] .hm-ring-inner {
+  background: var(--tz-surface) !important;
+}
+html[data-theme="dark"] .hm-sub,
+html[data-theme="dark"] .hm-disc-meta,
+html[data-theme="dark"] .tz-box small {
+  color: var(--tz-muted) !important;
+}
+html[data-theme="dark"] .hm-goal-bar,
+html[data-theme="dark"] .hm-leitner-bar,
+html[data-theme="dark"] .tz-weak-bar-wrap {
+  background: #24363C !important;
+}
+html[data-theme="dark"] .tz-box progress {
+  accent-color: #149B8E;
+}
+
+/* Soften Home right-rail badges & Exam CTA button */
+html[data-theme="dark"] .tz-exam {
+  background: linear-gradient(145deg, #123C3B, #0E2B2C) !important;
+  border: 1px solid rgba(79, 209, 197, 0.22) !important;
+  color: #E6F4F2 !important;
+}
+html[data-theme="dark"] .tz-exam h3 {
+  color: #F0FDFA !important;
+}
+html[data-theme="dark"] .tz-shell .tz-exam a.tz-exam-cta-btn,
+html[data-theme="dark"] .tz-exam .tz-exam-cta-btn,
+html[data-theme="dark"] .tz-shell .tz-exam a {
+  background: #149B8E !important;
+  color: #F0FDFA !important;
+  border: 1px solid rgba(79, 209, 197, 0.25) !important;
+}
+html[data-theme="dark"] .tz-shell .tz-exam a.tz-exam-cta-btn:hover,
+html[data-theme="dark"] .tz-exam .tz-exam-cta-btn:hover,
+html[data-theme="dark"] .tz-shell .tz-exam a:hover {
+  background: #0F7D72 !important;
+  color: #FFFFFF !important;
+}
+html[data-theme="dark"] .tz-exam-tag-countdown,
+html[data-theme="dark"] .hm-fly-pill,
+html[data-theme="dark"] .hm-disc-viewall-btn {
+  background: var(--tz-mint-soft) !important;
+  color: var(--tz-mint) !important;
+  border-color: rgba(79, 209, 197, 0.28) !important;
+}
+html[data-theme="dark"] .hm-exam-badge,
+html[data-theme="dark"] .hm-leitner-tag.learn,
+html[data-theme="dark"] .hm-ai-left {
+  background: var(--tz-accent-soft) !important;
+  color: #F6B27A !important;
+  border-color: rgba(245, 158, 86, 0.28) !important;
+}
+html[data-theme="dark"] .hm-exam-badge.urgent,
+html[data-theme="dark"] .tz-exam-urgent,
+html[data-theme="dark"] .hm-weak-err {
+  background: var(--tz-danger-soft) !important;
+  color: #FCA5A5 !important;
+  border-color: rgba(248, 113, 113, 0.3) !important;
+}
+html[data-theme="dark"] .hm-reviewed-badge,
+html[data-theme="dark"] .tz-exam-done-tag,
+html[data-theme="dark"] .hm-leitner-tag.master {
+  background: var(--tz-ok-soft) !important;
+  color: #6EE7B7 !important;
+  border-color: rgba(52, 211, 153, 0.28) !important;
+}
+html[data-theme="dark"] .hm-leitner-tag {
+  background: var(--tz-surface-2) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line) !important;
+}
+
+/* ---------- Floating TaraOwl Morph Widget & Language Menu ---------- */
+html[data-theme="dark"] .tq-dock,
+html[data-theme="dark"] .tq-pop-head,
+html[data-theme="dark"] .tq-pop-foot,
+html[data-theme="dark"] .lang-btn,
+html[data-theme="dark"] .lang-list,
+html[data-theme="dark"] .ai-qmode-btn,
+html[data-theme="dark"] .cr-tab,
+html[data-theme="dark"] .tq-dd-trigger,
+html[data-theme="dark"] .tq-dd-static > summary,
+html[data-theme="dark"] .tq-dd-menu,
+html[data-theme="dark"] .wz-choice,
+html[data-theme="dark"] .wz-chip,
+html[data-theme="dark"] .flow-btn,
+html[data-theme="dark"] .auth-input {
+  background: var(--tz-surface) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+html[data-theme="dark"] .tq-dock.open {
+  background: var(--tz-bg) !important;
+}
+html[data-theme="dark"] .tq-dock:not(.open):hover {
+  background: var(--tz-surface-2) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42) !important;
+}
+html[data-theme="dark"] .tq-fab-face {
+  color: var(--tz-ink) !important;
+}
+html[data-theme="dark"] #tq-splash {
+  background: var(--tz-bg) !important;
+  color: var(--tz-ink) !important;
+}
+html[data-theme="dark"] .lang-list a,
+html[data-theme="dark"] .lang-list button {
+  color: var(--tz-ink) !important;
+}
+html[data-theme="dark"] .lang-list a:hover,
+html[data-theme="dark"] .lang-list button:hover {
+  background: var(--tz-surface-2) !important;
+}
+
+/* ---------- Landing Page (/) Dark Mode ---------- */
+html[data-theme="dark"] nav {
+  background: rgba(14, 22, 25, 0.88) !important;
+  border-bottom-color: var(--tz-line) !important;
+}
+html[data-theme="dark"] .nav-links a {
+  color: var(--tz-ink) !important;
+}
+html[data-theme="dark"] .btn-login {
+  border-color: var(--tz-mint) !important;
+  color: var(--tz-mint) !important;
+  background: transparent !important;
+}
+html[data-theme="dark"] .btn-login:hover {
+  background: var(--tz-mint-soft) !important;
+}
+html[data-theme="dark"] .quiz-card,
+html[data-theme="dark"] .feature-card,
+html[data-theme="dark"] footer {
+  background: var(--tz-surface) !important;
+  border-color: var(--tz-line) !important;
+  color: var(--tz-ink) !important;
+  box-shadow: var(--tz-shadow-md) !important;
+}
+html[data-theme="dark"] .quiz-question,
+html[data-theme="dark"] .feature-card h3 {
+  color: var(--tz-ink) !important;
+}
+html[data-theme="dark"] .feature-card p,
+html[data-theme="dark"] footer p,
+html[data-theme="dark"] footer {
+  color: var(--tz-muted) !important;
+}
+html[data-theme="dark"] .quiz-badge-xp {
+  background: var(--tz-mint-soft) !important;
+  color: var(--tz-mint) !important;
+}
+html[data-theme="dark"] .quiz-option {
+  background: var(--tz-surface-2) !important;
+  border-color: var(--tz-line-strong) !important;
+  color: var(--tz-ink) !important;
+}
+html[data-theme="dark"] .quiz-option.correct {
+  background: rgba(16, 185, 129, 0.16) !important;
+  border-color: #34D399 !important;
+  color: #A7F3D0 !important;
+}
+html[data-theme="dark"] .quiz-option.incorrect {
+  background: rgba(239, 68, 68, 0.16) !important;
+  border-color: #F87171 !important;
+  color: #FECACA !important;
+}
+
+/* ---------- General inputs & legacy pages fallback in Dark Mode ---------- */
+html[data-theme="dark"] .tz-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-theme="dark"] .tz-shell select,
+html[data-theme="dark"] .tz-shell textarea {
+  background-color: var(--tz-surface-2);
+  color: var(--tz-ink);
+  border-color: var(--tz-line-strong);
+}
+html[data-theme="dark"] .tz-shell input::placeholder,
+html[data-theme="dark"] .tz-shell textarea::placeholder {
+  color: var(--tz-muted);
+}
+html[data-theme="dark"] .tz-box.tz-exam a,
+html[data-theme="dark"] .hm-rank-pill {
+  background: var(--tz-mint-soft) !important;
+  color: var(--tz-mint) !important;
+  border-color: rgba(79, 209, 197, 0.28) !important;
+}
+
+/* ---------- Responsive Breakpoints (DESIGN.md) ---------- */
+@media (max-width: 1120px) {
+  .tz-bento-stage {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 820px) {
+  .tz-side {
+    position: fixed;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    height: auto;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-right: 0;
+    border-top: 1px solid var(--tz-line);
+    z-index: 40;
+    overflow: visible;
+  }
+
+  .tz-logo,
+  .tz-cta-study,
+  .tz-quick-row,
+  .tz-tree-wrap,
+  .tz-side-hide-mobile {
+    display: none !important;
+  }
+
+  .tz-nav {
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 2px;
+  }
+
+  .tz-nav a {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 48px;
+    min-height: 44px;
+    padding: 6px 8px;
+    font-size: 0.72rem;
+    box-shadow: none !important;
+  }
+
+  .tz-top {
+    padding: 10px 14px;
+    min-height: 56px;
+  }
+
+  .tz-icon-btn,
+  .tz-pill {
+    min-height: 40px;
+  }
+
+  .tz-main {
+    padding: 14px 14px 96px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

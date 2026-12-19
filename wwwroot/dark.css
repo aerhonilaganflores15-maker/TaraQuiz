@@ -1,0 +1,660 @@
+/* =====================================================================
+   TaraQuiz System-Wide Dark Mode Coverage (Batch 11)
+   Soft matte teal-slate tokens come from modern.css.
+   Covers EVERY page, drawer, modal, pill, table, and card in the app.
+   ===================================================================== */
+
+/* Safety: keep all buttons, links & headings readable inside dark cards */
+html[data-theme="dark"] .tz-shell h1,
+html[data-theme="dark"] .tz-shell h2,
+html[data-theme="dark"] .tz-shell h3,
+html[data-theme="dark"] .tz-shell h4,
+html[data-theme="dark"] .tz-shell h5,
+html[data-theme="dark"] .tz-shell strong,
+html[data-theme="dark"] .tz-shell b {
+  color: var(--tz-ink);
+}
+
+/* Keep explicit bright buttons/tags crisp white text */
+html[data-theme="dark"] .qz-btn:not(.ghost),
+html[data-theme="dark"] .lb-filter-chip.active,
+html[data-theme="dark"] .rv-filter-chip.active,
+html[data-theme="dark"] .tz-cta-study,
+html[data-theme="dark"] .tz-nav-badge,
+html[data-theme="dark"] .tz-due-badge {
+  color: #F4FBFA !important;
+}
+
+/* ---------- 1. LIBRARY (/library — LibraryBrowser.razor) ---------- */
+html[data-theme="dark"] .lb-row-card,
+html[data-theme="dark"] .lb-search,
+html[data-theme="dark"] .lb-filter-chip,
+html[data-theme="dark"] .lb-play-btn,
+html[data-theme="dark"] .tz-shell a.lb-play-btn,
+html[data-theme="dark"] .lb-plus-btn,
+html[data-theme="dark"] .tz-shell a.lb-plus-btn,
+html[data-theme="dark"] .lb-popover,
+html[data-theme="dark"] .lb-back-btn,
+html[data-theme="dark"] .lb-viewall-btn,
+html[data-theme="dark"] .lb-ring-inner,
+html[data-theme="dark"] .lb-topic-pill,
+html[data-theme="dark"] .lb-pill.soft,
+html[data-theme="dark"] .lb-topic-title small,
+html[data-theme="dark"] .lb-source-tag.manual,
+html[data-theme="dark"] .lb-source-tag.ai {
+  background: var(--tz-surface) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+html[data-theme="dark"] .lb-row-card .lb-title,
+html[data-theme="dark"] .lb-row-card h3,
+html[data-theme="dark"] .lb-row-card h4,
+html[data-theme="dark"] .lb-row-card a:not(.qz-btn) {
+  color: var(--tz-ink) !important;
+}
+html[data-theme="dark"] .lb-row-card small,
+html[data-theme="dark"] .lb-row-card p,
+html[data-theme="dark"] .lb-meta {
+  color: var(--tz-muted) !important;
+}
+html[data-theme="dark"] .lb-ring-inner { background: var(--tz-surface) !important; }
+html[data-theme="dark"] .lb-clickable:hover,
+html[data-theme="dark"] .lb-pop-item:hover,
+html[data-theme="dark"] .tz-shell a.lb-pop-item:hover,
+html[data-theme="dark"] .lb-back-btn:hover,
+html[data-theme="dark"] .lb-dots:hover,
+html[data-theme="dark"] .lb-play-btn:hover,
+html[data-theme="dark"] .tz-shell a.lb-play-btn:hover {
+  background: var(--tz-surface-2) !important;
+  color: var(--tz-mint) !important;
+}
+html[data-theme="dark"] .lb-pop-del:hover {
+  background: var(--tz-danger-soft) !important;
+  color: #FCA5A5 !important;
+}
+html[data-theme="dark"] .lb-filter-chip.active,
+html[data-theme="dark"] .lb-filter-chip.on {
+  background: #0F766E !important;
+  border-color: #149B8E !important;
+  color: #F4FBFA !important;
+}
+html[data-theme="dark"] .lb-pill.soft,
+html[data-theme="dark"] .lb-topic-pill,
+html[data-theme="dark"] .lb-source-tag.ai {
+  background: var(--tz-mint-soft) !important;
+  color: var(--tz-mint) !important;
+}
+html[data-theme="dark"] .lb-source-tag.manual {
+  background: var(--tz-accent-soft) !important;
+  color: #F6B27A !important;
+}
+
+/* ---------- 2. REVIEWERS (/reviewers — ReviewerBrowser & CreateReviewerForm) ---------- */
+html[data-theme="dark"] .rv-card,
+html[data-theme="dark"] .rv-search,
+html[data-theme="dark"] .rv-filter-chip,
+html[data-theme="dark"] .rv-pill.soft,
+html[data-theme="dark"] .rv-plus-btn,
+html[data-theme="dark"] .tz-shell a.rv-plus-btn,
+html[data-theme="dark"] .rv-popover,
+html[data-theme="dark"] .rv-back-btn,
+html[data-theme="dark"] .rv-viewall-btn,
+html[data-theme="dark"] .rv-reader-top,
+html[data-theme="dark"] .rv-reader-overview,
+html[data-theme="dark"] .rv-reader-body,
+html[data-theme="dark"] .rv-reader-foot,
+html[data-theme="dark"] .rv-sec,
+html[data-theme="dark"] .rv-takeaways,
+html[data-theme="dark"] .rv-fig-card,
+html[data-theme="dark"] .rv-modal-card,
+html[data-theme="dark"] .rv-modal-bg.fs,
+html[data-theme="dark"] .rv-modal-icon,
+html[data-theme="dark"] .rv-combo-menu,
+html[data-theme="dark"] .cr-reader-top,
+html[data-theme="dark"] .cr-reader-overview,
+html[data-theme="dark"] .cr-reader-body,
+html[data-theme="dark"] .cr-reader-foot,
+html[data-theme="dark"] .cr-takeaways,
+html[data-theme="dark"] .cr-exp-sec,
+html[data-theme="dark"] .cr-fig-card,
+html[data-theme="dark"] .cr-modal-card,
+html[data-theme="dark"] .cr-modal-bg.fs,
+html[data-theme="dark"] .cr-modal-icon,
+html[data-theme="dark"] .cr-combo-menu,
+html[data-theme="dark"] .cr-preflight,
+html[data-theme="dark"] .cr-dl-btn.lib,
+html[data-theme="dark"] .tq-code-block,
+html[data-theme="dark"] .tq-inline-code,
+html[data-theme="dark"] .tq-table,
+html[data-theme="dark"] .tq-table th,
+html[data-theme="dark"] .tq-table td {
+  background: var(--tz-surface) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+html[data-theme="dark"] .rv-card p,
+html[data-theme="dark"] .rv-card small,
+html[data-theme="dark"] .rv-meta {
+  color: var(--tz-muted) !important;
+}
+html[data-theme="dark"] .rv-filter-chip.active,
+html[data-theme="dark"] .rv-filter-chip.on {
+  background: #0F766E !important;
+  border-color: #149B8E !important;
+  color: #F4FBFA !important;
+}
+html[data-theme="dark"] .tq-code-block,
+html[data-theme="dark"] .tq-inline-code,
+html[data-theme="dark"] .tq-table th,
+html[data-theme="dark"] .tq-table tr:nth-child(even) td {
+  background: var(--tz-surface-2) !important;
+}
+html[data-theme="dark"] .rv-tag.subj,
+html[data-theme="dark"] .rv-tag.lvl,
+html[data-theme="dark"] .rv-tag.chat,
+html[data-theme="dark"] .rv-tag.pdf,
+html[data-theme="dark"] .rv-tag.paste {
+  background: var(--tz-surface-2) !important;
+  color: var(--tz-mint) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+html[data-theme="dark"] .rv-clickable:hover,
+html[data-theme="dark"] .rv-pop-item:hover,
+html[data-theme="dark"] .tz-shell a.rv-pop-item:hover,
+html[data-theme="dark"] .rv-combo-opt:hover,
+html[data-theme="dark"] .cr-combo-opt:hover,
+html[data-theme="dark"] .rv-back-btn:hover,
+html[data-theme="dark"] .rv-dots:hover,
+html[data-theme="dark"] .rv-modal-icon:hover,
+html[data-theme="dark"] .cr-modal-icon:hover {
+  background: var(--tz-surface-2) !important;
+}
+html[data-theme="dark"] .rv-takeaways,
+html[data-theme="dark"] .cr-takeaways {
+  background: rgba(20, 155, 142, 0.11) !important;
+  border-left-color: var(--tz-mint) !important;
+}
+html[data-theme="dark"] .rv-pop-del:hover {
+  background: var(--tz-danger-soft) !important;
+  color: #FCA5A5 !important;
+}
+
+/* ---------- 3. DUEL & DUEL ARENA (/duel) ---------- */
+html[data-theme="dark"] .dl-hero,
+html[data-theme="dark"] .dl-card,
+html[data-theme="dark"] .dl-count-btn,
+html[data-theme="dark"] .dl-seg-btn,
+html[data-theme="dark"] .dl-lobby-item,
+html[data-theme="dark"] .dl-tag,
+html[data-theme="dark"] .dl-outcome.loss,
+html[data-theme="dark"] .dl-outcome.tie,
+html[data-theme="dark"] .da-card,
+html[data-theme="dark"] .da-choice,
+html[data-theme="dark"] .da-code-card,
+html[data-theme="dark"] .da-clue-box,
+html[data-theme="dark"] .da-score-card,
+html[data-theme="dark"] .da-standing-row,
+html[data-theme="dark"] .da-player-slot,
+html[data-theme="dark"] .da-player-slot.empty,
+html[data-theme="dark"] .da-wait-strip,
+html[data-theme="dark"] .da-banner,
+html[data-theme="dark"] .da-count-pills button,
+html[data-theme="dark"] .da-mini-tabs button,
+html[data-theme="dark"] .da-pill-toggle button,
+html[data-theme="dark"] .da-mistake-wrap,
+html[data-theme="dark"] .da-mistake-item,
+html[data-theme="dark"] .da-coin-box,
+html[data-theme="dark"] .da-badge-unlock-box,
+html[data-theme="dark"] .da-badge-unlock-row,
+html[data-theme="dark"] .da-tag,
+html[data-theme="dark"] .da-letter,
+html[data-theme="dark"] .da-timer-box,
+html[data-theme="dark"] .da-timer-track,
+html[data-theme="dark"] .da-pick-pill,
+html[data-theme="dark"] .da-sum-pill,
+html[data-theme="dark"] .da-rematch-notice,
+html[data-theme="dark"] .da-host-toast {
+  background: var(--tz-surface) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+html[data-theme="dark"] .dl-hero {
+  background: linear-gradient(135deg, #132528, #152125) !important;
+}
+html[data-theme="dark"] .dl-count-btn.on,
+html[data-theme="dark"] .dl-seg-btn.on,
+html[data-theme="dark"] .da-count-pills button.on,
+html[data-theme="dark"] .da-mini-tabs button.on,
+html[data-theme="dark"] .da-pill-toggle button.on,
+html[data-theme="dark"] .da-score-card.me,
+html[data-theme="dark"] .da-standing-row.me,
+html[data-theme="dark"] .da-player-slot.me,
+html[data-theme="dark"] .da-choice.picked {
+  background: var(--tz-mint-soft) !important;
+  border-color: var(--tz-mint) !important;
+  color: var(--tz-mint) !important;
+}
+html[data-theme="dark"] .dl-card p,
+html[data-theme="dark"] .dl-card small,
+html[data-theme="dark"] .dl-hero p,
+html[data-theme="dark"] .da-card p,
+html[data-theme="dark"] .da-card small {
+  color: var(--tz-muted) !important;
+}
+html[data-theme="dark"] .dl-tag.orange,
+html[data-theme="dark"] .da-tag.orange,
+html[data-theme="dark"] .dl-ico.orange,
+html[data-theme="dark"] .dl-note-warn,
+html[data-theme="dark"] .da-coin-note {
+  background: var(--tz-accent-soft) !important;
+  color: #F6B27A !important;
+  border-color: rgba(245, 158, 86, 0.3) !important;
+}
+html[data-theme="dark"] .da-choice.correct {
+  background: var(--tz-ok-soft) !important;
+  border-color: var(--tz-ok) !important;
+  color: #A7F3D0 !important;
+}
+html[data-theme="dark"] .da-choice.wrong {
+  background: var(--tz-danger-soft) !important;
+  border-color: var(--tz-danger) !important;
+  color: #FECACA !important;
+}
+html[data-theme="dark"] .da-choice:hover:not(:disabled) {
+  background: var(--tz-surface-2) !important;
+}
+html[data-theme="dark"] .da-timer-track { background: #24363C !important; }
+html[data-theme="dark"] .da-xp-pill,
+html[data-theme="dark"] .da-coin-pill {
+  background: var(--tz-gold-soft) !important;
+  color: var(--tz-gold) !important;
+}
+
+/* ---------- 4. STUDY CHAT (/chat) ---------- */
+html[data-theme="dark"] .sc-card,
+html[data-theme="dark"] .sc-messages,
+html[data-theme="dark"] .sc-composer,
+html[data-theme="dark"] .sc-share-drawer,
+html[data-theme="dark"] .sc-mcard,
+html[data-theme="dark"] .sc-sitem,
+html[data-theme="dark"] .sc-stab,
+html[data-theme="dark"] .sc-sm-btn,
+html[data-theme="dark"] .sc-attach-btn,
+html[data-theme="dark"] .sc-find-link,
+html[data-theme="dark"] .sc-subj-quiz,
+html[data-theme="dark"] .cb-bubble,
+html[data-theme="dark"] .cb-share {
+  background: var(--tz-surface) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+html[data-theme="dark"] .sc-messages {
+  background: #101A1D !important;
+}
+html[data-theme="dark"] .sc-thread-btn {
+  color: var(--tz-ink) !important;
+}
+html[data-theme="dark"] .sc-thread-btn.on,
+html[data-theme="dark"] .sc-thread-btn:hover,
+html[data-theme="dark"] .sc-sitem:hover,
+html[data-theme="dark"] .sc-subj-quiz:hover,
+html[data-theme="dark"] .sc-attach-btn:hover,
+html[data-theme="dark"] .sc-attach-btn.on,
+html[data-theme="dark"] .sc-sm-btn:hover {
+  background: var(--tz-surface-2) !important;
+  border-color: var(--tz-mint) !important;
+}
+html[data-theme="dark"] .sc-mcard small,
+html[data-theme="dark"] .sc-thread-btn small,
+html[data-theme="dark"] .cb-meta {
+  color: var(--tz-muted) !important;
+}
+html[data-theme="dark"] .cb-row.mine .cb-share {
+  background: #132A2B !important;
+  border-color: rgba(79, 209, 197, 0.25) !important;
+  color: var(--tz-ink) !important;
+}
+html[data-theme="dark"] .sc-alert.info { background: var(--tz-mint-soft) !important; color: var(--tz-mint) !important; }
+html[data-theme="dark"] .sc-alert.ok { background: var(--tz-ok-soft) !important; color: #6EE7B7 !important; }
+html[data-theme="dark"] .sc-alert.warn { background: var(--tz-accent-soft) !important; color: #F6B27A !important; }
+html[data-theme="dark"] .sc-sm-btn.danger:hover { background: var(--tz-danger-soft) !important; color: #FCA5A5 !important; }
+
+/* ---------- 5. LEADERBOARD (/leaderboard) ---------- */
+html[data-theme="dark"] .lb-hero,
+html[data-theme="dark"] .lb-tabs,
+html[data-theme="dark"] .lb-row,
+html[data-theme="dark"] .lb-empty,
+html[data-theme="dark"] .lb-subtab {
+  background: var(--tz-surface) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+html[data-theme="dark"] .lb-row.me {
+  background: #162B2B !important;
+  border-color: rgba(79, 209, 197, 0.4) !important;
+}
+html[data-theme="dark"] .lb-subtab.on {
+  background: var(--tz-surface-2) !important;
+  color: var(--tz-mint) !important;
+}
+html[data-theme="dark"] .lb-friend-pill {
+  background: var(--tz-mint-soft) !important;
+  color: var(--tz-mint) !important;
+  border-color: rgba(79, 209, 197, 0.25) !important;
+}
+html[data-theme="dark"] .lb-xp-badge {
+  background: var(--tz-accent-soft) !important;
+  color: #F6B27A !important;
+  border-color: rgba(245, 158, 86, 0.28) !important;
+}
+html[data-theme="dark"] .lb-hero p,
+html[data-theme="dark"] .lb-row small {
+  color: var(--tz-muted) !important;
+}
+
+/* ---------- 6. PROFILE, PUBLIC PROFILE, EDIT PROFILE & TABS ---------- */
+html[data-theme="dark"] .pf-card,
+html[data-theme="dark"] .pf-hist-row,
+html[data-theme="dark"] .tz-shell a.pf-hist-row,
+html[data-theme="dark"] .pf-quiz-link,
+html[data-theme="dark"] .tz-shell a.pf-quiz-link,
+html[data-theme="dark"] .pf-tabs a,
+html[data-theme="dark"] .tz-shell .pf-tabs a,
+html[data-theme="dark"] .pf-pencil,
+html[data-theme="dark"] .pf-tag,
+html[data-theme="dark"] .up-card,
+html[data-theme="dark"] .up-stat-box,
+html[data-theme="dark"] .up-subj-card,
+html[data-theme="dark"] .up-quiz-link,
+html[data-theme="dark"] .up-pill,
+html[data-theme="dark"] .ep-card,
+html[data-theme="dark"] .ep-input,
+html[data-theme="dark"] .ep-chip,
+html[data-theme="dark"] .ep-switch,
+html[data-theme="dark"] .pft-card,
+html[data-theme="dark"] .pft-item,
+html[data-theme="dark"] .pft-suggest,
+html[data-theme="dark"] .pft-friend-empty,
+html[data-theme="dark"] .pft-filters button.pft-filter,
+html[data-theme="dark"] .pft-add.ghost,
+html[data-theme="dark"] .pft-count,
+html[data-theme="dark"] .psb-modal,
+html[data-theme="dark"] .psb-row,
+html[data-theme="dark"] .psb-stat-btn,
+html[data-theme="dark"] .psb-btn.ghost,
+html[data-theme="dark"] .psb-mtab,
+html[data-theme="dark"] .psb-pill,
+html[data-theme="dark"] .psb-close,
+html[data-theme="dark"] .pst-card,
+html[data-theme="dark"] .pst-hero,
+html[data-theme="dark"] .pst-kpi,
+html[data-theme="dark"] .pst-streak-box,
+html[data-theme="dark"] .pst-badge,
+html[data-theme="dark"] .pst-filters button.pst-filter,
+html[data-theme="dark"] .pst-bar,
+html[data-theme="dark"] .pst-mini-bar,
+html[data-theme="dark"] .pst-xp-chip {
+  background: var(--tz-surface) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+html[data-theme="dark"] .pf-tabs a.active,
+html[data-theme="dark"] .tz-shell .pf-tabs a.active,
+html[data-theme="dark"] .pft-filters button.pft-filter.on,
+html[data-theme="dark"] .pst-filters button.pst-filter.on,
+html[data-theme="dark"] .ep-chip.on {
+  background: #0F766E !important;
+  border-color: #149B8E !important;
+  color: #F4FBFA !important;
+}
+html[data-theme="dark"] .pf-prog-pill.lv,
+html[data-theme="dark"] .up-pill.lv,
+html[data-theme="dark"] .pf-tag.good,
+html[data-theme="dark"] .psb-pill.pub,
+html[data-theme="dark"] .pft-icon.tone-teal {
+  background: var(--tz-mint-soft) !important;
+  color: var(--tz-mint) !important;
+  border-color: rgba(79, 209, 197, 0.28) !important;
+}
+html[data-theme="dark"] .pf-prog-pill.xp,
+html[data-theme="dark"] .up-pill.xp,
+html[data-theme="dark"] .pf-prog-pill.streak,
+html[data-theme="dark"] .up-pill.streak,
+html[data-theme="dark"] .pft-pill.tone-amber,
+html[data-theme="dark"] .pft-icon.tone-amber {
+  background: var(--tz-accent-soft) !important;
+  color: #F6B27A !important;
+  border-color: rgba(245, 158, 86, 0.28) !important;
+}
+html[data-theme="dark"] .up-pill.coins,
+html[data-theme="dark"] .pst-xp-chip {
+  background: var(--tz-gold-soft) !important;
+  color: var(--tz-gold) !important;
+}
+html[data-theme="dark"] .pft-icon.tone-indigo,
+html[data-theme="dark"] .pft-pill.tone-indigo {
+  background: rgba(99, 102, 241, 0.16) !important;
+  color: #A5B4FC !important;
+}
+html[data-theme="dark"] .pft-icon.tone-purple,
+html[data-theme="dark"] .pft-pill.tone-purple {
+  background: rgba(168, 85, 247, 0.16) !important;
+  color: #D8B4FE !important;
+}
+html[data-theme="dark"] .pf-hist-row.clickable:hover,
+html[data-theme="dark"] .tz-shell a.pf-hist-row.clickable:hover,
+html[data-theme="dark"] .pf-quiz-link:hover,
+html[data-theme="dark"] .tz-shell a.pf-quiz-link:hover,
+html[data-theme="dark"] .pf-tabs a:hover,
+html[data-theme="dark"] .tz-shell .pf-tabs a:hover,
+html[data-theme="dark"] .pf-pencil:hover,
+html[data-theme="dark"] .psb-stat-btn:hover,
+html[data-theme="dark"] .psb-btn.ghost:hover,
+html[data-theme="dark"] .pft-filters button.pft-filter:hover,
+html[data-theme="dark"] .pst-filters button.pst-filter:hover {
+  background: var(--tz-surface-2) !important;
+}
+html[data-theme="dark"] .pf-card small,
+html[data-theme="dark"] .pf-card p,
+html[data-theme="dark"] .pft-card small,
+html[data-theme="dark"] .pft-card p,
+html[data-theme="dark"] .pst-card small,
+html[data-theme="dark"] .pst-card p {
+  color: var(--tz-muted) !important;
+}
+
+/* ---------- 7. PLAY QUIZ & SMART REVIEW (/play/{Id}, /review) ---------- */
+html[data-theme="dark"] .pq-card,
+html[data-theme="dark"] .pq-opt,
+html[data-theme="dark"] .pq-opt-key,
+html[data-theme="dark"] .pq-action,
+html[data-theme="dark"] .pq-ghost,
+html[data-theme="dark"] .pq-smart-btn,
+html[data-theme="dark"] .pq-mode-choice,
+html[data-theme="dark"] .pq-mode-locked,
+html[data-theme="dark"] .pq-mode-ico,
+html[data-theme="dark"] .pq-mode-tag,
+html[data-theme="dark"] .pq-modal-card,
+html[data-theme="dark"] .pq-modal-q-preview,
+html[data-theme="dark"] .pq-modal-reason,
+html[data-theme="dark"] .pq-fc-front,
+html[data-theme="dark"] .pq-fc-back,
+html[data-theme="dark"] .pq-fc-stat,
+html[data-theme="dark"] .pq-fc-sub,
+html[data-theme="dark"] .pq-fc-tag,
+html[data-theme="dark"] .pq-fc-ungraded-pill,
+html[data-theme="dark"] .pq-mistake,
+html[data-theme="dark"] .pq-clue-box,
+html[data-theme="dark"] .pq-timer-pill,
+html[data-theme="dark"] .pq-speed-pill,
+html[data-theme="dark"] .pq-sr-banner,
+html[data-theme="dark"] .pq-review-alert-box,
+html[data-theme="dark"] .rev-header-card,
+html[data-theme="dark"] .rev-card,
+html[data-theme="dark"] .rev-choice,
+html[data-theme="dark"] .rev-key,
+html[data-theme="dark"] .rev-chip,
+html[data-theme="dark"] .rev-action,
+html[data-theme="dark"] .rev-ghost,
+html[data-theme="dark"] .rev-ghost-btn,
+html[data-theme="dark"] .tz-shell a.rev-ghost,
+html[data-theme="dark"] .rev-back,
+html[data-theme="dark"] .tz-shell a.rev-back,
+html[data-theme="dark"] .rev-clue,
+html[data-theme="dark"] .rev-box-chip,
+html[data-theme="dark"] .rev-box-tag,
+html[data-theme="dark"] .rev-leitner-pill,
+html[data-theme="dark"] .rev-stat-pill,
+html[data-theme="dark"] .rev-practice-tag,
+html[data-theme="dark"] .rev-finished-pill {
+  background: var(--tz-surface) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+html[data-theme="dark"] .pq-bar,
+html[data-theme="dark"] .pq-timer-bar,
+html[data-theme="dark"] .rev-leitner-bar,
+html[data-theme="dark"] .rev-progress-bar {
+  background: #24363C !important;
+}
+html[data-theme="dark"] .pq-opt:hover:not(:disabled),
+html[data-theme="dark"] .rev-choice:hover:not(:disabled),
+html[data-theme="dark"] .pq-action:hover:not(:disabled),
+html[data-theme="dark"] .rev-action:hover:not(:disabled),
+html[data-theme="dark"] .pq-mode-choice:hover,
+html[data-theme="dark"] .pq-smart-btn:hover,
+html[data-theme="dark"] .rev-chip:hover,
+html[data-theme="dark"] .rev-ghost:hover,
+html[data-theme="dark"] .rev-ghost-btn:hover {
+  background: var(--tz-surface-2) !important;
+  border-color: var(--tz-mint) !important;
+}
+html[data-theme="dark"] .pq-xp,
+html[data-theme="dark"] .pq-feedback.ok,
+html[data-theme="dark"] .pq-opt.correct,
+html[data-theme="dark"] .rev-choice.correct,
+html[data-theme="dark"] .rev-feedback.good,
+html[data-theme="dark"] .rev-status-badge.done,
+html[data-theme="dark"] .rev-leitner-pill.master,
+html[data-theme="dark"] .pq-fc-stat.got {
+  background: var(--tz-ok-soft) !important;
+  border-color: rgba(52, 211, 153, 0.35) !important;
+  color: #A7F3D0 !important;
+}
+html[data-theme="dark"] .pq-feedback.bad,
+html[data-theme="dark"] .pq-opt.incorrect,
+html[data-theme="dark"] .rev-choice.incorrect,
+html[data-theme="dark"] .rev-feedback.bad,
+html[data-theme="dark"] .pq-fc-stat.need,
+html[data-theme="dark"] .pq-text-input.wrong,
+html[data-theme="dark"] .rev-input.wrong {
+  background: var(--tz-danger-soft) !important;
+  border-color: rgba(248, 113, 113, 0.35) !important;
+  color: #FECACA !important;
+}
+html[data-theme="dark"] .pq-save-warn,
+html[data-theme="dark"] .rev-feedback.warn,
+html[data-theme="dark"] .rev-status-badge.due,
+html[data-theme="dark"] .rev-leitner-pill.learn,
+html[data-theme="dark"] .pq-timer-pill.warn {
+  background: var(--tz-accent-soft) !important;
+  border-color: rgba(245, 158, 86, 0.32) !important;
+  color: #F6B27A !important;
+}
+html[data-theme="dark"] .rev-choice.selected,
+html[data-theme="dark"] .rev-chip.active,
+html[data-theme="dark"] .pq-modal-reason.selected {
+  background: var(--tz-mint-soft) !important;
+  border-color: var(--tz-mint) !important;
+  color: var(--tz-mint) !important;
+}
+
+/* ---------- 8. SETTINGS, CREATE, PASSWORD & STREAK HUB MODAL ---------- */
+html[data-theme="dark"] .st-card,
+html[data-theme="dark"] .st-dd-btn,
+html[data-theme="dark"] .st-dd-menu,
+html[data-theme="dark"] .st-soon em,
+html[data-theme="dark"] .st-pill-state.priv,
+html[data-theme="dark"] .cp-card,
+html[data-theme="dark"] .qz-combo-input,
+html[data-theme="dark"] .qz-combo-menu,
+html[data-theme="dark"] .qz-gen-modal-card,
+html[data-theme="dark"] .qz-lock-banner,
+html[data-theme="dark"] .ai-preflight,
+html[data-theme="dark"] .shm-card,
+html[data-theme="dark"] .shm-cal-box,
+html[data-theme="dark"] .shm-list-card,
+html[data-theme="dark"] .shm-feat-card,
+html[data-theme="dark"] .shm-status-box,
+html[data-theme="dark"] .shm-chip-btn,
+html[data-theme="dark"] .shm-lib-link,
+html[data-theme="dark"] .shm-back-btn,
+html[data-theme="dark"] .shm-close,
+html[data-theme="dark"] .shm-nav-btn,
+html[data-theme="dark"] .shm-day-num,
+html[data-theme="dark"] .shm-ring,
+html[data-theme="dark"] .shm-badge,
+html[data-theme="dark"] .shm-tutor-ask,
+html[data-theme="dark"] .shm-search-wrap {
+  background: var(--tz-surface) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line-strong) !important;
+}
+html[data-theme="dark"] .st-dd-opt.on,
+html[data-theme="dark"] .st-dd-opt:hover,
+html[data-theme="dark"] .qz-combo-opt.on,
+html[data-theme="dark"] .qz-combo-opt:hover,
+html[data-theme="dark"] .shm-feat-card.selected,
+html[data-theme="dark"] .shm-status-box.lit,
+html[data-theme="dark"] .shm-ring.lit,
+html[data-theme="dark"] .shm-badge.active,
+html[data-theme="dark"] .ai-preflight.ok,
+html[data-theme="dark"] .cr-preflight.ok {
+  background: var(--tz-mint-soft) !important;
+  border-color: var(--tz-mint) !important;
+  color: var(--tz-mint) !important;
+}
+html[data-theme="dark"] .st-error,
+html[data-theme="dark"] .cp-error,
+html[data-theme="dark"] .ep-error {
+  background: var(--tz-danger-soft) !important;
+  color: #FCA5A5 !important;
+  border-color: rgba(248, 113, 113, 0.35) !important;
+}
+html[data-theme="dark"] .st-muted,
+html[data-theme="dark"] .st-sub,
+html[data-theme="dark"] .cp-hint {
+  color: var(--tz-muted) !important;
+}
+
+/* Inline theme switcher inside Settings (works in Light & Dark) */
+.st-theme-row {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.st-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--tz-line-strong);
+  background: var(--tz-surface-2);
+  color: var(--tz-ink);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.st-theme-btn:hover {
+  border-color: var(--tz-main);
+  color: var(--tz-main);
+}
+.st-theme-btn.on {
+  background: var(--tz-main);
+  border-color: var(--tz-main);
+  color: #F4FBFA;
+}

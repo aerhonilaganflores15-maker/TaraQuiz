@@ -21,6 +21,10 @@ namespace TaraQuiz.Models
         [MaxLength(8)]
         public string? ShareCode { get; set; }
 
+        // Batch 11: Chronological order & link back to source handout
+        public int SortOrder { get; set; } = 0;
+        public int? SourceDocumentId { get; set; }
+
         // Navigation properties
         public string? CreatedByUserId { get; set; }
         [ForeignKey("CreatedByUserId")]

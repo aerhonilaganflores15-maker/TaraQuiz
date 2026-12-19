@@ -16,6 +16,13 @@
 
 <style>
     .hm-stack { display: flex; flex-direction: column; gap: 12px; }
+    .hm-q-ico {
+        width: 38px; height: 38px; border-radius: 11px;
+        background: var(--tz-mint-soft); color: var(--tz-main);
+        display: inline-grid; place-items: center; margin-bottom: 4px;
+    }
+    .hm-q-ico.mint { background: var(--tz-ok-soft); color: var(--tz-ok); }
+    .hm-q-ico.ember { background: var(--tz-accent-soft); color: var(--tz-accent); }
     .tz-shell a.hm-subj-card {
         display: flex; align-items: stretch; text-decoration: none !important; color: var(--tz-ink, #102a2a) !important;
         background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px;
@@ -499,30 +506,24 @@
                         Lang="@L.Lang"
                         AutoExpand="@(ChatParam == "1")" />
 
-            <div class="tz-sources">
-                <a href="create?mode=file">@L["home.upload"]</a>
-                <a href="create?mode=paste">@L["home.paste"]</a>
-                <a href="create?mode=manual">@L["home.manual"]</a>
-            </div>
-
             <h2>@L["home.quick"]</h2>
             <div class="tz-cards">
                 <a class="tz-card" href="create">
-                    <i>✨</i>
+                    <span class="hm-q-ico"><TaraIcon Name="sparkles" Size="20" /></span>
                     <b>@L["home.card1.t"]</b>
                     <small>@L["home.card1.d"]</small>
                 </a>
                 <a class="tz-card" href="review">
-                    <i>🔁</i>
+                    <span class="hm-q-ico mint"><TaraIcon Name="refresh" Size="20" /></span>
                     <b>@L["home.card2.t"]</b>
                     <small>@L["home.card2.d"]</small>
                     @if (_smartReview != null && _smartReview.DueCount > 0)
                     {
-                        <span class="tz-due-badge">@_smartReview.DueCount due</span>
+                        <span class="tz-due-badge tz-num">@_smartReview.DueCount due</span>
                     }
                 </a>
                 <a class="tz-card" href="duel">
-                    <i>⚔️</i>
+                    <span class="hm-q-ico ember"><TaraIcon Name="swords" Size="20" /></span>
                     <b>@L["home.card3.t"]</b>
                     <small>@L["home.card3.d"]</small>
                 </a>
@@ -774,7 +775,7 @@
                 {
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
                         <h3 style="margin:0;">Level @_progress.Level</h3>
-                        <span style="font-size:0.78rem;font-weight:800;padding:3px 9px;border-radius:99px;background:#f0fdfa;color:var(--tz-main,#0f766e);border:1px solid #ccfbf1;">
+                        <span class="hm-rank-pill" style="font-size:0.78rem;font-weight:800;padding:3px 9px;border-radius:99px;background:var(--tz-mint-soft);color:var(--tz-main);border:1px solid var(--tz-line-strong);">
                             @_progress.RankTitle
                         </span>
                     </div>
@@ -799,7 +800,7 @@
             {
                 <div class="tz-box">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                        <h3 style="margin:0;">🎯 Daily Study Goal</h3>
+                        <h3 style="margin:0;display:inline-flex;align-items:center;gap:6px;"><TaraIcon Name="target" Size="16" /> Daily Study Goal</h3>
                         <span style="font-size:0.78rem;font-weight:800;padding:3px 9px;border-radius:99px;background:@(_dailyGoal.IsReached ? "#fff7ed" : "#f0fdfa");color:@(_dailyGoal.IsReached ? "#c2410c" : "var(--tz-main,#0f766e)");border:1px solid @(_dailyGoal.IsReached ? "#fed7aa" : "#ccfbf1");">
                             @_dailyGoal.CompletedToday / @_dailyGoal.Target
                         </span>
@@ -825,7 +826,7 @@
             {
                 <div class="tz-box">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                        <h3 style="margin:0;">📦 Leitner Mastery</h3>
+                        <h3 style="margin:0;display:inline-flex;align-items:center;gap:6px;"><TaraIcon Name="layers" Size="16" /> Leitner Mastery</h3>
                         <a href="/review" style="font-size:0.78rem;font-weight:800;color:var(--tz-main,#0f766e);text-decoration:none;">
                             Review →
                         </a>

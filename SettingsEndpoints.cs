@@ -137,6 +137,34 @@ public static class SettingsEndpoints
             return Results.Redirect("/settings?rem=saved");
         });
 
+        // ---------------- BATCH 11: THEME PREFERENCE (Light / Dark / System) ----------------
+        group.MapPost("/theme", async (
+            HttpContext ctx,
+            [FromForm] string? pref,
+            UserManager<ApplicationUser> users) =>
+        {
+            var user = await users.GetUserAsync(ctx.User);
+            if (user is null || user.IsGuestAccount) return Results.Unauthorized();
+            var normalized = (pref ?? "system").Trim().ToLowerInvariant();
+            if (normalized is not ("light" or "dark" or "system")) normalized = "system";
+            user.ThemePreference = normalized;
+            await users.UpdateAsync(user);
+            return Results.Redirect("/settings?theme=saved");
+        });
+
+        // ---------------- BATCH 11: DAILY GOAL MINUTES (5 / 15 / 30 / 60) ----------------
+        group.MapPost("/daily-minutes", async (
+            HttpContext ctx,
+            [FromForm] int minutes,
+            UserManager<ApplicationUser> users) =>
+        {
+            var user = await users.GetUserAsync(ctx.User);
+            if (user is null || user.IsGuestAccount) return SignIn();
+            user.DailyGoalMinutes = minutes is 5 or 15 or 30 or 60 ? minutes : 15;
+            await users.UpdateAsync(user);
+            return Results.Ok(new { minutes = user.DailyGoalMinutes });
+        });
+
         // ---------------- PUBLIC / PRIVATE LIBRARY TOGGLE (Batch 10) ----------------
         group.MapPost("/library-privacy", async (
             HttpContext ctx,

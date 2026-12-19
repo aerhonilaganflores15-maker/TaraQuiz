@@ -180,6 +180,46 @@ else
         {
             <div class="qz-alert ok" role="status">@(L.IsFilipino ? "Na-update na ang library visibility mo." : "Library visibility updated.")</div>
         }
+        @if (Theme == "saved")
+        {
+            <div class="qz-alert ok" role="status">@(L.IsFilipino ? "Na-save na ang theme preference mo sa buong system." : "Theme preference saved across the entire app.")</div>
+        }
+
+        <!-- Appearance / Theme (Light / Dark / System — per user) -->
+        <section class="st-card st-lang">
+            <div>
+                <h2 style="display:flex;align-items:center;gap:8px;">
+                    <TaraIcon Name="moon" Size="18" />
+                    <span>@(L.IsFilipino ? "Tema (Appearance)" : "Appearance")</span>
+                </h2>
+                <p class="st-muted">
+                    @(L.IsFilipino
+                        ? "Naka-save per account sa buong TaraQuiz — hindi magbabago kapag lumipat ng page o nag-login ulit."
+                        : "Saved to your account across every page — stays consistent when navigating or returning.")
+                </p>
+            </div>
+            <form method="post" action="/settings/theme" class="st-theme-row">
+                <AntiforgeryToken />
+                <button type="submit" name="pref" value="light"
+                        class="st-theme-btn @(_themePref == "light" ? "on" : "")"
+                        onclick="window.tqTheme && window.tqTheme.set('light')">
+                    <TaraIcon Name="sun" Size="15" />
+                    <span>Light</span>
+                </button>
+                <button type="submit" name="pref" value="dark"
+                        class="st-theme-btn @(_themePref == "dark" ? "on" : "")"
+                        onclick="window.tqTheme && window.tqTheme.set('dark')">
+                    <TaraIcon Name="moon" Size="15" />
+                    <span>Dark</span>
+                </button>
+                <button type="submit" name="pref" value="system"
+                        class="st-theme-btn @(_themePref == "system" ? "on" : "")"
+                        onclick="window.tqTheme && window.tqTheme.set('system')">
+                    <TaraIcon Name="settings" Size="15" />
+                    <span>System</span>
+                </button>
+            </form>
+        </section>
 
         <!-- Language -->
         <section class="st-card st-lang">
@@ -336,8 +376,10 @@ else
     [SupplyParameterFromQuery(Name = "goal")] public string? Goal { get; set; }
     [SupplyParameterFromQuery(Name = "rem")] public string? Rem { get; set; }
     [SupplyParameterFromQuery(Name = "lib")] public string? Lib { get; set; }
+    [SupplyParameterFromQuery(Name = "theme")] public string? Theme { get; set; }
 
     private bool _guest;
+    private string _themePref = "system";
     private bool _showFloatingAi = true;
     private int _dailyGoalTarget = 15;
     private bool _emailRemindersEnabled;
@@ -351,6 +393,7 @@ else
         _dailyGoalTarget = profile.DailyGoalTarget;
         _emailRemindersEnabled = profile.EmailRemindersEnabled;
         _isLibraryPublic = profile.IsLibraryPublic;
+        _themePref = string.IsNullOrWhiteSpace(profile.ThemePreference) ? "system" : profile.ThemePreference;
     }
 
     private string? DelError => Del switch

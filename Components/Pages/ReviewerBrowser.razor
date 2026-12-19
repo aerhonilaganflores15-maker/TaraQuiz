@@ -208,7 +208,39 @@
         background: #fff7ed; border: 1px solid #fed7aa;
     }
     .rv-takeaways b { display: block; font-size: 0.82rem; color: #c2410c; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
-    .rv-takeaways ul { margin: 0; padding-left: 18px; font-size: 0.87rem; color: #7c2d12; }
+    .rv-takeaways ul { margin: 0; padding-left: 18px; font-size: 0.87rem; color: var(--tz-ink); }
+    .rv-ed-toolbar {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px;
+        margin: 0 auto 14px; padding: 6px 10px; width: fit-content; max-width: 100%;
+        border: 1px solid var(--tz-line-strong); border-radius: 12px;
+        box-shadow: var(--tz-shadow-sm);
+    }
+    .rv-ed-btn {
+        display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px;
+        border-radius: 8px; border: 1px solid transparent; background: transparent;
+        color: var(--tz-ink); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+        transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .rv-ed-btn:hover { background: var(--tz-surface-2); border-color: var(--tz-line); }
+    .rv-ed-btn.on { background: var(--tz-mint-soft); color: var(--tz-main); border-color: var(--tz-line-strong); }
+    .rv-reader-inner { max-width: 760px; margin: 0 auto; }
+    .rv-reader-inner.hl-on strong {
+        background: var(--tz-mint-soft);
+        color: var(--tz-ink);
+        padding: 1px 5px;
+        border-radius: 5px;
+        box-decoration-break: clone;
+        -webkit-box-decoration-break: clone;
+    }
+    .rv-stream-reveal { animation: rvFadeUp 0.28s var(--tz-ease) both; }
+    @@keyframes rvFadeUp {
+        from { opacity: 0; transform: translateY(8px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+    .rv-keypoints-label {
+        display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 800;
+        text-transform: uppercase; letter-spacing: 0.05em; color: var(--tz-main); margin-bottom: 6px;
+    }
 
     .rv-fig-grid {
         display: grid;
@@ -496,16 +528,65 @@ else
             </div>
 
             <div class="rv-reader-body">
-                <div class="rv-reader-inner">
-                    @if (!string.IsNullOrWhiteSpace(_openReviewer.Overview))
+                <div class="rv-ed-toolbar tz-glass" role="toolbar" aria-label="Editorial reader controls">
+                    <button type="button"
+                            class="rv-ed-btn @(_highlightsOn ? "on" : "")"
+                            @onclick="() => _highlightsOn = !_highlightsOn"
+                            title="Toggle Mint-Teal keyword highlights">
+                        <TaraIcon Name="sparkles" Size="14" />
+                        <span>Highlights</span>
+                    </button>
+                    <button type="button"
+                            class="rv-ed-btn @(_speaking ? "on" : "")"
+                            @onclick="ToggleReadAloudAsync"
+                            title="Read reviewer aloud">
+                        <TaraIcon Name="volume" Size="14" />
+                        <span>@(_speaking ? "Stop" : "Read Aloud")</span>
+                    </button>
+                    <a class="rv-ed-btn" href="/library?subject=@Uri.EscapeDataString(_openReviewer.SubjectName)" style="text-decoration:none;">
+                        <TaraIcon Name="layers" Size="14" />
+                        <span>Practice Quiz</span>
+                    </a>
+                    @if (_isStreamingReveal)
                     {
-                        <div class="rv-reader-overview">@((MarkupString)FormatInlineCode(_openReviewer.Overview))</div>
+                        <button type="button" class="rv-ed-btn" @onclick="RevealAllNow">
+                            <TaraIcon Name="zap" Size="14" />
+                            <span>Show All</span>
+                        </button>
                     }
+                </div>
+
+                <div class="rv-reader-inner @(_highlightsOn ? "hl-on" : "")">
+                    @if (_isStreamingReveal && _visibleSections == 0)
+                    {
+                        <div class="rv-reader-overview" style="border-left:4px solid var(--tz-main);">
+                            <div class="rv-keypoints-label"><TaraIcon Name="sparkles" Size="13" /> Key points</div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:94%;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:86%;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:68%;"></div>
+                        </div>
+                        <div class="rv-sec">
+                            <div class="tz-shimmer tz-shimmer-title"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:96%;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:91%;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:82%;"></div>
+                        </div>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(_openReviewer.Overview))
+                    {
+                        <div class="rv-reader-overview rv-stream-reveal" style="border-left:4px solid var(--tz-main);">
+                            <div class="rv-keypoints-label"><TaraIcon Name="sparkles" Size="13" /> Key points</div>
+                            <div>@((MarkupString)FormatInlineCode(_openReviewer.Overview))</div>
+                        </div>
+                    }
+
                     @for (var i = 0; i < _openReviewer.Sections.Count; i++)
                     {
+                        if (_isStreamingReveal && i >= _visibleSections) { continue; }
                         var sec = _openReviewer.Sections[i];
-                        <div class="rv-sec">
-                            <h4>@(i + 1). @sec.Topic</h4>
+                        var letterPrefix = i < 26 ? $"{(char)('A' + i)}. " : $"{i + 1}. ";
+                        <div class="rv-sec rv-stream-reveal">
+                            <h4>@letterPrefix@sec.Topic</h4>
                             @if (!string.IsNullOrWhiteSpace(sec.Summary))
                             {
                                 <div>@((MarkupString)FormatInlineCode(sec.Summary))</div>
@@ -664,6 +745,12 @@ else
     [Parameter] public string Lang { get; set; } = "en";
     [Parameter] public bool Compact { get; set; }
     [Parameter] public int? OpenReviewerId { get; set; }
+    [Parameter] public bool StreamOnOpen { get; set; }
+
+    private bool _highlightsOn = true;
+    private bool _speaking;
+    private bool _isStreamingReveal;
+    private int _visibleSections;
 
     private sealed record SubjectGroup(string Key, string Name, string Color, List<SavedReviewerSummary> Items);
 
@@ -713,10 +800,12 @@ else
         if (string.IsNullOrWhiteSpace(text)) return "";
 
         var blocks = new List<string>();
-        var raw = Regex.Replace(text.Trim(), @"```[a-zA-Z0-9_+#-]*\r?\n?([\s\S]*?)```", m =>
+        var sanitized = SanitizeEntities(text);
+        var raw = Regex.Replace(sanitized.Trim(), @"```[a-zA-Z0-9_+#-]*\r?\n?([\s\S]*?)```", m =>
         {
             var idx = blocks.Count;
-            blocks.Add($"<pre class=\"tq-code-block\"><code>{WebUtility.HtmlEncode(m.Groups[1].Value.Trim())}</code></pre>");
+            var codeBody = SanitizeEntities(m.Groups[1].Value).Trim();
+            blocks.Add($"<pre class=\"tq-code-block\"><code>{WebUtility.HtmlEncode(codeBody)}</code></pre>");
             return $"\n@@CODEBLOCK_{idx}@@\n";
         });
 
@@ -778,12 +867,83 @@ else
         return sb.ToString();
     }
 
+    private static string SanitizeEntities(string? input)
+    {
+        if (string.IsNullOrEmpty(input)) return "";
+        var s = input;
+        // Double-decode defensively so literal "&#32;" or "&amp;#32;" never leaks to UI
+        for (var pass = 0; pass < 2; pass++)
+        {
+            if (!s.Contains('&')) break;
+            s = WebUtility.HtmlDecode(s);
+        }
+        return s.Replace('\u00A0', ' ');
+    }
+
     private static string FormatInlineFragment(string raw)
     {
-        var encoded = WebUtility.HtmlEncode(raw);
+        var encoded = WebUtility.HtmlEncode(SanitizeEntities(raw));
         encoded = Regex.Replace(encoded, @"`([^`\r\n]+)`", "<code class=\"tq-inline-code\">$1</code>");
         encoded = Regex.Replace(encoded, @"\*\*([^*\r\n]+?)\*\*", "<strong>$1</strong>");
         return encoded;
+    }
+
+    private async Task RunStreamingRevealAsync()
+    {
+        if (_openReviewer is null || _openReviewer.Sections.Count == 0) return;
+        _isStreamingReveal = true;
+        _visibleSections = 0;
+        StateHasChanged();
+
+        await Task.Delay(320); // Static skeleton shimmer moment before text streams in
+        for (var n = 1; n <= _openReviewer.Sections.Count; n++)
+        {
+            if (!_isStreamingReveal) break;
+            _visibleSections = n;
+            StateHasChanged();
+            await Task.Delay(260);
+        }
+        _isStreamingReveal = false;
+        StateHasChanged();
+    }
+
+    private void RevealAllNow()
+    {
+        _isStreamingReveal = false;
+        _visibleSections = _openReviewer?.Sections.Count ?? 0;
+    }
+
+    private async Task ToggleReadAloudAsync()
+    {
+        try
+        {
+            if (_speaking)
+            {
+                await JS.InvokeVoidAsync("eval", "window.speechSynthesis && window.speechSynthesis.cancel()");
+                _speaking = false;
+                return;
+            }
+            if (_openReviewer is null) return;
+            var parts = new List<string> { _openReviewer.Title };
+            if (!string.IsNullOrWhiteSpace(_openReviewer.Overview))
+                parts.Add(SanitizeEntities(_openReviewer.Overview));
+            foreach (var sec in _openReviewer.Sections)
+            {
+                parts.Add(sec.Topic);
+                if (!string.IsNullOrWhiteSpace(sec.Summary))
+                    parts.Add(SanitizeEntities(sec.Summary));
+            }
+            var speechText = string.Join(". ", parts);
+            if (speechText.Length > 3800) speechText = speechText[..3800];
+            var jsArg = System.Text.Json.JsonSerializer.Serialize(speechText);
+            _speaking = true;
+            await JS.InvokeVoidAsync("eval",
+                $"(function(){{ if(!window.speechSynthesis) return; window.speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance({jsArg}); u.rate = 1.02; window.speechSynthesis.speak(u); }})()");
+        }
+        catch
+        {
+            _speaking = false;
+        }
     }
 
     private static bool IsPipeRow(string line) => line.StartsWith('|') && line.EndsWith('|') && line.Length >= 3;
@@ -836,6 +996,8 @@ else
         {
             _lastAutoOpenId = openId;
             await OpenReaderAsync(openId);
+            if (StreamOnOpen && _openReviewer is not null)
+                _ = InvokeAsync(RunStreamingRevealAsync);
         }
     }
 

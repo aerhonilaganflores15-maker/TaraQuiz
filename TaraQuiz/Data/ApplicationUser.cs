@@ -42,6 +42,10 @@ namespace TaraQuiz.Data
         public int TaraCoins { get; set; } = 0;
         [MaxLength(30)] public string EquippedFrameKey { get; set; } = "common";
 
+        // Batch 11: Modern Workspace preferences
+        public int DailyGoalMinutes { get; set; } = 15;
+        [MaxLength(12)] public string ThemePreference { get; set; } = "system";
+
         // Navigation properties
         public virtual ICollection<Attempt> Attempts { get; set; } = new List<Attempt>();
         public virtual ICollection<ReviewSchedule> ReviewSchedules { get; set; } = new List<ReviewSchedule>();

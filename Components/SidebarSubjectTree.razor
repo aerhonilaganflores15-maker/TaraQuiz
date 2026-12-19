@@ -1,0 +1,259 @@
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.DependencyInjection
+@using global::TaraQuiz.Data
+@inject IServiceScopeFactory ScopeFactory
+
+<div class="tz-tree-wrap">
+    <div class="tz-tree-head">
+        <span class="tz-tree-label">@(IsFilipino ? "Mga Subject" : "My Subjects")</span>
+        <button type="button"
+                class="tz-tree-mini-btn"
+                title="@(IsFilipino ? "Hanapin" : "Filter subjects")"
+                aria-label="@(IsFilipino ? "Hanapin ang subject" : "Filter subjects")"
+                @onclick="ToggleSearch">
+            <TaraIcon Name="search" Size="14" />
+        </button>
+        <a class="tz-tree-mini-btn"
+           href="home?focus=command"
+           title="@(IsFilipino ? "Magdagdag" : "Add new")"
+           aria-label="@(IsFilipino ? "Magdagdag ng subject" : "Add new subject")">
+            <TaraIcon Name="plus" Size="14" />
+        </a>
+    </div>
+
+    @if (_showSearch)
+    {
+        <input type="search"
+               class="tz-tree-search"
+               placeholder="@(IsFilipino ? "Filter subjects..." : "Filter subjects...")"
+               aria-label="Filter subjects"
+               @bind="_query"
+               @bind:event="oninput" />
+    }
+
+    @if (_loading)
+    {
+        <div style="padding:4px 6px;">
+            <div class="tz-shimmer tz-shimmer-line" style="width:82%;"></div>
+            <div class="tz-shimmer tz-shimmer-line" style="width:68%;"></div>
+            <div class="tz-shimmer tz-shimmer-line" style="width:74%;"></div>
+        </div>
+    }
+    else if (Filtered.Count == 0)
+    {
+        <div style="padding:6px 6px;color:var(--tz-muted);font-size:0.84rem;">
+            @(string.IsNullOrWhiteSpace(_query)
+                ? (IsFilipino ? "Wala pang subjects. Mag-drop ng handout sa Home!" : "No subjects yet. Drop a handout on Home!")
+                : (IsFilipino ? "Walang tugmang subject." : "No matching subjects."))
+        </div>
+    }
+    else
+    {
+        <div class="tz-tree-list">
+            @foreach (var sub in Filtered)
+            {
+                var isOpen = _expanded.Contains(sub.Name);
+                var href = $"library?subject={Uri.EscapeDataString(sub.Name)}";
+                <div class="tz-tree-group">
+                    <div class="tz-tree-row">
+                        @if (sub.Topics.Count > 0)
+                        {
+                            <button type="button"
+                                    class="tz-tree-chev"
+                                    aria-label="Toggle @sub.Name topics"
+                                    aria-expanded="@isOpen"
+                                    @onclick="() => ToggleExpand(sub.Name)">
+                                <TaraIcon Name="@(isOpen ? "chevron-down" : "chevron-right")" Size="13" />
+                            </button>
+                        }
+                        else
+                        {
+                            <span style="width:18px;flex-shrink:0;"></span>
+                        }
+                        <a class="tz-tree-item" href="@href" title="@sub.Name">
+                            <span class="tz-tree-dot" style="background:@sub.Color;"></span>
+                            <span class="tz-tree-name">@sub.Name</span>
+                            <span class="tz-tree-count tz-num">@sub.Count</span>
+                        </a>
+                    </div>
+                    @if (isOpen && sub.Topics.Count > 0)
+                    {
+                        <div class="tz-tree-children">
+                            @foreach (var topic in sub.Topics)
+                            {
+                                <a class="tz-tree-child" href="@href" title="@topic">
+                                    <span class="tz-tree-child-dot"></span>
+                                    <span class="tz-tree-name">@topic</span>
+                                </a>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<style>
+    .tz-tree-list { display: flex; flex-direction: column; gap: 2px; max-height: 290px; overflow-y: auto; }
+    .tz-tree-row { display: flex; align-items: center; gap: 2px; }
+    .tz-tree-chev {
+        width: 18px; height: 26px; padding: 0; border: 0; background: transparent;
+        color: var(--tz-muted); display: grid; place-items: center; cursor: pointer;
+        border-radius: 6px; flex-shrink: 0;
+    }
+    .tz-tree-chev:hover { background: var(--tz-mint-soft); color: var(--tz-ink); }
+    .tz-tree-item {
+        flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+        padding: 6px 8px; border-radius: 9px; color: var(--tz-ink) !important;
+        font-size: 0.88rem; font-weight: 600;
+        transition: background-color 0.14s ease;
+    }
+    .tz-tree-item:hover { background: var(--tz-mint-soft); color: var(--tz-main) !important; }
+    .tz-tree-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tz-tree-count { font-size: 0.74rem; font-weight: 700; color: var(--tz-muted); }
+    .tz-tree-children { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 4px 26px; }
+    .tz-tree-child {
+        display: flex; align-items: center; gap: 7px; padding: 4px 8px;
+        border-radius: 7px; color: var(--tz-muted) !important; font-size: 0.81rem; font-weight: 500;
+    }
+    .tz-tree-child:hover { background: var(--tz-surface-2); color: var(--tz-ink) !important; }
+    .tz-tree-child-dot { width: 5px; height: 5px; border-radius: 99px; background: var(--tz-line-strong); flex-shrink: 0; }
+</style>
+
+@code {
+    [Parameter] public string UserId { get; set; } = "";
+    [Parameter] public bool IsFilipino { get; set; }
+
+    private sealed class SubjectNode
+    {
+        public string Name { get; set; } = "";
+        public string Color { get; set; } = "#0F766E";
+        public int Count { get; set; }
+        public List<string> Topics { get; set; } = new();
+    }
+
+    private List<SubjectNode> _items = new();
+    private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
+    private bool _loading = true;
+    private bool _showSearch;
+    private string _query = "";
+    private string _loadedUserId = "";
+
+    private List<SubjectNode> Filtered =>
+        string.IsNullOrWhiteSpace(_query)
+            ? _items
+            : _items.Where(s =>
+                    s.Name.Contains(_query, StringComparison.OrdinalIgnoreCase) ||
+                    s.Topics.Any(t => t.Contains(_query, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.IsNullOrWhiteSpace(UserId))
+        {
+            _loading = false;
+            return;
+        }
+        if (_loadedUserId == UserId) return;
+        _loadedUserId = UserId;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+            var map = new Dictionary<string, SubjectNode>(StringComparer.OrdinalIgnoreCase);
+
+            var quizRows = await db.QuestionSets
+                .AsNoTracking()
+                .Where(qs => qs.CreatedByUserId == UserId && qs.Topic != null && qs.Topic.Subject != null)
+                .Select(qs => new
+                {
+                    SubjectName = qs.Topic!.Subject.Name,
+                    SubjectColor = qs.Topic.Subject.Color,
+                    TopicName = qs.Topic.Name,
+                    TopicOrder = qs.Topic.SortOrder
+                })
+                .ToListAsync();
+
+            foreach (var row in quizRows.OrderBy(r => r.TopicOrder).ThenBy(r => r.TopicName))
+            {
+                if (!map.TryGetValue(row.SubjectName, out var node))
+                {
+                    node = new SubjectNode
+                    {
+                        Name = row.SubjectName,
+                        Color = NormalizeColor(row.SubjectColor)
+                    };
+                    map[row.SubjectName] = node;
+                }
+                node.Count++;
+                if (!string.IsNullOrWhiteSpace(row.TopicName) &&
+                    !node.Topics.Contains(row.TopicName, StringComparer.OrdinalIgnoreCase))
+                {
+                    node.Topics.Add(row.TopicName);
+                }
+            }
+
+            var revRows = await db.StudyReviewers
+                .AsNoTracking()
+                .Where(r => r.UserId == UserId && r.SubjectName != "")
+                .Select(r => new { r.SubjectName, r.SubjectColor })
+                .ToListAsync();
+
+            foreach (var rev in revRows)
+            {
+                if (!map.TryGetValue(rev.SubjectName, out var node))
+                {
+                    node = new SubjectNode
+                    {
+                        Name = rev.SubjectName,
+                        Color = NormalizeColor(rev.SubjectColor)
+                    };
+                    map[rev.SubjectName] = node;
+                }
+                node.Count++;
+            }
+
+            _items = map.Values
+                .OrderByDescending(s => s.Count)
+                .ThenBy(s => s.Name)
+                .Take(24)
+                .ToList();
+
+            if (_items.Count > 0 && _expanded.Count == 0)
+                _expanded.Add(_items[0].Name);
+        }
+        catch
+        {
+            _items = new();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ToggleSearch()
+    {
+        _showSearch = !_showSearch;
+        if (!_showSearch) _query = "";
+    }
+
+    private void ToggleExpand(string name)
+    {
+        if (!_expanded.Add(name))
+            _expanded.Remove(name);
+    }
+
+    private static string NormalizeColor(string? c) =>
+        !string.IsNullOrWhiteSpace(c) && c.StartsWith('#') && (c.Length == 4 || c.Length == 7)
+            ? c
+            : "#0F766E";
+}

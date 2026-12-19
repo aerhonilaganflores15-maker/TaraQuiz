@@ -16,6 +16,14 @@ namespace TaraQuiz.Models
         [MaxLength(500)]
         public string? Description { get; set; }
 
+        // Batch 11: Chronological topic ordering, color-coding & nested subtopics
+        public int SortOrder { get; set; } = 0;
+
+        [MaxLength(20)]
+        public string? Color { get; set; }
+
+        public int? ParentTopicId { get; set; }
+
         // Navigation properties
         public int SubjectId { get; set; }
         [ForeignKey("SubjectId")]

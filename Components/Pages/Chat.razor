@@ -520,14 +520,18 @@
                         <div class="sc-share-drawer">
                             <div class="sc-stabs">
                                 <div style="display:flex;gap:6px;">
-                                    <button type="button" class="sc-stab @(_shareTab == "subject" ? "on" : "")" @onclick='() => _shareTab = "subject"'>
-                                        📚 Subjects (@_shareSubjects.Count)
+                                    <button type="button" class="sc-stab @(_shareTab == "subject" ? "on" : "")" @onclick='() => _shareTab = "subject"' style="display:inline-flex;align-items:center;gap:6px;">
+                                        <TaraIcon Name="library" Size="14" />
+                                        <span class="tz-num">Library Subjects (@_shareSubjects.Count)</span>
                                     </button>
-                                    <button type="button" class="sc-stab @(_shareTab == "reviewer" ? "on" : "")" @onclick='() => _shareTab = "reviewer"'>
-                                        📖 Reviewers (@_shareReviewers.Count)
+                                    <button type="button" class="sc-stab @(_shareTab == "reviewer" ? "on" : "")" @onclick='() => _shareTab = "reviewer"' style="display:inline-flex;align-items:center;gap:6px;">
+                                        <TaraIcon Name="book" Size="14" />
+                                        <span class="tz-num">Study Reviewers (@_shareReviewers.Count)</span>
                                     </button>
                                 </div>
-                                <button type="button" class="sc-sm-btn" @onclick="() => _showShareDrawer = false">✕</button>
+                                <button type="button" class="sc-sm-btn" aria-label="Close share drawer" @onclick="() => _showShareDrawer = false">
+                                    <TaraIcon Name="x" Size="14" />
+                                </button>
                             </div>
 
                             @if (_shareTab == "subject")

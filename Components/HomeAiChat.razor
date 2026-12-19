@@ -1,77 +1,336 @@
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.DependencyInjection
+@using global::TaraQuiz.Data
 @inject StudyChatService Chat
 @inject StudyChatSession Session
+@inject AiQuizGeneratorService AiGen
+@inject ReviewerExportService RevSvc
+@inject IServiceScopeFactory ScopeFactory
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @implements IDisposable
 
-@if (!Session.IsHomeExpanded)
+@if (!IsInlineStudioOpen && !Session.IsHomeExpanded)
 {
-    <form class="tz-ask" @onsubmit="SubmitBarAsync">
-        <input @bind="_input" @bind:event="oninput"
-               placeholder="@(Tr("chat.ask"))" aria-label="@(Tr("chat.ask"))" />
-        <button type="submit">@Tr("chat.send")</button>
-    </form>
-    <div class="hm-chips">
-        <button type="button" class="hm-chip" @onclick="QuickSubjectsAsync">@Tr("chat.chip.subjects")</button>
-        <button type="button" class="hm-chip" @onclick="QuickCreateAsync">@Tr("chat.chip.create")</button>
-        <button type="button" class="hm-chip" @onclick="QuickMotivateAsync">@Tr("chat.chip.motivate")</button>
+    <div class="hc-command-wrap">
+        <form class="hc-command tz-glass" @onsubmit="SubmitBarAsync">
+            @if (_hasAttachment)
+            {
+                <div class="hc-attach-row">
+                    <div class="hc-file-chip">
+                        <span class="hc-file-ico"><TaraIcon Name="file" Size="15" /></span>
+                        <div class="hc-file-meta">
+                            <b>@_attachmentName</b>
+                            <small>@(_extracting ? (IsPh ? "Binabasa..." : "Reading...") : _attachmentMeta)</small>
+                        </div>
+                        @if (_extracting)
+                        {
+                            <span class="hc-spin" aria-label="Processing"></span>
+                        }
+                        else
+                        {
+                            <button type="button" class="hc-file-x" aria-label="Remove attachment" @onclick="ClearAttachment">
+                                <TaraIcon Name="x" Size="13" />
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="hc-input-row">
+                <label for="@_fileInputId" class="hc-plus-btn" title="@(IsPh ? "Mag-attach ng PDF o TXT" : "Attach PDF or TXT")" aria-label="Attach file">
+                    <TaraIcon Name="plus" Size="18" />
+                </label>
+                <InputFile id="@_fileInputId"
+                           style="display:none;"
+                           accept=".pdf,.txt,.md"
+                           OnChange="OnFileSelectedAsync" />
+
+                <input class="hc-input"
+                       @bind="_input"
+                       @bind:event="oninput"
+                       placeholder="@(IsPh ? "Gusto kong mag-aral ng..." : "I want to study...")"
+                       aria-label="@(IsPh ? "Ano ang aaralin natin?" : "What do you want to study?")" />
+
+                <button type="submit"
+                        class="hc-send-btn"
+                        disabled="@(_sending || _extracting)"
+                        aria-label="@(IsPh ? "Ipadala" : "Send")">
+                    <TaraIcon Name="arrow-up" Size="17" />
+                </button>
+            </div>
+        </form>
+
+        <div class="hc-chips">
+            <label for="@_fileInputId" class="hc-chip">
+                <TaraIcon Name="upload" Size="15" />
+                <span>@(IsPh ? "File" : "File")</span>
+            </label>
+            <button type="button" class="hc-chip" @onclick="OpenPasteStudio">
+                <TaraIcon Name="clipboard" Size="15" />
+                <span>@(IsPh ? "Paste" : "Paste")</span>
+            </button>
+            <a class="hc-chip" href="create?mode=manual">
+                <TaraIcon Name="edit" Size="15" />
+                <span>@(IsPh ? "Manual" : "Manual")</span>
+            </a>
+            <button type="button" class="hc-chip" @onclick="QuickSubjectsAsync">
+                <TaraIcon Name="folder" Size="15" />
+                <span>@(IsPh ? "My Subjects" : "My Subjects")</span>
+            </button>
+            <button type="button" class="hc-chip" @onclick="QuickMotivateAsync">
+                <TaraIcon Name="sparkles" Size="15" />
+                <span>@(IsPh ? "Motivate me" : "Motivate me")</span>
+            </button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_inlineError))
+        {
+            <div class="hc-err" role="alert">
+                <TaraIcon Name="alert" Size="15" />
+                <span>@_inlineError</span>
+            </div>
+        }
     </div>
+}
+else if (IsInlineStudioOpen)
+{
+    <section class="hc-studio" aria-label="Inline Study Creator">
+        <header class="hc-studio-top">
+            <button type="button" class="hc-back-btn" @onclick="CloseInlineStudio" aria-label="Back to Home">
+                <TaraIcon Name="chevron-left" Size="16" />
+                <span>Home</span>
+            </button>
+            <b class="hc-studio-title">@StudioTitle</b>
+            <span class="hc-studio-quota tz-num">@($"{Remaining} left")</span>
+        </header>
+
+        <div class="hc-thread">
+            @* User's source bubble *@
+            <div class="hc-user-row">
+                <div class="hc-user-card">
+                    <span class="hc-file-ico"><TaraIcon Name="@(_pasteMode ? "clipboard" : "file")" Size="16" /></span>
+                    <div>
+                        <b>@(_pasteMode ? (IsPh ? "Pasted Notes" : "Pasted Notes") : _attachmentName)</b>
+                        <small>@(_extracting ? (IsPh ? "Extracting text..." : "Extracting text...") : _attachmentMeta)</small>
+                    </div>
+                </div>
+            </div>
+
+            @if (_pasteMode && string.IsNullOrWhiteSpace(_extractedText))
+            {
+                <div class="hc-paste-box">
+                    <textarea class="hc-textarea"
+                              rows="6"
+                              @bind="_pasteDraft"
+                              placeholder="@(IsPh ? "I-paste dito ang reviewer, lecture notes, o outline..." : "Paste your lecture notes, handout text, or outline here...")"></textarea>
+                    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+                        <button type="button" class="qz-btn ghost small" @onclick="CloseInlineStudio">Cancel</button>
+                        <button type="button" class="qz-btn small" @onclick="ConfirmPastedNotes">
+                            @(IsPh ? "Gamitin ang Notes" : "Use Notes")
+                        </button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                @* TaraOwl inline reply *@
+                <div class="hc-owl-row">
+                    <TaraOwlMascot Pose="@(_generating ? "think" : (_roadmapNodes.Count > 0 ? "cheer" : "read"))"
+                                   Anim="@(_generating ? "think" : (_roadmapNodes.Count > 0 ? "cheer" : "read"))"
+                                   Size="40" />
+                    <div class="hc-owl-col">
+                        <div class="hc-owl-name">TaraOwl</div>
+                        <p class="hc-owl-msg">
+                            @if (_extracting)
+                            {
+                                @(IsPh ? "Binabasa ko pa ang handout mo..." : "Reading your handout now...")
+                            }
+                            else if (_roadmapNodes.Count > 0)
+                            {
+                                @(IsPh ? $"Ready na! Na-build ko na ang Topic Roadmap para sa \"{_subjectInput}\"." : $"All set! Here is your Topic Roadmap for \"{_subjectInput}\".")
+                            }
+                            else
+                            {
+                                @(IsPh
+                                    ? $"Nakuha ko na ang notes mo sa \"{StudioTitle}\" — pumili ka kung anong gusto mong gawin!"
+                                    : $"Got your handout on \"{StudioTitle}\" — I can turn it into flashcards, a clean editorial reviewer, or a chronological Topic Roadmap!")
+                            }
+                        </p>
+
+                        @if (!_extracting && _roadmapNodes.Count == 0)
+                        {
+                            <div class="hc-bento-3" role="radiogroup" aria-label="Choose output mode">
+                                <button type="button"
+                                        class="hc-mode-card @(_selectedMode == "memorize" ? "on" : "")"
+                                        disabled="@_generating"
+                                        @onclick='() => _selectedMode = "memorize"'>
+                                    <span class="hc-mode-ico"><TaraIcon Name="layers" Size="20" /></span>
+                                    <b>Memorize</b>
+                                    <small>@(IsPh ? "Quiz & flashcards" : "Quiz & flashcards")</small>
+                                </button>
+
+                                <button type="button"
+                                        class="hc-mode-card @(_selectedMode == "reviewer" ? "on" : "")"
+                                        disabled="@_generating"
+                                        @onclick='() => _selectedMode = "reviewer"'>
+                                    <span class="hc-mode-ico ember"><TaraIcon Name="book" Size="20" /></span>
+                                    <b>@(IsPh ? "Editorial Reviewer" : "Editorial Reviewer")</b>
+                                    <small>@(IsPh ? "Clean study guide" : "Clean study guide")</small>
+                                </button>
+
+                                <button type="button"
+                                        class="hc-mode-card @(_selectedMode == "roadmap" ? "on" : "")"
+                                        disabled="@_generating"
+                                        @onclick='() => _selectedMode = "roadmap"'>
+                                    <span class="hc-mode-ico mint"><TaraIcon Name="target" Size="20" /></span>
+                                    <b>@(IsPh ? "Topic Roadmap" : "Topic Roadmap")</b>
+                                    <small>@(IsPh ? "Max 10 Qs / topic" : "Max 10 Qs / topic")</small>
+                                </button>
+                            </div>
+
+                            <div class="hc-save-row">
+                                <label for="hc-subj-input" class="hc-save-label">
+                                    <TaraIcon Name="folder" Size="14" />
+                                    <span>@(IsPh ? "Save into Subject:" : "Save into Subject:")</span>
+                                </label>
+                                <input id="hc-subj-input"
+                                       class="hc-save-input"
+                                       @bind="_subjectInput"
+                                       disabled="@_generating"
+                                       placeholder="@(IsPh ? "e.g. Database Systems" : "e.g. Database Systems")" />
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(_inlineError))
+                            {
+                                <div class="hc-err" role="alert">
+                                    <TaraIcon Name="alert" Size="15" />
+                                    <span>@_inlineError</span>
+                                </div>
+                            }
+
+                            <button type="button"
+                                    class="hc-primary-cta"
+                                    disabled="@_generating"
+                                    @onclick="RunInlineGenerationAsync">
+                                @if (_generating)
+                                {
+                                    <span class="hc-spin light"></span>
+                                    <span>@(_genStatus.Length > 0 ? _genStatus : (IsPh ? "Gumagawa..." : "Generating..."))</span>
+                                }
+                                else if (_selectedMode == "reviewer")
+                                {
+                                    <TaraIcon Name="sparkles" Size="16" />
+                                    <span>@(IsPh ? "Open & Stream Editorial Reviewer" : "Open & Stream Editorial Reviewer")</span>
+                                }
+                                else if (_selectedMode == "roadmap")
+                                {
+                                    <TaraIcon Name="sparkles" Size="16" />
+                                    <span>@(IsPh ? "Generate Topic Roadmap (Max 10 Qs/Topic)" : "Generate Topic Roadmap (Max 10 Qs/Topic)")</span>
+                                }
+                                else
+                                {
+                                    <TaraIcon Name="sparkles" Size="16" />
+                                    <span>@(IsPh ? "Generate Flashcards & Smart Quiz" : "Generate Flashcards & Smart Quiz")</span>
+                                }
+                            </button>
+                        }
+
+                        @* Live Winding Topic Milestone Roadmap (Topics, NOT 1-5 numbers, Max 10 Qs/Topic) *@
+                        @if (_roadmapNodes.Count > 0)
+                        {
+                            <div class="hc-roadmap">
+                                <div class="hc-roadmap-head">
+                                    <span style="display:inline-flex;align-items:center;gap:6px;">
+                                        <TaraIcon Name="target" Size="15" />
+                                        <b>@(IsPh ? "Generated Topic Roadmap" : "Generated Topic Roadmap")</b>
+                                    </span>
+                                    <span class="hc-roadmap-pill">
+                                        @($"{_roadmapNodes.Count} {(_roadmapNodes.Count == 1 ? "topic" : "topics")} ready")
+                                    </span>
+                                </div>
+
+                                <div class="hc-winding">
+                                    @for (var i = 0; i < _roadmapNodes.Count; i++)
+                                    {
+                                        var node = _roadmapNodes[i];
+                                        var offsetClass = (i % 2 == 1) ? "shift-r" : "";
+                                        <a class="hc-node @offsetClass" href="/play/@node.QuizId">
+                                            <span class="hc-node-badge">
+                                                <TaraIcon Name="check" Size="16" />
+                                            </span>
+                                            <span class="hc-node-copy">
+                                                <b>@node.Title</b>
+                                                <small class="tz-num">@($"{node.QuestionCount} Qs · Ready to study")</small>
+                                            </span>
+                                            <TaraIcon Name="arrow-right" Size="15" Class="hc-node-go" />
+                                        </a>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <form class="hc-followup tz-glass" @onsubmit="SendFollowUpToChatAsync">
+            <label for="@_fileInputId" class="hc-plus-btn small" title="Attach another file" aria-label="Attach another file">
+                <TaraIcon Name="plus" Size="15" />
+            </label>
+            <input class="hc-input"
+                   @bind="_followUp"
+                   @bind:event="oninput"
+                   disabled="@_generating"
+                   placeholder="@(IsPh ? $"Magtanong kay TaraTutor tungkol sa {StudioTitle}..." : $"Ask TaraTutor about {StudioTitle}...")" />
+            <button type="submit" class="hc-send-btn small" disabled="@_generating" aria-label="Send">
+                <TaraIcon Name="arrow-right" Size="15" />
+            </button>
+        </form>
+    </section>
 }
 else
 {
     <section class="tq-chat-stage" aria-label="@(Tr("chat.name"))">
         <header class="tq-chat-top">
             <div class="tq-chat-brand">
-                <TaraOwlMascot Pose="@OwlPose" Anim="@OwlAnim" Size="46" />
+                <TaraOwlMascot Pose="@OwlPose" Anim="@OwlAnim" Size="42" />
                 <div>
                     <b>@Tr("chat.name")</b>
                     <small>@Tr("chat.sub")</small>
                 </div>
             </div>
             <div class="tq-chat-top-right">
-                <span class="qz-tag">@F("chat.quota", _used, _limit)</span>
+                <span class="qz-tag tz-num">@F("chat.quota", _used, _limit)</span>
                 <button type="button" class="qz-btn ghost small" @onclick="ClearChat">@Tr("chat.clear")</button>
                 <button type="button" class="qz-btn small" @onclick="CloseExpanded">@Tr("chat.back")</button>
             </div>
         </header>
 
-        <div class="tq-chat-scroll" id="tq-chat-scroll">
-            <div class="tq-chat-inner">
-                @if (Session.Messages.Count == 0)
-                {
-                    <div class="tq-msg assistant">
-                        <TaraOwlMascot Pose="wave" Anim="wave" Size="40" />
-                        <div class="tq-bubble">@F("chat.welcome", Nickname ?? "")</div>
-                    </div>
-                }
-
+        <div id="tq-chat-scroll" class="tq-chat-scroll">
+            <div class="tq-chat-list">
                 @foreach (var msg in Session.Messages)
                 {
                     <div class="tq-msg @msg.Role">
                         @if (msg.Role == "assistant")
                         {
-                            <TaraOwlMascot Pose="@MsgPose(msg)" Anim="none" Size="38" />
+                            <TaraOwlMascot Pose="@MsgPose(msg)" Anim="none" Size="34" />
                         }
                         <div class="tq-bubble">
-                            @msg.Text
+                            <div>@msg.Text</div>
                             @if (msg.AskQuizFormat)
                             {
                                 <div class="tq-choice-row">
-                                    <button type="button" class="tq-choice-btn" disabled="@_sending"
-                                            @onclick="ChooseMcAsync">@Tr("ai.qmode.mc")</button>
-                                    <button type="button" class="tq-choice-btn" disabled="@_sending"
-                                            @onclick="ChooseIdAsync">@Tr("ai.qmode.id")</button>
-                                    <button type="button" class="tq-choice-btn" disabled="@_sending"
-                                            @onclick="ChooseBothAsync">@Tr("ai.qmode.both")</button>
+                                    <button type="button" class="tq-choice-btn" disabled="@_sending" @onclick="ChooseMcAsync">Multiple Choice</button>
+                                    <button type="button" class="tq-choice-btn" disabled="@_sending" @onclick="ChooseIdAsync">Identification</button>
+                                    <button type="button" class="tq-choice-btn" disabled="@_sending" @onclick="ChooseBothAsync">Mixed</button>
                                 </div>
                             }
                             @if (msg.AskReviewerDepth)
                             {
                                 <div class="tq-choice-row">
-                                    <button type="button" class="tq-choice-btn" disabled="@_sending"
-                                            @onclick="ChooseConciseAsync">@(IsPh ? "⚡ Concise (Mabilisang Recap)" : "⚡ Concise Key Points")</button>
-                                    <button type="button" class="tq-choice-btn" disabled="@_sending"
-                                            @onclick="ChooseDetailedAsync">@(IsPh ? "📖 Detailed (Kumpletong Guide)" : "📖 Detailed Study Guide")</button>
+                                    <button type="button" class="tq-choice-btn" disabled="@_sending" @onclick="ChooseConciseAsync">Concise Reviewer</button>
+                                    <button type="button" class="tq-choice-btn" disabled="@_sending" @onclick="ChooseDetailedAsync">Detailed Study Guide</button>
                                 </div>
                             }
                             @if (msg.Shortcuts.Count > 0)
@@ -79,7 +338,7 @@ else
                                 <div class="tq-chat-links">
                                     @foreach (var s in msg.Shortcuts)
                                     {
-                                        @if (s.IsDownload)
+                                        if (s.IsDownload)
                                         {
                                             <a class="tq-shortcut @s.Kind" href="@s.Href" download data-enhance-nav="false">@s.Label</a>
                                         }
@@ -93,11 +352,10 @@ else
                         </div>
                     </div>
                 }
-
                 @if (_sending)
                 {
                     <div class="tq-msg assistant">
-                        <TaraOwlMascot Pose="think" Anim="think" Size="38" />
+                        <TaraOwlMascot Pose="think" Anim="think" Size="36" />
                         <div class="tq-bubble">@Tr("chat.thinking")</div>
                     </div>
                 }
@@ -106,23 +364,207 @@ else
 
         <div class="tq-chat-bar">
             <form class="tq-chat-form" @onsubmit="SubmitExpandedAsync">
-                <input @bind="_input" @bind:event="oninput" disabled="@_sending"
-                       placeholder="@(Tr("chat.ask"))" />
+                <input @bind="_input" @bind:event="oninput" disabled="@_sending" placeholder="@(Tr("chat.ask"))" />
                 <button type="submit" class="qz-btn" disabled="@_sending">@Tr("chat.send")</button>
             </form>
-            <div style="margin-top:6px;text-align:center;font-size:0.78rem;font-weight:700;color:@(IsExhausted ? "#b91c1c" : "#64748b");">
-                @if (IsExhausted)
-                {
-                    <span>⛔ @(IsPh ? $"AI calls exhausted ({_used} / {_limit}). Mag-refresh sa 12:00 AM Manila time ({ResetText})." : $"AI calls exhausted ({_used} / {_limit}). Resets at 12:00 AM Manila time (in {ResetText}).")</span>
-                }
-                else
-                {
-                    <span>🦉 @(IsPh ? $"1 AI call bawat reply ni TaraOwl · {Remaining} na lang ngayong araw" : $"Uses 1 AI call per TaraOwl reply · {Remaining} remaining today")</span>
-                }
+            <div class="hc-quota-note @(IsExhausted ? "bad" : "")">
+                @(IsExhausted
+                    ? (IsPh ? $"AI calls exhausted ({_used}/{_limit}). Reset: {ResetText}." : $"AI calls exhausted ({_used}/{_limit}). Resets in {ResetText}.")
+                    : (IsPh ? $"{Remaining} AI calls natitira ngayong araw" : $"{Remaining} AI calls remaining today"))
             </div>
         </div>
     </section>
 }
+
+<style>
+    .hc-command-wrap { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+    .hc-command {
+        border: 1px solid var(--tz-line-strong);
+        border-radius: 16px;
+        padding: 10px 12px;
+        box-shadow: var(--tz-shadow-md);
+        transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .hc-command:focus-within {
+        border-color: var(--tz-main);
+        box-shadow: 0 0 0 3px var(--tz-mint-soft), var(--tz-shadow-md);
+    }
+    .hc-input-row { display: flex; align-items: center; gap: 8px; }
+    .hc-input {
+        flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+        color: var(--tz-ink); font: inherit; font-size: 0.98rem; padding: 8px 4px;
+    }
+    .hc-input::placeholder { color: var(--tz-muted); }
+    .hc-plus-btn {
+        width: 36px; height: 36px; border-radius: 10px;
+        border: 1px solid var(--tz-line-strong); background: var(--tz-surface);
+        color: var(--tz-ink); display: grid; place-items: center; cursor: pointer;
+        flex-shrink: 0; margin: 0; transition: border-color 0.15s ease, color 0.15s ease;
+    }
+    .hc-plus-btn:hover { border-color: var(--tz-main); color: var(--tz-main); }
+    .hc-plus-btn.small { width: 32px; height: 32px; }
+    .hc-send-btn {
+        width: 36px; height: 36px; border-radius: 10px; border: 0;
+        background: var(--tz-main); color: #F4FBFA;
+        display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
+        transition: background-color 0.15s ease, transform 0.15s ease;
+    }
+    .hc-send-btn:hover:not(:disabled) { background: var(--tz-main-deep); transform: translateY(-1px); }
+    .hc-send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .hc-send-btn.small { width: 32px; height: 32px; }
+
+    .hc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .hc-chip {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 7px 12px; min-height: 34px; border-radius: 10px;
+        border: 1px solid var(--tz-line); background: var(--tz-surface);
+        color: var(--tz-ink) !important; font: inherit; font-size: 0.87rem; font-weight: 600;
+        cursor: pointer; margin: 0; transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+    }
+    .hc-chip:hover { border-color: var(--tz-main); color: var(--tz-main) !important; background: var(--tz-mint-soft); }
+
+    .hc-attach-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .hc-file-chip {
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 7px 10px; border-radius: 11px;
+        border: 1px solid var(--tz-line-strong); background: var(--tz-surface-2);
+        max-width: 100%;
+    }
+    .hc-file-ico {
+        width: 30px; height: 30px; border-radius: 8px;
+        background: var(--tz-danger-soft); color: var(--tz-danger);
+        display: grid; place-items: center; flex-shrink: 0;
+    }
+    .hc-file-meta { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+    .hc-file-meta b { font-size: 0.84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+    .hc-file-meta small { font-size: 0.74rem; color: var(--tz-muted); }
+    .hc-file-x { border: 0; background: transparent; color: var(--tz-muted); cursor: pointer; padding: 2px; border-radius: 6px; }
+    .hc-file-x:hover { color: var(--tz-danger); background: var(--tz-danger-soft); }
+
+    /* Inline Studio */
+    .hc-studio {
+        background: var(--tz-surface); border: 1px solid var(--tz-line);
+        border-radius: 18px; overflow: hidden; margin-bottom: 22px;
+        box-shadow: var(--tz-shadow-md);
+    }
+    .hc-studio-top {
+        display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+        border-bottom: 1px solid var(--tz-line); background: var(--tz-surface-2);
+    }
+    .hc-back-btn {
+        display: inline-flex; align-items: center; gap: 4px;
+        padding: 6px 10px; border-radius: 9px; border: 1px solid var(--tz-line);
+        background: var(--tz-surface); color: var(--tz-ink); font: inherit; font-weight: 600;
+        font-size: 0.86rem; cursor: pointer;
+    }
+    .hc-back-btn:hover { border-color: var(--tz-main); color: var(--tz-main); }
+    .hc-studio-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.96rem; }
+    .hc-studio-quota { font-size: 0.76rem; font-weight: 700; color: var(--tz-muted); padding: 4px 8px; border-radius: 8px; background: var(--tz-surface); border: 1px solid var(--tz-line); }
+    .hc-thread { padding: 18px 16px; display: flex; flex-direction: column; gap: 16px; }
+    .hc-user-row { display: flex; justify-content: flex-end; }
+    .hc-user-card {
+        display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px;
+        border-radius: 14px; background: var(--tz-surface-2); border: 1px solid var(--tz-line-strong);
+        max-width: 320px;
+    }
+    .hc-user-card small { display: block; color: var(--tz-muted); font-size: 0.76rem; }
+    .hc-owl-row { display: flex; align-items: flex-start; gap: 12px; }
+    .hc-owl-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+    .hc-owl-name { font-weight: 800; font-size: 0.86rem; color: var(--tz-main); }
+    .hc-owl-msg { margin: -8px 0 0; font-size: 0.95rem; line-height: 1.5; color: var(--tz-ink); }
+
+    .hc-bento-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .hc-mode-card {
+        display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;
+        padding: 16px 12px; border-radius: 14px;
+        border: 1.5px solid var(--tz-line); background: var(--tz-surface-2);
+        color: var(--tz-ink); cursor: pointer; font: inherit;
+        transition: border-color 0.16s ease, transform 0.16s ease, background-color 0.16s ease;
+    }
+    .hc-mode-card:hover:not(:disabled) { border-color: var(--tz-main); transform: translateY(-2px); }
+    .hc-mode-card.on { border-color: var(--tz-main); background: var(--tz-mint-soft); box-shadow: 0 0 0 2px var(--tz-mint-soft); }
+    .hc-mode-card b { font-size: 0.92rem; }
+    .hc-mode-card small { font-size: 0.78rem; color: var(--tz-muted); }
+    .hc-mode-ico {
+        width: 42px; height: 42px; border-radius: 12px;
+        background: var(--tz-mint-soft); color: var(--tz-main);
+        display: grid; place-items: center;
+    }
+    .hc-mode-ico.ember { background: var(--tz-accent-soft); color: var(--tz-accent); }
+    .hc-mode-ico.mint { background: var(--tz-ok-soft); color: var(--tz-ok); }
+
+    .hc-save-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .hc-save-label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; font-weight: 700; color: var(--tz-muted); }
+    .hc-save-input {
+        flex: 1; min-width: 180px; padding: 8px 12px; border-radius: 10px;
+        border: 1px solid var(--tz-line-strong); background: var(--tz-surface-2);
+        color: var(--tz-ink); font: inherit; font-size: 0.92rem;
+    }
+    .hc-primary-cta {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        width: 100%; min-height: 44px; padding: 11px 16px; border: 0; border-radius: 12px;
+        background: var(--tz-main); color: #F4FBFA; font-family: var(--tz-font-display);
+        font-weight: 700; font-size: 0.94rem; cursor: pointer;
+        transition: background-color 0.16s ease, transform 0.16s ease;
+    }
+    .hc-primary-cta:hover:not(:disabled) { background: var(--tz-main-deep); transform: translateY(-1px); }
+    .hc-primary-cta:disabled { opacity: 0.72; cursor: wait; }
+
+    /* Winding Topic Roadmap */
+    .hc-roadmap {
+        border: 1px solid var(--tz-line); border-radius: 14px; padding: 14px;
+        background: var(--tz-surface-2);
+    }
+    .hc-roadmap-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; font-size: 0.88rem; }
+    .hc-roadmap-pill { padding: 3px 9px; border-radius: 99px; background: var(--tz-mint-soft); color: var(--tz-main); font-size: 0.75rem; font-weight: 800; }
+    .hc-winding { display: flex; flex-direction: column; gap: 9px; }
+    .hc-node {
+        display: flex; align-items: center; gap: 11px; padding: 10px 12px;
+        border-radius: 12px; border: 1px solid var(--tz-line-strong);
+        background: var(--tz-surface); color: var(--tz-ink) !important;
+        max-width: 90%; transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .hc-node.shift-r { margin-left: auto; }
+    .hc-node:hover { border-color: var(--tz-main); transform: translateY(-1px); }
+    .hc-node-badge {
+        width: 34px; height: 34px; border-radius: 10px;
+        background: var(--tz-main); color: #F4FBFA;
+        display: grid; place-items: center; flex-shrink: 0;
+    }
+    .hc-node-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .hc-node-copy b { font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hc-node-copy small { font-size: 0.76rem; color: var(--tz-muted); }
+    .hc-node-go { color: var(--tz-muted); }
+
+    .hc-paste-box { background: var(--tz-surface-2); border: 1px solid var(--tz-line-strong); border-radius: 12px; padding: 12px; }
+    .hc-textarea {
+        width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px;
+        border: 1px solid var(--tz-line); background: var(--tz-surface);
+        color: var(--tz-ink); font: inherit; resize: vertical;
+    }
+    .hc-followup {
+        display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+        border-top: 1px solid var(--tz-line);
+    }
+    .hc-err {
+        display: inline-flex; align-items: center; gap: 6px; padding: 8px 11px;
+        border-radius: 10px; background: var(--tz-danger-soft); color: var(--tz-danger);
+        font-size: 0.84rem; font-weight: 600;
+    }
+    .hc-quota-note { margin-top: 6px; text-align: center; font-size: 0.76rem; font-weight: 700; color: var(--tz-muted); }
+    .hc-quota-note.bad { color: var(--tz-danger); }
+    .hc-spin {
+        width: 16px; height: 16px; border-radius: 50%;
+        border: 2px solid var(--tz-line-strong); border-top-color: var(--tz-main);
+        animation: hcSpin 0.8s linear infinite; display: inline-block; flex-shrink: 0;
+    }
+    .hc-spin.light { border-color: rgba(255,255,255,0.3); border-top-color: #fff; }
+    @@keyframes hcSpin { to { transform: rotate(360deg); } }
+    @@media (max-width: 640px) {
+        .hc-bento-3 { grid-template-columns: 1fr; }
+        .hc-node { max-width: 100%; }
+    }
+</style>
 
 @code {
     [Parameter] public string? UserId { get; set; }
@@ -131,21 +573,40 @@ else
     [Parameter] public string Lang { get; set; } = "en";
     [Parameter] public bool AutoExpand { get; set; }
 
+    private sealed record RoadmapNode(int QuizId, string Title, int QuestionCount);
+
+    private readonly string _fileInputId = $"tq-file-{Guid.NewGuid():N}";
     private string _input = "";
+    private string _followUp = "";
+    private string _pasteDraft = "";
+    private string _subjectInput = "";
+    private string _attachmentName = "";
+    private string _attachmentMeta = "";
+    private string _extractedText = "";
+    private IReadOnlyList<PdfEmbeddedImage>? _pdfImages;
+    private string _selectedMode = "roadmap";
+    private string _genStatus = "";
+    private string? _inlineError;
+    private bool _hasAttachment;
+    private bool _pasteMode;
+    private bool _extracting;
+    private bool _generating;
     private bool _sending;
     private int _used;
     private int _limit = 40;
     private TimeSpan _untilReset = TimeSpan.FromHours(1);
     private bool _shouldScroll = true;
+    private List<RoadmapNode> _roadmapNodes = new();
 
     private bool IsPh => Lang == "ph";
+    private bool IsInlineStudioOpen => _hasAttachment || _pasteMode;
     private int Remaining => Math.Max(0, _limit - _used);
     private bool IsExhausted => _used >= _limit;
     private string ResetText => $"{(int)_untilReset.TotalHours}h {_untilReset.Minutes:D2}m";
+    private string StudioTitle => string.IsNullOrWhiteSpace(_subjectInput) ? (_attachmentName.Length > 0 ? _attachmentName : "Study Handout") : _subjectInput;
     private string OwlPose => _sending ? "think" : "wave";
     private string OwlAnim => _sending ? "think" : "wave";
     private static string MsgPose(StudyChatMessage msg) => msg.Shortcuts.Count > 0 ? "cheer" : "read";
-
     private string Tr(string key) => Strings.Get(key, Lang);
     private string F(string key, params object[] args) => string.Format(Tr(key), args);
 
@@ -158,7 +619,6 @@ else
             Session.SetHomeExpanded(true);
             _shouldScroll = true;
         }
-
         await RefreshUsageAsync();
     }
 
@@ -167,12 +627,246 @@ else
         if (Session.IsHomeExpanded && (_shouldScroll || firstRender))
         {
             _shouldScroll = false;
-            try
-            {
-                await JS.InvokeVoidAsync("tqScrollChat", "tq-chat-scroll");
-            }
-            catch { }
+            try { await JS.InvokeVoidAsync("tqScrollChat", "tq-chat-scroll"); } catch { }
         }
+    }
+
+    private async Task OnFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        _inlineError = null;
+        _roadmapNodes.Clear();
+        var file = e.File;
+        if (file is null) return;
+
+        if (file.Size > 15 * 1024 * 1024)
+        {
+            _inlineError = IsPh ? "Masyadong malaki ang file (max 15 MB)." : "File is too large (max 15 MB).";
+            return;
+        }
+
+        _pasteMode = false;
+        _hasAttachment = true;
+        _attachmentName = file.Name;
+        _attachmentMeta = $"{file.Size / 1024.0:0.#} KB";
+        _subjectInput = CleanSubjectFromFileName(file.Name);
+        _extracting = true;
+        StateHasChanged();
+
+        try
+        {
+            using var ms = new MemoryStream();
+            await file.OpenReadStream(15 * 1024 * 1024).CopyToAsync(ms);
+            var bytes = ms.ToArray();
+
+            if (file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                var ext = PdfTextExtractor.Extract(bytes);
+                if (!ext.Ok)
+                {
+                    _inlineError = ext.ErrorMessage ?? (IsPh ? "Hindi mabasa ang PDF." : "Could not extract text from PDF.");
+                }
+                else
+                {
+                    _extractedText = ext.Text ?? "";
+                    _pdfImages = ext.Images;
+                    _attachmentMeta = $"{ext.TotalPages} pages · {_extractedText.Length:N0} chars";
+                }
+            }
+            else
+            {
+                _extractedText = System.Text.Encoding.UTF8.GetString(bytes);
+                _pdfImages = null;
+                _attachmentMeta = $"{_extractedText.Length:N0} chars";
+            }
+        }
+        catch (Exception ex)
+        {
+            _inlineError = IsPh ? $"May error sa pagbasa ng file: {ex.Message}" : $"Error reading file: {ex.Message}";
+        }
+        finally
+        {
+            _extracting = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OpenPasteStudio()
+    {
+        _inlineError = null;
+        _roadmapNodes.Clear();
+        _hasAttachment = false;
+        _pasteMode = true;
+        _extractedText = "";
+        _pasteDraft = "";
+        _attachmentName = IsPh ? "Pasted Notes" : "Pasted Notes";
+        _attachmentMeta = IsPh ? "I-paste sa ibaba" : "Paste below";
+        _subjectInput = "";
+    }
+
+    private void ConfirmPastedNotes()
+    {
+        _inlineError = null;
+        var clean = (_pasteDraft ?? "").Trim();
+        if (clean.Length < 40)
+        {
+            _inlineError = IsPh ? "Mag-paste ng kahit 40 characters para makagawa ng quiz/reviewer." : "Please paste at least 40 characters of notes.";
+            return;
+        }
+        _extractedText = clean;
+        _pdfImages = null;
+        _attachmentMeta = $"{clean.Length:N0} chars";
+        var firstLine = clean.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Study Notes";
+        _subjectInput = firstLine.Length > 48 ? firstLine[..48].Trim() : firstLine.Trim();
+    }
+
+    private async Task RunInlineGenerationAsync()
+    {
+        _inlineError = null;
+        if (string.IsNullOrWhiteSpace(UserId))
+        {
+            Nav.NavigateTo("/auth?mode=signin&returnUrl=%2Fhome");
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_extractedText) && (_pdfImages is null || _pdfImages.Count == 0))
+        {
+            _inlineError = IsPh ? "Walang nabasang text mula sa source." : "No readable text found in this source.";
+            return;
+        }
+
+        _generating = true;
+        _genStatus = _selectedMode == "reviewer"
+            ? (IsPh ? "Inihahanda ang Editorial Reviewer..." : "Preparing Editorial Reviewer...")
+            : (IsPh ? "Binubuo ang Topic Roadmap..." : "Building your Topic Roadmap...");
+        StateHasChanged();
+
+        try
+        {
+            if (_selectedMode == "reviewer")
+            {
+                var srcType = _pasteMode ? "Paste" : "Pdf";
+                var revRes = await RevSvc.GenerateFromNotesAsync(
+                    UserId, srcType, _subjectInput, _subjectInput, _extractedText, Lang, "detailed", _pdfImages);
+                if (!revRes.Ok || revRes.ReviewerId is null)
+                {
+                    _inlineError = revRes.Error ?? (IsPh ? "Hindi nagawa ang reviewer." : "Could not generate reviewer.");
+                    return;
+                }
+                // Direct-to-Reviewer route (Part 6 renders skeleton shimmer -> live streaming)
+                Nav.NavigateTo($"/reviewers?open={revRes.ReviewerId}&stream=1");
+                return;
+            }
+
+            var mode = _selectedMode == "memorize" ? "both" : "multiple_choice";
+            var instruction = $"Subject: {_subjectInput}. Organize strictly as chronological syllabus Topics with max 10 questions per topic.";
+            var start = await AiGen.EnqueueFromTextAsync(
+                UserId,
+                string.IsNullOrWhiteSpace(_attachmentName) ? "notes.txt" : _attachmentName,
+                _pasteMode ? "text/plain" : "application/pdf",
+                _extractedText,
+                instruction,
+                Lang,
+                mode,
+                _pdfImages);
+
+            if (!start.Ok)
+            {
+                _inlineError = start.ErrorMessage ?? Tr(start.ErrorKey ?? "ai.err.generic");
+                return;
+            }
+
+            for (var i = 0; i < 90; i++)
+            {
+                await Task.Delay(1200);
+                var status = await AiGen.GetJobAsync(UserId, start.JobId);
+                if (status is null) break;
+                if (!string.IsNullOrWhiteSpace(status.ProgressMessage))
+                    _genStatus = status.ProgressMessage;
+                StateHasChanged();
+
+                if (string.Equals(status.Status, "Completed", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(status.Status, "Done", StringComparison.OrdinalIgnoreCase))
+                {
+                    await LoadRoadmapNodesAsync(status.CreatedQuizIds);
+                    await RefreshUsageAsync();
+                    return;
+                }
+                if (string.Equals(status.Status, "Failed", StringComparison.OrdinalIgnoreCase))
+                {
+                    _inlineError = status.ProgressMessage;
+                    return;
+                }
+            }
+            _inlineError = IsPh ? "Medyo natagalan ang AI — i-check ang My Library maya-maya." : "Generation is taking longer than expected — check My Library shortly.";
+        }
+        catch (Exception ex)
+        {
+            _inlineError = ex.Message;
+        }
+        finally
+        {
+            _generating = false;
+            _genStatus = "";
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadRoadmapNodesAsync(List<int> quizIds)
+    {
+        if (quizIds.Count == 0) return;
+        using var scope = ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var rows = await db.QuestionSets
+            .AsNoTracking()
+            .Where(qs => quizIds.Contains(qs.Id))
+            .Select(qs => new
+            {
+                qs.Id,
+                qs.Title,
+                Count = qs.Questions.Count,
+                Sort = qs.SortOrder
+            })
+            .ToListAsync();
+
+        _roadmapNodes = rows
+            .OrderBy(r => r.Sort)
+            .ThenBy(r => r.Id)
+            .Select(r => new RoadmapNode(r.Id, r.Title, r.Count))
+            .ToList();
+    }
+
+    private async Task SendFollowUpToChatAsync()
+    {
+        var q = _followUp.Trim();
+        if (string.IsNullOrEmpty(q)) return;
+        _followUp = "";
+        CloseInlineStudio();
+        await SendTextAsync($"Regarding {StudioTitle}: {q}");
+    }
+
+    private void ClearAttachment()
+    {
+        _hasAttachment = false;
+        _attachmentName = "";
+        _attachmentMeta = "";
+        _extractedText = "";
+        _pdfImages = null;
+        _inlineError = null;
+        _roadmapNodes.Clear();
+    }
+
+    private void CloseInlineStudio()
+    {
+        _pasteMode = false;
+        ClearAttachment();
+    }
+
+    private static string CleanSubjectFromFileName(string name)
+    {
+        var stem = System.IO.Path.GetFileNameWithoutExtension(name)
+            .Replace('_', ' ')
+            .Replace('-', ' ')
+            .Trim();
+        return stem.Length > 50 ? stem[..50].Trim() : stem;
     }
 
     private async Task RefreshUsageAsync()
@@ -183,45 +877,32 @@ else
     private void OnSessionChanged() => _ = InvokeAsync(async () =>
     {
         await RefreshUsageAsync();
-        if (Session.IsHomeExpanded)
-            _shouldScroll = true;
+        if (Session.IsHomeExpanded) _shouldScroll = true;
         StateHasChanged();
     });
 
-    private Task HandleExternalPromptAsync(string prompt) =>
-        InvokeAsync(() => SendTextAsync(prompt));
-
+    private Task HandleExternalPromptAsync(string prompt) => InvokeAsync(() => SendTextAsync(prompt));
     private Task SubmitBarAsync() => SendTextAsync(_input);
     private Task SubmitExpandedAsync() => SendTextAsync(_input);
-
     private Task QuickSubjectsAsync() => SendTextAsync(Tr("chat.chip.subjects"));
-    private Task QuickCreateAsync() => SendTextAsync(Tr("chat.chip.create.prompt"));
     private Task QuickMotivateAsync() => SendTextAsync(Tr("chat.chip.motivate"));
-
     private Task ChooseMcAsync() => ChooseFormatAsync("multiple_choice");
     private Task ChooseIdAsync() => ChooseFormatAsync("identification");
     private Task ChooseBothAsync() => ChooseFormatAsync("both");
-
     private Task ChooseConciseAsync() => ChooseReviewerDepthAsync("concise");
     private Task ChooseDetailedAsync() => ChooseReviewerDepthAsync("detailed");
 
-    private void ClearChat()
-    {
-        Session.Clear();
-        _shouldScroll = true;
-    }
+    private void ClearChat() { Session.Clear(); _shouldScroll = true; }
 
     private async Task SendTextAsync(string prompt)
     {
         var q = prompt.Trim();
         Session.SetHomeExpanded(true);
         if (string.IsNullOrEmpty(q) || _sending) return;
-
         _input = "";
         _sending = true;
         _shouldScroll = true;
         StateHasChanged();
-
         try
         {
             await Chat.SendMessageAsync(UserId, IsAuthenticated, Lang, q);
@@ -238,41 +919,17 @@ else
     private async Task ChooseFormatAsync(string mode)
     {
         if (_sending) return;
-        _sending = true;
-        _shouldScroll = true;
-        StateHasChanged();
-
-        try
-        {
-            await Chat.SelectQuizFormatAsync(UserId, IsAuthenticated, Lang, mode);
-            await RefreshUsageAsync();
-        }
-        finally
-        {
-            _sending = false;
-            _shouldScroll = true;
-            StateHasChanged();
-        }
+        _sending = true; _shouldScroll = true; StateHasChanged();
+        try { await Chat.SelectQuizFormatAsync(UserId, IsAuthenticated, Lang, mode); await RefreshUsageAsync(); }
+        finally { _sending = false; _shouldScroll = true; StateHasChanged(); }
     }
 
     private async Task ChooseReviewerDepthAsync(string depth)
     {
         if (_sending) return;
-        _sending = true;
-        _shouldScroll = true;
-        StateHasChanged();
-
-        try
-        {
-            await Chat.SelectReviewerDepthAsync(UserId, IsAuthenticated, Lang, depth);
-            await RefreshUsageAsync();
-        }
-        finally
-        {
-            _sending = false;
-            _shouldScroll = true;
-            StateHasChanged();
-        }
+        _sending = true; _shouldScroll = true; StateHasChanged();
+        try { await Chat.SelectReviewerDepthAsync(UserId, IsAuthenticated, Lang, depth); await RefreshUsageAsync(); }
+        finally { _sending = false; _shouldScroll = true; StateHasChanged(); }
     }
 
     private void CloseExpanded()
