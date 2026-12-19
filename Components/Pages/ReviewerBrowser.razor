@@ -2,6 +2,7 @@
 @using System.Text
 @using System.Text.RegularExpressions
 @using global::TaraQuiz.Services
+@inject ReviewerPendingStore PendingReviewers
 @inject ReviewerExportService ReviewerExporter
 @inject QuizService Quizzes
 @inject ProgressService ProgressSvc
@@ -127,47 +128,25 @@
     }
     .rv-viewall-btn:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); transform: translateY(-2px); }
 
-    /* Reader Floating Modal with Smooth Morph to Full Screen */
+    /* Full-Screen Reviewer (zero floating modal, zero dark-mode white flash) */
     .rv-modal-bg {
         position: fixed; inset: 0; z-index: 9400;
-        background: rgba(16, 42, 42, 0.48); backdrop-filter: blur(4px);
-        display: flex; align-items: center; justify-content: center; padding: 16px;
-        transition: padding 0.34s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.28s ease;
-        animation: rvFadeIn .18s ease-out;
+        background: var(--tz-bg);
+        display: flex; align-items: center; justify-content: center; padding: 0;
     }
-    .rv-modal-bg.fs {
-        padding: 0;
-        background: #f8fafc;
+    .rv-modal-bg.edit-modal {
+        background: rgba(8, 18, 17, 0.56); backdrop-filter: blur(4px); padding: 16px;
     }
     .rv-modal-card {
         width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto;
-        background: #fff; border: 1px solid #dcebe7; border-radius: 26px;
-        padding: 24px; box-shadow: 0 24px 60px rgba(16, 42, 42, 0.25);
+        background: var(--tz-surface); border: 1px solid var(--tz-line-strong); border-radius: 20px;
+        padding: 24px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
         display: flex; flex-direction: column; gap: 14px;
-        animation: rvPopIn .2s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .rv-modal-card.reader {
-        width: min(820px, calc(100vw - 32px));
-        height: min(86vh, 840px);
-        max-width: 100vw;
-        max-height: 100vh;
-        border-radius: 26px;
-        padding: 0;
-        overflow: hidden;
-        gap: 0;
-        transition:
-            width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-            height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-            border-radius 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-            box-shadow 0.34s ease,
-            border-color 0.26s ease;
-    }
-    .rv-modal-card.reader.fs {
-        width: 100vw;
-        height: 100vh;
-        border-radius: 0;
-        border-color: transparent;
-        box-shadow: none;
+        width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh;
+        border-radius: 0; border: 0; padding: 0; overflow: hidden; gap: 0;
+        box-shadow: none; background: var(--tz-bg);
     }
 
     .rv-reader-top {
@@ -203,7 +182,7 @@
     }
 
     .rv-reader-body {
-        flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; background: #f8fafc;
+        flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; background: var(--tz-bg);
     }
     .rv-reader-inner {
         width: 100%; max-width: 900px; margin: 0 auto;
@@ -504,10 +483,64 @@ else
     }
 }
 
+@if (_openReviewer is null && !string.IsNullOrWhiteSpace(_waitingJobId))
+{
+    <div class="rv-modal-bg fs" role="dialog" aria-modal="true" aria-label="Generating reviewer">
+        <div class="rv-modal-card reader fs">
+            <div class="rv-reader-top">
+                <div class="rv-reader-title-wrap">
+                    <h2>@_waitingJobTitle</h2>
+                    <small>@(IsPh ? "Ginagawa ang Editorial Reviewer..." : "Generating your Editorial Reviewer...")</small>
+                </div>
+                <div class="rv-head-btns">
+                    <button type="button" class="rv-modal-icon" @onclick="CancelJobWait" aria-label="Close">
+                        <TaraIcon Name="x" Size="15" />
+                    </button>
+                </div>
+            </div>
+            <div class="rv-reader-body">
+                <div class="rv-reader-inner" style="padding-top:16px;">
+                    @if (!string.IsNullOrWhiteSpace(_waitingJobError))
+                    {
+                        <div class="rv-sec" style="border-color:var(--tz-danger);">
+                            <h4 style="color:var(--tz-danger);">@(IsPh ? "Hindi nagawa ang reviewer" : "Could not generate reviewer")</h4>
+                            <p>@_waitingJobError</p>
+                            <button type="button" class="qz-btn primary small" @onclick="CancelJobWait">
+                                @(IsPh ? "Balik sa Home" : "Back to Home")
+                            </button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="rv-sec">
+                            <div class="tz-shimmer tz-shimmer-title" style="width:45%;margin-bottom:12px;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:94%;margin-bottom:8px;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:86%;margin-bottom:8px;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:70%;"></div>
+                        </div>
+                        <div class="rv-sec">
+                            <div class="tz-shimmer tz-shimmer-title" style="width:58%;margin-bottom:12px;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:96%;margin-bottom:8px;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:90%;margin-bottom:8px;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:82%;margin-bottom:8px;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:60%;"></div>
+                        </div>
+                        <div class="rv-sec">
+                            <div class="tz-shimmer tz-shimmer-title" style="width:50%;margin-bottom:12px;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:92%;margin-bottom:8px;"></div>
+                            <div class="tz-shimmer tz-shimmer-line" style="width:78%;"></div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @if (_openReviewer is not null)
 {
-    <div class="rv-modal-bg @(_isFullscreen ? "fs" : "")" @onclick="CloseReader" role="dialog" aria-modal="true" aria-label="@_openReviewer.Title">
-        <div class="rv-modal-card reader @(_isFullscreen ? "fs" : "")" @onclick:stopPropagation="true">
+    <div class="rv-modal-bg fs" role="dialog" aria-modal="true" aria-label="@_openReviewer.Title">
+        <div class="rv-modal-card reader fs" @onclick:stopPropagation="true">
             <div class="rv-reader-top">
                 <div class="rv-reader-title-wrap">
                     <h2>@_openReviewer.Title</h2>
@@ -530,40 +563,6 @@ else
                             aria-label="Delete reviewer"
                             @onclick="QueueDeleteFromReader">
                         <TaraIcon Name="trash" Size="15" />
-                    </button>
-                    <button type="button"
-                            class="rv-modal-icon"
-                            title="@(_isFullscreen ? (IsPh ? "Ibalik sa floating" : "Restore size") : (IsPh ? "I-fullscreen" : "Expand full screen"))"
-                            aria-label="Toggle full screen"
-                            @onclick="ToggleFullscreen">
-                        @if (_isFullscreen)
-                        {
-                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <polyline points="4 14 10 14 10 20" />
-                                <polyline points="20 10 14 10 14 4" />
-                                <line x1="14" y1="10" x2="21" y2="3" />
-                                <line x1="3" y1="21" x2="10" y2="14" />
-                            </svg>
-                        }
-                        @if (_pendingDeleteId is not null)
-                       {
-                       <div class="rv-undo-toast" role="status" aria-live="polite">
-                       <TaraIcon Name="trash" Size="15" />
-                       <span>@(IsPh ? $"Buburahin ang \"{_pendingDeleteTitle}\"..." : $"Deleting \"{_pendingDeleteTitle}\"...")</span>
-                       <button type="button" class="rv-undo-btn" @onclick="UndoPendingDelete">
-                       @(IsPh ? "I-undo" : "Undo")
-                       </button>
-                       </div>
-                       }
-                        else
-                        {
-                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <polyline points="15 3 21 3 21 9" />
-                                <polyline points="9 21 3 21 3 15" />
-                                <line x1="21" y1="3" x2="14" y2="10" />
-                                <line x1="3" y1="21" x2="10" y2="14" />
-                            </svg>
-                        }
                     </button>
                     <button type="button" class="rv-modal-icon" @onclick="CloseReader" aria-label="Close">
                         <TaraIcon Name="x" Size="15" />
@@ -727,10 +726,19 @@ else
         </div>
     </div>
 }
-
+@if (_pendingDeleteId is not null)
+{
+    <div class="rv-undo-toast" role="status" aria-live="polite">
+        <TaraIcon Name="trash" Size="15" />
+        <span class="tz-num">@(IsPh ? $"Buburahin sa {_undoSecondsLeft}s..." : $"Deleting in {_undoSecondsLeft}s...")</span>
+        <button type="button" class="rv-undo-btn" @onclick="UndoPendingDelete">
+            @(IsPh ? "I-undo" : "Undo")
+        </button>
+    </div>
+}
 @if (_editTarget is not null)
 {
-    <div class="rv-modal-bg" @onclick="CloseEditModal" role="dialog" aria-modal="true" aria-label="@Tr("rev.edit.meta")">
+    <div class="rv-modal-bg edit-modal" @onclick="CloseEditModal" role="dialog" aria-modal="true" aria-label="@Tr("rev.edit.meta")">
         <div class="rv-modal-card" @onclick:stopPropagation="true">
             <div class="rv-reader-top" style="padding:0;border-bottom:0;">
                 <div class="rv-reader-title-wrap">
@@ -796,6 +804,12 @@ else
     [Parameter] public bool Compact { get; set; }
     [Parameter] public int? OpenReviewerId { get; set; }
     [Parameter] public bool StreamOnOpen { get; set; }
+    [Parameter] public string? PendingJobId { get; set; }
+
+    private string? _waitingJobId;
+    private string _waitingJobTitle = "Editorial Reviewer";
+    private string? _waitingJobError;
+    private System.Threading.CancellationTokenSource? _jobPollCts;
 
     private bool _highlightsOn = true;
     private bool _speaking;
@@ -1042,13 +1056,85 @@ else
             _streakActiveToday = activeToday;
         }
 
-        if (OpenReviewerId is int openId && openId > 0 && _lastAutoOpenId != openId)
+        if (!string.IsNullOrWhiteSpace(PendingJobId) && _openReviewer is null && _waitingJobId != PendingJobId)
+        {
+            var job = PendingReviewers.Get(PendingJobId, UserId);
+            if (job is not null)
+            {
+                _waitingJobId = PendingJobId;
+                _waitingJobTitle = job.Title;
+                _waitingJobError = null;
+                _jobPollCts?.Cancel();
+                var cts = new System.Threading.CancellationTokenSource();
+                _jobPollCts = cts;
+                _ = PollPendingJobAsync(PendingJobId, cts.Token);
+            }
+            else
+            {
+                Nav.NavigateTo("/library", replace: true);
+            }
+        }
+        else if (OpenReviewerId is int openId && openId > 0 && _lastAutoOpenId != openId)
         {
             _lastAutoOpenId = openId;
             await OpenReaderAsync(openId);
             if (StreamOnOpen && _openReviewer is not null)
                 _ = InvokeAsync(RunStreamingRevealAsync);
         }
+    }
+
+    private async Task PollPendingJobAsync(string jobId, System.Threading.CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested && !_disposed)
+            {
+                var job = PendingReviewers.Get(jobId, UserId);
+                if (job is null)
+                {
+                    await InvokeAsync(() => Nav.NavigateTo("/library", replace: true));
+                    return;
+                }
+
+                if (job.IsDone)
+                {
+                    PendingReviewers.Remove(jobId);
+                    if (job.ReviewerId is int id)
+                    {
+                        await InvokeAsync(async () =>
+                        {
+                            _waitingJobId = null;
+                            _lastAutoOpenId = id;
+                            await OpenReaderAsync(id);
+                            Nav.NavigateTo($"/reviewers?open={id}", replace: true);
+                            StateHasChanged();
+                        });
+                    }
+                    else
+                    {
+                        await InvokeAsync(() =>
+                        {
+                            _waitingJobError = job.Error ?? "Could not generate reviewer.";
+                            StateHasChanged();
+                        });
+                    }
+                    return;
+                }
+
+                await Task.Delay(700, ct);
+            }
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private void CancelJobWait()
+    {
+        _jobPollCts?.Cancel();
+        if (!string.IsNullOrWhiteSpace(_waitingJobId))
+            PendingReviewers.Remove(_waitingJobId);
+        _waitingJobId = null;
+        _waitingJobError = null;
+        Nav.NavigateTo("/home", replace: true);
     }
 
     private async Task RefreshSubjectChoicesAsync()
@@ -1131,7 +1217,7 @@ else
     private async Task OpenReaderAsync(int reviewerId)
     {
         _menuOpenId = null;
-        _isFullscreen = false;
+        _isFullscreen = true;
         _openReviewer = await ReviewerExporter.GetByIdAsync(UserId, reviewerId);
         if (_openReviewer is not null && _renderedInteractive)
             StartStudyTimerIfNeeded();
@@ -1172,6 +1258,8 @@ else
             await OpenEditModalAsync(summary);
     }
 
+    private int _undoSecondsLeft;
+
     private void QueueDeleteFromReader()
     {
         if (_openReviewer is null) return;
@@ -1179,9 +1267,7 @@ else
         _pendingDeleteId = _openReviewer.Id;
         _pendingDeleteTitle = _openReviewer.Title;
         _pendingDeleteSubject = _openReviewer.SubjectName ?? "";
-        StopStudyTimer();
-        _openReviewer = null;
-        _isFullscreen = false;
+        _undoSecondsLeft = 5;
 
         var cts = new System.Threading.CancellationTokenSource();
         _undoCts = cts;
@@ -1194,36 +1280,36 @@ else
     {
         try
         {
-            await Task.Delay(5000, ct);
+            for (var s = 5; s > 0; s--)
+            {
+                await InvokeAsync(() => { _undoSecondsLeft = s; StateHasChanged(); });
+                await Task.Delay(1000, ct);
+            }
             if (ct.IsCancellationRequested || _disposed) return;
+
+            StopStudyTimer();
             await ReviewerExporter.DeleteAsync(UserId, reviewerId);
             _items.RemoveAll(i => i.Id == reviewerId);
             _pendingDeleteId = null;
+            _openReviewer = null;
+
             await InvokeAsync(() =>
             {
-                if (OpenReviewerId is > 0)
-                {
-                    var dest = string.IsNullOrWhiteSpace(subj)
-                        ? "/library"
-                        : $"/library?subject={Uri.EscapeDataString(subj)}&tab=reviewers";
-                    Nav.NavigateTo(dest);
-                }
-                else
-                {
-                    StateHasChanged();
-                }
+                var dest = string.IsNullOrWhiteSpace(subj)
+                    ? "/library"
+                    : $"/library?subject={Uri.EscapeDataString(subj)}&tab=reviewers";
+                Nav.NavigateTo(dest);
             });
         }
         catch (TaskCanceledException) { }
     }
 
-    private async Task UndoPendingDelete()
+    private void UndoPendingDelete()
     {
-        var restoreId = _pendingDeleteId;
         _undoCts?.Cancel();
         _pendingDeleteId = null;
-        if (restoreId is int id)
-            await OpenReaderAsync(id);
+        _undoSecondsLeft = 0;
+        StateHasChanged();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -1471,6 +1557,8 @@ else
         _disposed = true;
         _undoCts?.Cancel();
         _undoCts?.Dispose();
+        _jobPollCts?.Cancel();
+        _jobPollCts?.Dispose();
         StopStudyTimer();
         _persistSub?.Dispose();
     }

@@ -71,14 +71,6 @@
 
     <div class="tz-body">
         <header class="tz-top">
-            <div class="tz-top-left">
-                @if (!string.IsNullOrWhiteSpace(_p.Nickname))
-                {
-                    <span class="tz-top-greet tz-side-hide-mobile">
-                        @(L.IsFilipino ? $"Kumusta, {_p.Nickname}" : $"Welcome back, {_p.Nickname}")
-                    </span>
-                }
-            </div>
 
             @if (_p.IsAuthenticated)
             {

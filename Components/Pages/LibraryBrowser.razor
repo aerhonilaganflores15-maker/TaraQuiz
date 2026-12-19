@@ -8,6 +8,8 @@
 @inject QuizEditService QuizEditor
 @inject NavigationManager Nav
 @inject PersistentComponentState ApplicationState
+@inject SocialService SocialSvc
+@inject StudyMessagingService MessagingSvc
 @implements IDisposable
 
 <style>
@@ -202,6 +204,16 @@
         .lb-row-right.quiz-actions { gap: 8px; }
         .tz-shell a.lb-play-btn, .lb-play-btn { min-width: 86px; padding: 0 10px; font-size: 0.82rem; }
     }
+    .lb-modal-bg {
+        position: fixed; inset: 0; z-index: 9500;
+        background: rgba(8, 18, 17, 0.56); backdrop-filter: blur(4px);
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .lb-modal-card {
+        width: min(440px, 100%); background: var(--tz-surface);
+        border: 1px solid var(--tz-line-strong); border-radius: 18px;
+        padding: 20px; color: var(--tz-ink); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.32);
+    }
 </style>
 
 @if (!string.IsNullOrEmpty(_toastMsg))
@@ -322,6 +334,10 @@ else
             @if (totalInSubj > 0)
             {
                 @RenderStatusRing(pct, allDone)
+            }
+            @if (!Compact && !string.IsNullOrWhiteSpace(subj.Name))
+            {
+                @RenderSubjectMenu(subj)
             }
         </div>
 
@@ -473,6 +489,7 @@ else
                     <div class="lb-row-card lb-clickable"
                          role="button"
                          tabindex="0"
+                         @(_subjMenuKey == key ? "menu-open" : "")
                          @onclick="() => OpenSubject(key)"
                          @onkeydown="@(e => OnCardKey(e, key))">
                         <span class="lb-spine colored" style="--spine-color:@subj.Color" aria-hidden="true"></span>
@@ -495,8 +512,12 @@ else
                                     }
                                 </p>
                             </div>
-                            <div class="lb-row-right">
+                            <div class="lb-row-right" @onclick:stopPropagation="true">
                                 @RenderStatusRing(pct, allDone)
+                                @if (!Compact && !string.IsNullOrWhiteSpace(subj.Name))
+                                {
+                                    @RenderSubjectMenu(subj)
+                                }
                             </div>
                         </div>
                     </div>
@@ -514,7 +535,90 @@ else
         }
     }
 }
+@if (_renameSubjTarget is not null)
+{
+    <div class="lb-modal-bg" @onclick="CloseSubjectModals">
+        <div class="lb-modal-card" @onclick:stopPropagation="true">
+            <h3 style="margin:0 0 12px;">Rename Subject</h3>
+            <input class="qz-input" maxlength="100" @bind="_renameSubjInput" @bind:event="oninput" placeholder="Subject name" />
+            @if (!string.IsNullOrWhiteSpace(_subjActionErr))
+            {
+                <p style="margin:8px 0 0;font-size:0.84rem;color:var(--tz-danger);font-weight:600;">@_subjActionErr</p>
+            }
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+                <button type="button" class="qz-btn ghost small" @onclick="CloseSubjectModals">@Tr("library.cancel")</button>
+                <button type="button" class="qz-btn primary small" disabled="@_subjBusy" @onclick="ConfirmRenameSubjectAsync">Save</button>
+            </div>
+        </div>
+    </div>
+}
 
+@if (_deleteSubjTarget is not null)
+{
+    <div class="lb-modal-bg" @onclick="CloseSubjectModals">
+        <div class="lb-modal-card" @onclick:stopPropagation="true">
+            <h3 style="margin:0 0 8px;">Delete "@_deleteSubjTarget"?</h3>
+            <p style="margin:0;font-size:0.88rem;color:var(--tz-muted);">
+                This removes all your quizzes and reviewers inside this subject. This cannot be undone.
+            </p>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+                <button type="button" class="qz-btn ghost small" @onclick="CloseSubjectModals">@Tr("library.cancel")</button>
+                <button type="button" class="qz-btn danger small" disabled="@_subjBusy" @onclick="ConfirmDeleteSubjectAsync">Delete</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_shareSubjTarget is not null)
+{
+    <div class="lb-modal-bg" @onclick="CloseSubjectModals">
+        <div class="lb-modal-card" @onclick:stopPropagation="true">
+            <h3 style="margin:0 0 6px;">Share "@_shareSubjTarget"</h3>
+            <p style="margin:0 0 12px;font-size:0.84rem;color:var(--tz-muted);">Send this subject to a friend in Study Chat.</p>
+            @if (_shareFriendsLoading)
+            {
+                <div class="tz-shimmer tz-shimmer-line" style="width:70%;"></div>
+            }
+            else if (_shareFriends.Count == 0)
+            {
+                <p style="font-size:0.86rem;color:var(--tz-muted);">No friends yet. Add friends in <a href="/chat">Study Chat</a>.</p>
+            }
+            else if (_shareSubjectId is null)
+            {
+                <p style="font-size:0.86rem;color:var(--tz-muted);">Add at least one quiz to this subject before sharing it.</p>
+            }
+            else
+            {
+                <div style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;">
+                    @foreach (var fr in _shareFriends)
+                    {
+                        var sent = _sharedFriendIds.Contains(fr.UserId);
+                        <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;border:1px solid var(--tz-line);background:var(--tz-surface-2);">
+                            <span style="width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:@fr.AvatarBg;font-size:0.95rem;">@fr.AvatarEmoji</span>
+                            <div style="flex:1;min-width:0;">
+                                <b style="display:block;font-size:0.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@fr.DisplayName</b>
+                                <small style="color:var(--tz-muted);">@@@fr.Handle</small>
+                            </div>
+                            <button type="button"
+                                    class="qz-btn @(sent ? "ghost" : "primary") small"
+                                    disabled="@(sent || _subjBusy)"
+                                    @onclick="() => SendSubjectToFriendAsync(fr.UserId)">
+                                @(sent ? "Sent" : "Send")
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(_subjActionErr))
+            {
+                <p style="margin:10px 0 0;font-size:0.84rem;color:var(--tz-danger);font-weight:600;">@_subjActionErr</p>
+            }
+            <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+                <button type="button" class="qz-btn ghost small" @onclick="CloseSubjectModals">Done</button>
+            </div>
+        </div>
+    </div>
+}
 @code {
     [Parameter] public string? InitialSubject { get; set; }
     [Parameter] public string? InitialTab { get; set; }
@@ -946,12 +1050,6 @@ else
                 </div>
 
                 <div class="lb-row-right quiz-actions" @onclick:stopPropagation="true">
-                    @if (item.QuestionCount > 0)
-                    {
-                        <a class="lb-play-btn @(isDone ? "done" : "")" href="/play/@item.Id">
-                            @(isDone ? Tr("play.results.again") : Tr("play.start"))
-                        </a>
-                    }
                     @RenderStatusRing(isDone ? 100 : 0, isDone)
 
                     @if (!Compact)
@@ -978,7 +1076,216 @@ else
             </div>
         </article>
     };
+    private string? _subjMenuKey;
+    private string? _renameSubjTarget;
+    private string _renameSubjInput = "";
+    private string? _deleteSubjTarget;
+    private string? _shareSubjTarget;
+    private int? _shareSubjectId;
+    private bool _shareFriendsLoading;
+    private bool _subjBusy;
+    private string? _subjActionErr;
+    private List<global::TaraQuiz.Services.SocialUserCard> _shareFriends = new();
+    private HashSet<string> _sharedFriendIds = new();
 
+    private RenderFragment RenderSubjectMenu(SubjectGroup subj) => __builder =>
+    {
+        var key = subj.Key;
+        var isOpen = string.Equals(_subjMenuKey, key, StringComparison.OrdinalIgnoreCase);
+        <div class="lb-dots-wrap" @onclick:stopPropagation="true">
+            <button type="button"
+                    class="lb-dots"
+                    aria-label="Subject options"
+                    @onclick="() => _subjMenuKey = isOpen ? null : key">⋮</button>
+            @if (isOpen)
+            {
+                <div class="lb-popover">
+                    <button type="button" class="lb-pop-item" @onclick="() => OpenRenameSubject(subj.Name)">
+                        Rename
+                    </button>
+                    <button type="button" class="lb-pop-item" @onclick="() => OpenShareSubjectAsync(subj.Name)">
+                        Share
+                    </button>
+                    <button type="button" class="lb-pop-del" @onclick="() => OpenDeleteSubject(subj.Name)">
+                        Delete
+                    </button>
+                </div>
+            }
+        </div>
+    };
+
+    private void OpenRenameSubject(string name)
+    {
+        _subjMenuKey = null;
+        _subjActionErr = null;
+        _renameSubjTarget = name;
+        _renameSubjInput = name;
+    }
+
+    private void OpenDeleteSubject(string name)
+    {
+        _subjMenuKey = null;
+        _subjActionErr = null;
+        _deleteSubjTarget = name;
+    }
+
+    private async Task OpenShareSubjectAsync(string name)
+    {
+        _subjMenuKey = null;
+        _subjActionErr = null;
+        _shareSubjTarget = name;
+        _shareSubjectId = null;
+        _sharedFriendIds.Clear();
+        _shareFriendsLoading = true;
+        try
+        {
+            var (shareable, _) = await MessagingSvc.GetShareableItemsAsync(UserId);
+            _shareSubjectId = shareable.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.SubjectId;
+            _shareFriends = await SocialSvc.GetFriendsListAsync(UserId);
+        }
+        catch { _subjActionErr = "Could not load friends right now."; }
+        finally { _shareFriendsLoading = false; }
+    }
+
+    private void CloseSubjectModals()
+    {
+        _renameSubjTarget = null;
+        _deleteSubjTarget = null;
+        _shareSubjTarget = null;
+        _subjActionErr = null;
+    }
+
+    private async Task ConfirmRenameSubjectAsync()
+    {
+        if (_subjBusy || string.IsNullOrWhiteSpace(_renameSubjTarget)) return;
+        var oldName = _renameSubjTarget.Trim();
+        var newName = (_renameSubjInput ?? "").Trim();
+        if (newName.Length == 0) { _subjActionErr = "Enter a subject name."; return; }
+        if (newName.Equals(oldName, StringComparison.OrdinalIgnoreCase)) { CloseSubjectModals(); return; }
+
+        _subjBusy = true;
+        _subjActionErr = null;
+        try
+        {
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+            var targetSubj = await db.Subjects.FirstOrDefaultAsync(s => s.Name.ToLower() == newName.ToLower());
+            if (targetSubj is null)
+            {
+                var oldColor = await db.Subjects.AsNoTracking()
+                    .Where(s => s.Name.ToLower() == oldName.ToLower())
+                    .Select(s => s.Color)
+                    .FirstOrDefaultAsync();
+                targetSubj = new global::TaraQuiz.Models.Subject { Name = newName, Color = oldColor };
+                db.Subjects.Add(targetSubj);
+                await db.SaveChangesAsync();
+            }
+
+            var mySets = await db.QuestionSets
+                .Include(q => q.Topic)
+                    .ThenInclude(t => t!.Subject)
+                .Where(q => q.CreatedByUserId == UserId && q.Topic != null && q.Topic.Subject.Name.ToLower() == oldName.ToLower())
+                .ToListAsync();
+
+            foreach (var q in mySets)
+            {
+                var tName = q.Topic!.Name;
+                var newTopic = await db.Topics.FirstOrDefaultAsync(t => t.SubjectId == targetSubj.Id && t.Name.ToLower() == tName.ToLower());
+                if (newTopic is null)
+                {
+                    newTopic = new global::TaraQuiz.Models.Topic
+                    {
+                        Name = tName,
+                        SubjectId = targetSubj.Id,
+                        SortOrder = q.Topic.SortOrder,
+                        Color = q.Topic.Color
+                    };
+                    db.Topics.Add(newTopic);
+                    await db.SaveChangesAsync();
+                }
+                q.TopicId = newTopic.Id;
+            }
+
+            var myRevs = await db.StudyReviewers
+                .Where(r => r.UserId == UserId && r.SubjectName.ToLower() == oldName.ToLower())
+                .ToListAsync();
+            foreach (var r in myRevs) r.SubjectName = newName;
+
+            await db.SaveChangesAsync();
+
+            _items = await Quizzes.GetLibraryAsync(UserId);
+            _reviewerSubjects = await db.StudyReviewers.AsNoTracking()
+                .Where(r => r.UserId == UserId && !string.IsNullOrWhiteSpace(r.SubjectName))
+                .GroupBy(r => r.SubjectName)
+                .Select(g => new ReviewerSubjectSummary(g.Key, null, g.Count()))
+                .ToListAsync();
+
+            if (string.Equals(_selectedSubjectKey, oldName, StringComparison.OrdinalIgnoreCase))
+                _selectedSubjectKey = newName;
+
+            CloseSubjectModals();
+        }
+        catch
+        {
+            _subjActionErr = "Could not rename subject.";
+        }
+        finally { _subjBusy = false; }
+    }
+
+    private async Task ConfirmDeleteSubjectAsync()
+    {
+        if (_subjBusy || string.IsNullOrWhiteSpace(_deleteSubjTarget)) return;
+        var target = _deleteSubjTarget.Trim();
+        _subjBusy = true;
+        try
+        {
+            var quizIds = _items
+                .Where(i => string.Equals((i.SubjectName ?? "").Trim(), target, StringComparison.OrdinalIgnoreCase))
+                .Select(i => i.Id)
+                .ToList();
+            foreach (var qid in quizIds)
+                await Quizzes.DeleteAsync(UserId, qid);
+
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var revs = await db.StudyReviewers
+                .Where(r => r.UserId == UserId && r.SubjectName.ToLower() == target.ToLower())
+                .ToListAsync();
+            if (revs.Count > 0)
+            {
+                db.StudyReviewers.RemoveRange(revs);
+                await db.SaveChangesAsync();
+            }
+
+            _items = await Quizzes.GetLibraryAsync(UserId);
+            _reviewerSubjects = await db.StudyReviewers.AsNoTracking()
+                .Where(r => r.UserId == UserId && !string.IsNullOrWhiteSpace(r.SubjectName))
+                .GroupBy(r => r.SubjectName)
+                .Select(g => new ReviewerSubjectSummary(g.Key, null, g.Count()))
+                .ToListAsync();
+
+            if (string.Equals(_selectedSubjectKey, target, StringComparison.OrdinalIgnoreCase))
+                CloseSubject();
+
+            CloseSubjectModals();
+        }
+        finally { _subjBusy = false; }
+    }
+
+    private async Task SendSubjectToFriendAsync(string friendUserId)
+    {
+        if (_subjBusy || _shareSubjectId is not int sid) return;
+        _subjBusy = true;
+        _subjActionErr = null;
+        try
+        {
+            var res = await MessagingSvc.SendMessageAsync(UserId, friendUserId, null, "subject", sid);
+            if (res.Ok) _sharedFriendIds.Add(friendUserId);
+            else _subjActionErr = "Could not send share right now.";
+        }
+        finally { _subjBusy = false; }
+    }
     private static int Percent(int done, int total) => total == 0 ? 0 : (int)Math.Round(done * 100.0 / total);
 
     public void Dispose() => _persistSub?.Dispose();

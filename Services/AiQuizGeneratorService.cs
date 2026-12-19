@@ -122,7 +122,7 @@ public sealed class AiQuizGeneratorService
 
         if (!string.IsNullOrWhiteSpace(cleanText))
         {
-            var safety = ContentSafetyFilter.CheckInput(cleanText);
+            var safety = ContentSafetyFilter.CheckInput(cleanText, isDocument: true);
             if (safety == SafetyOutcome.SupportiveAdultHelp)
                 return new(false, 0, "ai.err.unsafe", 0, Strings.Get("chat.safety.support", fallbackUiLang));
             if (safety == SafetyOutcome.Blocked)

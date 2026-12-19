@@ -30,6 +30,7 @@
     @if (!string.IsNullOrEmpty(_userId))
     {
         <ReviewerBrowser @rendermode="InteractiveServer"
+                         PendingJobId="@JobId"
                          UserId="@_userId"
                          Lang="@L.Lang"
                          OpenReviewerId="@OpenId"
@@ -38,6 +39,7 @@
 </div>
 
 @code {
+    [SupplyParameterFromQuery(Name = "job")] public string? JobId { get; set; }
     [SupplyParameterFromQuery(Name = "open")] public int? OpenId { get; set; }
     [SupplyParameterFromQuery(Name = "stream")] public string? StreamParam { get; set; }
 
@@ -59,7 +61,7 @@
             return;
         }
 
-        if (OpenId is null or <= 0)
+        if ((OpenId is null or <= 0) && string.IsNullOrWhiteSpace(JobId))
         {
             Nav.NavigateTo("/library", replace: true);
             return;

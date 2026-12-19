@@ -457,7 +457,7 @@ public sealed class ReviewerExportService
 
         if (!string.IsNullOrWhiteSpace(trimmedRaw))
         {
-            var safety = ContentSafetyFilter.CheckInput(trimmedRaw);
+            var safety = ContentSafetyFilter.CheckInput(trimmedRaw, isDocument: true);
             if (safety == SafetyOutcome.SupportiveAdultHelp)
                 return new(false, null, null, 0, 1, Strings.Get("chat.safety.support", lang));
             if (safety == SafetyOutcome.Blocked)

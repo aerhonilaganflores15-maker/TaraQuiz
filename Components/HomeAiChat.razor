@@ -7,6 +7,7 @@
 @inject ReviewerExportService RevSvc
 @inject IServiceScopeFactory ScopeFactory
 @inject NavigationManager Nav
+@inject ReviewerPendingStore PendingReviewers
 @inject IJSRuntime JS
 @implements IDisposable
 
@@ -838,15 +839,9 @@ else
             if (_selectedMode == "reviewer")
             {
                 var srcType = _pasteMode ? "Paste" : "Pdf";
-                var revRes = await RevSvc.GenerateFromNotesAsync(
+                var jobId = PendingReviewers.StartJob(
                     UserId, srcType, _subjectInput, _subjectInput, _extractedText, Lang, "detailed", _pdfImages);
-                if (!revRes.Ok || revRes.ReviewerId is null)
-                {
-                    _inlineError = revRes.Error ?? (IsPh ? "Hindi nagawa ang reviewer." : "Could not generate reviewer.");
-                    return;
-                }
-                // Direct-to-Reviewer route (Part 6 renders skeleton shimmer -> live streaming)
-                Nav.NavigateTo($"/reviewers?open={revRes.ReviewerId}&stream=1");
+                Nav.NavigateTo($"/reviewers?job={jobId}");
                 return;
             }
 

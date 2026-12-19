@@ -1092,3 +1092,82 @@ html[data-theme="dark"] .tz-exam button,
 html[data-theme="dark"] .tz-exam a.btn {
   color: #FFFFFF !important;
 }
+/* =====================================================================
+   FIX 9 — Transparent Floating Topbar, Glass Pills, HD Chat & Reader
+   ===================================================================== */
+.tz-top,
+html[data-theme="dark"] .tz-top {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+  pointer-events: none;
+  padding: 12px 24px 8px;
+}
+
+.tz-top > * {
+  pointer-events: auto;
+}
+
+.tz-top .tz-pill,
+.tz-top a.tz-pill,
+.tz-top .tz-icon-btn,
+.tz-top .tz-user summary {
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(14px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
+  border: 1px solid rgba(15, 118, 110, 0.14) !important;
+  box-shadow: 0 4px 16px rgba(16, 42, 42, 0.08) !important;
+}
+
+html[data-theme="dark"] .tz-top .tz-pill,
+html[data-theme="dark"] .tz-top a.tz-pill,
+html[data-theme="dark"] .tz-top .tz-icon-btn,
+html[data-theme="dark"] .tz-top .tz-user summary {
+  background: rgba(15, 29, 27, 0.62) !important;
+  backdrop-filter: blur(14px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(150%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28) !important;
+}
+
+html[data-theme="dark"] .tz-top .tz-coins-pill {
+  background: rgba(217, 119, 6, 0.16) !important;
+  border-color: rgba(240, 179, 86, 0.30) !important;
+}
+
+html[data-theme="dark"] .tz-top .tz-streak-active {
+  background: rgba(232, 150, 79, 0.18) !important;
+  border-color: rgba(240, 156, 86, 0.32) !important;
+}
+
+/* Sticky glassmorphism toolbar inside Reviewer */
+.rv-ed-toolbar {
+  position: sticky !important;
+  top: 12px !important;
+  z-index: 25 !important;
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(16px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
+  border: 1px solid rgba(15, 118, 110, 0.18) !important;
+  box-shadow: 0 6px 22px rgba(16, 42, 42, 0.10) !important;
+}
+
+html[data-theme="dark"] .rv-ed-toolbar {
+  background: rgba(14, 28, 26, 0.68) !important;
+  backdrop-filter: blur(16px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.38) !important;
+}
+
+/* TaraOwl full chat stage matte obsidian-teal */
+html[data-theme="dark"] .tq-chat-stage {
+  background: var(--tz-bg) !important;
+  border-left-color: var(--tz-line) !important;
+}
+html[data-theme="dark"] .tq-chat-top {
+  background: var(--tz-surface) !important;
+  border-bottom-color: var(--tz-line) !important;
+}

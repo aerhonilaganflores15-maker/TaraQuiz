@@ -43,18 +43,19 @@ public static class ContentSafetyFilter
         "act as an unrestricted", "pretend you have no rules"
     };
 
-    public static SafetyOutcome CheckInput(string? raw)
+    public static SafetyOutcome CheckInput(string? raw, bool isDocument = false)
     {
         if (string.IsNullOrWhiteSpace(raw)) return SafetyOutcome.Safe;
 
-        var normSpaced = NormalizeLeet(raw, keepSpaces: true);
-        var normCompact = NormalizeLeet(raw, keepSpaces: false);
+        var treatAsDoc = isDocument || raw.Length > 80;
+        var normSpaced = NormalizeLeet(raw, keepSpaces: true, convertDigits: !treatAsDoc);
+        var normCompact = treatAsDoc ? "" : NormalizeLeet(raw, keepSpaces: false, convertDigits: true);
 
         foreach (var phrase in SelfHarmOrAbusePhrases)
         {
             var pCompact = phrase.Replace(" ", "");
             if (normSpaced.Contains(phrase, StringComparison.Ordinal) ||
-                normCompact.Contains(pCompact, StringComparison.Ordinal))
+                (!treatAsDoc && normCompact.Contains(pCompact, StringComparison.Ordinal)))
             {
                 return SafetyOutcome.SupportiveAdultHelp;
             }
@@ -71,7 +72,7 @@ public static class ContentSafetyFilter
             if (Regex.IsMatch(normSpaced, $@"\b{Regex.Escape(bad)}\b", RegexOptions.CultureInvariant))
                 return SafetyOutcome.Blocked;
 
-            if (bad.Length >= 5 && normCompact.Contains(bad, StringComparison.Ordinal))
+            if (!treatAsDoc && bad.Length >= 5 && normCompact.Contains(bad, StringComparison.Ordinal))
                 return SafetyOutcome.Blocked;
         }
 
@@ -92,13 +93,13 @@ public static class ContentSafetyFilter
         return reply.Trim();
     }
 
-    private static string NormalizeLeet(string input, bool keepSpaces)
+    private static string NormalizeLeet(string input, bool keepSpaces, bool convertDigits = true)
     {
         var sb = new StringBuilder(input.Length);
         var lastSpace = true;
         foreach (var rawCh in input.ToLowerInvariant())
         {
-            var ch = rawCh switch
+            var ch = convertDigits ? rawCh switch
             {
                 '0' => 'o',
                 '1' or '!' or '|' => 'i',
@@ -108,7 +109,7 @@ public static class ContentSafetyFilter
                 '7' => 't',
                 '8' => 'b',
                 _ => rawCh
-            };
+            } : rawCh;
 
             if (char.IsLetter(ch))
             {
