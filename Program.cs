@@ -51,6 +51,7 @@ builder.Services.AddScoped<QuizService>(); // quizzes: Library and Create
 builder.Services.AddScoped<QuizEditService>();
 builder.Services.AddScoped<ReviewerExportService>();
 builder.Services.AddSingleton<ReviewerPendingStore>();
+builder.Services.AddSingleton<UndoDeleteService>();
 builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<ProgressService>();
 

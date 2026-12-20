@@ -10,6 +10,7 @@
 @inject PersistentComponentState ApplicationState
 @inject SocialService SocialSvc
 @inject StudyMessagingService MessagingSvc
+@inject UndoDeleteService UndoSvc
 @implements IDisposable
 
 <style>
@@ -953,25 +954,36 @@ else
         }
     }
 
-    private async Task ConfirmDeleteAsync(int quizId)
+    private Task ConfirmDeleteAsync(int quizId)
     {
-        if (_deleting) return;
-        _deleting = true;
-        try
-        {
-            if (await Quizzes.DeleteAsync(UserId, quizId))
+        var idx = _items.FindIndex(i => i.Id == quizId);
+        if (idx < 0) return Task.CompletedTask;
+        var removed = _items[idx];
+        var hadDone = _done.TryGetValue(quizId, out var doneSummary);
+
+        _items.RemoveAt(idx);
+        _done.Remove(quizId);
+        _confirmDeleteId = null;
+        _menuOpenId = null;
+        if (SelectedSubject is null) _selectedSubjectKey = null;
+
+        UndoSvc.Queue(
+            UserId,
+            removed.Title,
+            commitAsync: () => Quizzes.DeleteAsync(UserId, quizId),
+            onUndoAsync: async () =>
             {
-                _items.RemoveAll(i => i.Id == quizId);
-                _done.Remove(quizId);
-                _confirmDeleteId = null;
-                _menuOpenId = null;
-                if (SelectedSubject is null) _selectedSubjectKey = null;
-            }
-        }
-        finally
-        {
-            _deleting = false;
-        }
+                await InvokeAsync(() =>
+                {
+                    var insertAt = Math.Clamp(idx, 0, _items.Count);
+                    _items.Insert(insertAt, removed);
+                    if (hadDone && doneSummary is not null)
+                        _done[quizId] = doneSummary;
+                    StateHasChanged();
+                });
+            });
+
+        return Task.CompletedTask;
     }
 
     private RenderFragment RenderStatusRing(int pct, bool isDone) => __builder =>
@@ -1232,44 +1244,56 @@ else
         finally { _subjBusy = false; }
     }
 
-    private async Task ConfirmDeleteSubjectAsync()
+    private Task ConfirmDeleteSubjectAsync()
     {
-        if (_subjBusy || string.IsNullOrWhiteSpace(_deleteSubjTarget)) return;
+        if (_subjBusy || string.IsNullOrWhiteSpace(_deleteSubjTarget)) return Task.CompletedTask;
         var target = _deleteSubjTarget.Trim();
-        _subjBusy = true;
-        try
-        {
-            var quizIds = _items
-                .Where(i => string.Equals((i.SubjectName ?? "").Trim(), target, StringComparison.OrdinalIgnoreCase))
-                .Select(i => i.Id)
-                .ToList();
-            foreach (var qid in quizIds)
-                await Quizzes.DeleteAsync(UserId, qid);
 
-            using var scope = ScopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var revs = await db.StudyReviewers
-                .Where(r => r.UserId == UserId && r.SubjectName.ToLower() == target.ToLower())
-                .ToListAsync();
-            if (revs.Count > 0)
+        var backupItems = _items
+            .Where(i => string.Equals((i.SubjectName ?? "").Trim(), target, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var backupRevSubjs = _reviewerSubjects
+            .Where(r => string.Equals(r.SubjectName.Trim(), target, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var quizIds = backupItems.Select(i => i.Id).ToList();
+
+        _items.RemoveAll(i => string.Equals((i.SubjectName ?? "").Trim(), target, StringComparison.OrdinalIgnoreCase));
+        _reviewerSubjects.RemoveAll(r => string.Equals(r.SubjectName.Trim(), target, StringComparison.OrdinalIgnoreCase));
+
+        if (string.Equals(_selectedSubjectKey, target, StringComparison.OrdinalIgnoreCase))
+            CloseSubject();
+        CloseSubjectModals();
+
+        UndoSvc.Queue(
+            UserId,
+            target,
+            commitAsync: async () =>
             {
-                db.StudyReviewers.RemoveRange(revs);
-                await db.SaveChangesAsync();
-            }
+                foreach (var qid in quizIds)
+                    await Quizzes.DeleteAsync(UserId, qid);
 
-            _items = await Quizzes.GetLibraryAsync(UserId);
-            _reviewerSubjects = await db.StudyReviewers.AsNoTracking()
-                .Where(r => r.UserId == UserId && !string.IsNullOrWhiteSpace(r.SubjectName))
-                .GroupBy(r => r.SubjectName)
-                .Select(g => new ReviewerSubjectSummary(g.Key, null, g.Count()))
-                .ToListAsync();
+                using var scope = ScopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var revs = await db.StudyReviewers
+                    .Where(r => r.UserId == UserId && r.SubjectName.ToLower() == target.ToLower())
+                    .ToListAsync();
+                if (revs.Count > 0)
+                {
+                    db.StudyReviewers.RemoveRange(revs);
+                    await db.SaveChangesAsync();
+                }
+            },
+            onUndoAsync: async () =>
+            {
+                await InvokeAsync(() =>
+                {
+                    _items.AddRange(backupItems);
+                    _reviewerSubjects.AddRange(backupRevSubjs);
+                    StateHasChanged();
+                });
+            });
 
-            if (string.Equals(_selectedSubjectKey, target, StringComparison.OrdinalIgnoreCase))
-                CloseSubject();
-
-            CloseSubjectModals();
-        }
-        finally { _subjBusy = false; }
+        return Task.CompletedTask;
     }
 
     private async Task SendSubjectToFriendAsync(string friendUserId)

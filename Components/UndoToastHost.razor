@@ -1,0 +1,212 @@
+@using global::TaraQuiz.Services
+@inject UndoDeleteService UndoSvc
+@implements IDisposable
+
+@if (_visible.Count > 0)
+{
+    <div class="tq-undo-stack" role="status" aria-live="polite">
+        @foreach (var item in _visible)
+        {
+            <div @key="item.Id" class="tq-undo-toast">
+                <div class="tq-undo-ico" aria-hidden="true">
+                    <TaraIcon Name="trash" Size="15" />
+                </div>
+                <div class="tq-undo-copy">
+                    <b class="tq-undo-title">@item.ActionText "@item.Label"</b>
+                    <small class="tq-undo-sub tz-num">
+                        @(item.Committing
+                            ? (IsPh ? "Binubura..." : "Removing...")
+                            : (IsPh ? $"Mabubura sa {item.SecondsLeft}s" : $"Removing in {item.SecondsLeft}s"))
+                    </small>
+                </div>
+                <button type="button"
+                        class="tq-undo-btn"
+                        disabled="@item.Committing"
+                        @onclick="() => UndoAsync(item.Id)">
+                    @(IsPh ? "I-undo" : "Undo")
+                </button>
+                <div class="tq-undo-bar" aria-hidden="true">
+                    <div class="tq-undo-bar-fill" style="animation-duration:@(item.DurationSeconds)s;"></div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<style>
+    .tq-undo-stack {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        width: min(440px, calc(100vw - 24px));
+        pointer-events: none;
+    }
+
+    .tq-undo-toast {
+        position: relative;
+        overflow: hidden;
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px 15px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: blur(16px) saturate(150%);
+        -webkit-backdrop-filter: blur(16px) saturate(150%);
+        border: 1px solid rgba(15, 118, 110, 0.22);
+        box-shadow: 0 14px 36px rgba(16, 42, 42, 0.18);
+        color: #102a2a;
+        animation: tqUndoIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html[data-theme="dark"] .tq-undo-toast {
+        background: rgba(15, 29, 27, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48);
+        color: #F5F7F7;
+    }
+
+    .tq-undo-ico {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        background: rgba(239, 68, 68, 0.12);
+        color: #dc2626;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+    }
+
+    html[data-theme="dark"] .tq-undo-ico {
+        background: rgba(248, 113, 113, 0.16);
+        color: #fca5a5;
+    }
+
+    .tq-undo-copy {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+    }
+
+    .tq-undo-title {
+        font-size: 0.88rem;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .tq-undo-sub {
+        font-size: 0.77rem;
+        font-weight: 600;
+        color: #64748b;
+    }
+
+    html[data-theme="dark"] .tq-undo-sub {
+        color: #BAC7C4;
+    }
+
+    .tq-undo-btn {
+        border: 1px solid rgba(15, 118, 110, 0.35);
+        background: #0f766e;
+        color: #ffffff;
+        font: inherit;
+        font-size: 0.82rem;
+        font-weight: 800;
+        padding: 7px 14px;
+        border-radius: 9px;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: transform 0.14s ease, filter 0.14s ease;
+    }
+
+    .tq-undo-btn:hover:not(:disabled) {
+        transform: translateY(-1px);
+        filter: brightness(1.08);
+    }
+
+    .tq-undo-btn:disabled {
+        opacity: 0.6;
+        cursor: default;
+    }
+
+    .tq-undo-bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 3px;
+        background: rgba(15, 118, 110, 0.14);
+    }
+
+    html[data-theme="dark"] .tq-undo-bar {
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    .tq-undo-bar-fill {
+        height: 100%;
+        width: 100%;
+        background: #14b8a6;
+        transform-origin: left center;
+        animation: tqUndoDrain linear forwards;
+    }
+
+    @@keyframes tqUndoIn {
+        from { opacity: 0; transform: translateY(10px) scale(0.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @@keyframes tqUndoDrain {
+        from { transform: scaleX(1); }
+        to { transform: scaleX(0); }
+    }
+</style>
+
+@code {
+    [Parameter] public string UserId { get; set; } = "";
+    [Parameter] public string Lang { get; set; } = "en";
+
+    private IReadOnlyList<UndoDeleteItem> _visible = Array.Empty<UndoDeleteItem>();
+    private bool IsPh => Lang == "ph";
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        UndoSvc.OnChanged += HandleChanged;
+        Refresh();
+    }
+
+    protected override void OnParametersSet() => Refresh();
+
+    private void Refresh()
+    {
+        _visible = UndoSvc.GetForUser(UserId);
+    }
+
+    private void HandleChanged()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            Refresh();
+            StateHasChanged();
+        });
+    }
+
+    private Task UndoAsync(Guid id) => UndoSvc.UndoAsync(id);
+
+    public void Dispose()
+    {
+        _disposed = true;
+        UndoSvc.OnChanged -= HandleChanged;
+    }
+}

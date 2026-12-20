@@ -3,6 +3,7 @@
 @using System.Text.RegularExpressions
 @using global::TaraQuiz.Services
 @inject ReviewerPendingStore PendingReviewers
+@inject UndoDeleteService UndoSvc
 @inject ReviewerExportService ReviewerExporter
 @inject QuizService Quizzes
 @inject ProgressService ProgressSvc
@@ -726,16 +727,7 @@ else
         </div>
     </div>
 }
-@if (_pendingDeleteId is not null)
-{
-    <div class="rv-undo-toast" role="status" aria-live="polite">
-        <TaraIcon Name="trash" Size="15" />
-        <span class="tz-num">@(IsPh ? $"Buburahin sa {_undoSecondsLeft}s..." : $"Deleting in {_undoSecondsLeft}s...")</span>
-        <button type="button" class="rv-undo-btn" @onclick="UndoPendingDelete">
-            @(IsPh ? "I-undo" : "Undo")
-        </button>
-    </div>
-}
+
 @if (_editTarget is not null)
 {
     <div class="rv-modal-bg edit-modal" @onclick="CloseEditModal" role="dialog" aria-modal="true" aria-label="@Tr("rev.edit.meta")">
@@ -1264,58 +1256,43 @@ else
             await OpenEditModalAsync(summary);
     }
 
-    private int _undoSecondsLeft;
+    private Guid? _readerDeleteToastId;
 
     private void QueueDeleteFromReader()
     {
-        if (_openReviewer is null) return;
-        _undoCts?.Cancel();
-        _pendingDeleteId = _openReviewer.Id;
-        _pendingDeleteTitle = _openReviewer.Title;
-        _pendingDeleteSubject = _openReviewer.SubjectName ?? "";
-        _undoSecondsLeft = 5;
+        if (_openReviewer is null || _readerDeleteToastId is not null) return;
+        var reviewerId = _openReviewer.Id;
+        var title = _openReviewer.Title;
+        var subj = _openReviewer.SubjectName ?? "";
 
-        var cts = new System.Threading.CancellationTokenSource();
-        _undoCts = cts;
-        var deleteId = _pendingDeleteId.Value;
-        var subj = _pendingDeleteSubject;
-        _ = RunDelayedDeleteAsync(deleteId, subj, cts.Token);
-    }
-
-    private async Task RunDelayedDeleteAsync(int reviewerId, string subj, System.Threading.CancellationToken ct)
-    {
-        try
-        {
-            for (var s = 5; s > 0; s--)
+        _readerDeleteToastId = UndoSvc.Queue(
+            UserId,
+            title,
+            commitAsync: async () =>
             {
-                await InvokeAsync(() => { _undoSecondsLeft = s; StateHasChanged(); });
-                await Task.Delay(1000, ct);
-            }
-            if (ct.IsCancellationRequested || _disposed) return;
-
-            StopStudyTimer();
-            await ReviewerExporter.DeleteAsync(UserId, reviewerId);
-            _items.RemoveAll(i => i.Id == reviewerId);
-            _pendingDeleteId = null;
-            _openReviewer = null;
-
-            await InvokeAsync(() =>
+                await ReviewerExporter.DeleteAsync(UserId, reviewerId);
+            },
+            onUndoAsync: () =>
             {
-                var dest = string.IsNullOrWhiteSpace(subj)
-                    ? "/library"
-                    : $"/library?subject={Uri.EscapeDataString(subj)}&tab=reviewers";
-                Nav.NavigateTo(dest);
-            });
-        }
-        catch (TaskCanceledException) { }
-    }
-
-    private void UndoPendingDelete()
-    {
-        _undoCts?.Cancel();
-        _pendingDeleteId = null;
-        _undoSecondsLeft = 0;
-        StateHasChanged();
+                _readerDeleteToastId = null;
+                return Task.CompletedTask;
+            },
+            onCommittedAsync: async () =>
+            {
+                _readerDeleteToastId = null;
+                if (_disposed) return;
+                await InvokeAsync(() =>
+                {
+                    StopStudyTimer();
+                    _items.RemoveAll(i => i.Id == reviewerId);
+                    _openReviewer = null;
+                    var dest = string.IsNullOrWhiteSpace(subj)
+                        ? "/library"
+                        : $"/library?subject={Uri.EscapeDataString(subj)}&tab=reviewers";
+                    Nav.NavigateTo(dest);
+                });
+            },
+            actionText: IsPh ? "Buburahin ang" : "Deleting");
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -1457,26 +1434,33 @@ else
         }
     }
 
-    private async Task ConfirmDeleteAsync(int reviewerId)
+    private Task ConfirmDeleteAsync(int reviewerId)
     {
-        if (_deleting) return;
-        _deleting = true;
-        try
-        {
-            if (await ReviewerExporter.DeleteAsync(UserId, reviewerId))
+        var idx = _items.FindIndex(i => i.Id == reviewerId);
+        if (idx < 0) return Task.CompletedTask;
+        var removed = _items[idx];
+        _items.RemoveAt(idx);
+        _confirmDeleteId = null;
+        _menuOpenId = null;
+        if (SelectedSubject is null) _selectedSubjectKey = null;
+
+        UndoSvc.Queue(
+            UserId,
+            removed.Title,
+            commitAsync: () => ReviewerExporter.DeleteAsync(UserId, reviewerId),
+            onUndoAsync: async () =>
             {
-                _items.RemoveAll(i => i.Id == reviewerId);
-                _confirmDeleteId = null;
-                _menuOpenId = null;
-                _toastError = false;
-                _toastMsg = Tr("rev.deleted");
-                if (SelectedSubject is null) _selectedSubjectKey = null;
-            }
-        }
-        finally
-        {
-            _deleting = false;
-        }
+                if (_disposed) return;
+                await InvokeAsync(() =>
+                {
+                    var insertAt = Math.Clamp(idx, 0, _items.Count);
+                    _items.Insert(insertAt, removed);
+                    StateHasChanged();
+                });
+            },
+            actionText: IsPh ? "Buburahin ang" : "Deleting");
+
+        return Task.CompletedTask;
     }
 
     private RenderFragment RenderReviewerRow(SavedReviewerSummary item, bool showContext) => __builder =>
