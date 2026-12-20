@@ -860,7 +860,7 @@ else
                     .ToList();
                 var revCount = revMap.TryGetValue(g.Key, out var rv) ? rv.Count : 0;
                 if (revCount > 0) revMap.Remove(g.Key);
-                return new SubjectGroup(g.Key, g.Key, color, topics, topics.SelectMany(t => t.Quizzes).ToList(), revCount);
+                return new SubjectGroup(g.Key, g.Key, color, topics, topics.SelectMany(t => t.Items).ToList(), revCount);
             })
             .ToList();
 

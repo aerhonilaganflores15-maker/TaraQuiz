@@ -1776,34 +1776,49 @@ else
     private string BuildClue(int extra)
     {
         var answer = (Current.Choices.FirstOrDefault(c => c.IsCorrect)?.Text ?? "").Trim();
+        var answerWords = answer.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var typedWords = (_typed ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var trailingSpace = (_typed ?? "").EndsWith(' ');
+
         var sb = new StringBuilder();
-        var pos = 0;
         var toReveal = extra;
-        foreach (var ch in answer)
+
+        for (var wi = 0; wi < answerWords.Length; wi++)
         {
-            if (char.IsLetterOrDigit(ch))
+            if (wi > 0) sb.Append(' ');
+            var word = answerWords[wi];
+
+            // Auto-reveal any word the student has typed accurately (updates live & on Space!)
+            var wordCompleted = wi < typedWords.Length && (wi < typedWords.Length - 1 || trailingSpace || typedWords[wi].Length >= word.Length);
+            var wordMatched = wordCompleted && string.Equals(Norm(typedWords[wi]), Norm(word), StringComparison.OrdinalIgnoreCase);
+
+            var pos = 0;
+            foreach (var ch in word)
             {
-                if (pos == 0)
+                if (wordMatched || !char.IsLetterOrDigit(ch))
                 {
                     sb.Append(ch);
+                    if (ch == '-') pos = 0;
+                }
+                else if (pos == 0)
+                {
+                    sb.Append(ch);
+                    pos++;
                 }
                 else if (toReveal > 0)
                 {
                     sb.Append(ch);
                     toReveal--;
+                    pos++;
                 }
                 else
                 {
                     sb.Append('_');
+                    pos++;
                 }
-                pos++;
-            }
-            else
-            {
-                sb.Append(ch);
-                if (char.IsWhiteSpace(ch) || ch == '-') pos = 0;
             }
         }
+
         return sb.ToString();
     }
 

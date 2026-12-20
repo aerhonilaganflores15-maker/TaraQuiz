@@ -10,6 +10,7 @@
 @inject ReviewerPendingStore PendingReviewers
 @inject TaraTutorService TutorSvc
 @inject IJSRuntime JS
+@inject UndoDeleteService UndoSvc
 @implements IDisposable
 
 <InputFile id="@_fileInputId"
@@ -105,20 +106,29 @@
                     @foreach (var rj in recentJobs)
                     {
                         var isRun = rj.Status == "running";
-                        <button type="button" class="hc-recent-card @(isRun ? "running" : "")" @onclick="() => OpenRecentJobAsync(rj.JobId)">
-                            <span class="hc-recent-ico">
-                                @if (isRun) { <span class="hc-spin light"></span> }
-                                else { <TaraIcon Name="chat" Size="16" /> }
-                            </span>
-                            <div class="hc-recent-meta">
-                                <b>@rj.SubjectName</b>
-                                <small>
-                                    @(isRun
-                                        ? $"Generating {rj.CompletedTopics}/{(rj.TotalTopics > 0 ? rj.TotalTopics : rj.CompletedTopics)}…"
-                                        : $"{rj.CompletedTopics} topics · {rj.TotalQuestionsCreated} Qs · {RelTime(rj.CreatedUtc)}")
-                                </small>
-                            </div>
-                        </button>
+                        <div class="hc-recent-item">
+                            <button type="button" class="hc-recent-card @(isRun ? "running" : "")" @onclick="() => OpenRecentJobAsync(rj.JobId)">
+                                <span class="hc-recent-ico">
+                                    @if (isRun) { <span class="hc-spin light"></span> }
+                                    else { <TaraIcon Name="chat" Size="16" /> }
+                                </span>
+                                <div class="hc-recent-meta">
+                                    <b>@rj.SubjectName</b>
+                                    <small>
+                                        @(isRun
+                                            ? $"Generating {rj.CompletedTopics}/{(rj.TotalTopics > 0 ? rj.TotalTopics : rj.CompletedTopics)}…"
+                                            : $"{rj.CompletedTopics} topics · {rj.TotalQuestionsCreated} Qs · {RelTime(rj.CreatedUtc)}")
+                                    </small>
+                                </div>
+                            </button>
+                            <button type="button"
+                                    class="hc-recent-del"
+                                    title="Delete chat"
+                                    aria-label="Delete chat"
+                                    @onclick="() => DeleteRecentJob(rj)">
+                                <TaraIcon Name="trash" Size="14" />
+                            </button>
+                        </div>
                     }
                     @foreach (var rt in recentTutors)
                     {
@@ -641,6 +651,16 @@ else
     .hc-recent-meta { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
     .hc-recent-meta b { font-size: 0.86rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .hc-recent-meta small { font-size: 0.74rem; color: var(--tz-muted); font-weight: 600; }
+    .hc-recent-item { position: relative; }
+    .hc-recent-item .hc-recent-card { padding-right: 36px; }
+    .hc-recent-del {
+        position: absolute; top: 50%; right: 8px; transform: translateY(-50%);
+        width: 26px; height: 26px; border-radius: 8px; border: 0;
+        background: transparent; color: var(--tz-muted); cursor: pointer;
+        display: grid; place-items: center; opacity: 0.7;
+        transition: background-color 0.15s, color 0.15s, opacity 0.15s;
+    }
+    .hc-recent-del:hover { background: var(--tz-danger-soft); color: var(--tz-danger); opacity: 1; }
     .hc-aura.r2 { animation-delay: 1.1s; }
     .hc-kinetic { text-align: center; animation: hc-word-swap 0.45s cubic-bezier(.22,1,.36,1); }
     .hc-kinetic small { display: block; font-size: 0.86rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tz-muted); }
@@ -778,6 +798,7 @@ else
         }
         await RefreshUsageAsync();
         await LoadUserSubjectsAsync();
+        await QuizEngine.GetRecentJobsAsync(UserId, 12);
     }
     
     private void OnEngineJobChanged(string uid)
@@ -978,7 +999,7 @@ else
 
     private async Task AttachToJobAsync(string jobId)
     {
-        var job = QuizEngine.GetJob(jobId, UserId);
+        var job = await QuizEngine.GetJobAsync(jobId, UserId);
         if (job is null) return;
 
         StopPolling();
@@ -1181,6 +1202,21 @@ else
         _lastJobParam = jobId;
         Nav.NavigateTo($"/home?job={jobId}", replace: true);
         return AttachToJobAsync(jobId);
+    }
+
+    private void DeleteRecentJob(UniversalQuizJob job)
+    {
+        if (string.IsNullOrWhiteSpace(UserId)) return;
+        QuizEngine.RemoveJobInMemory(job.JobId, UserId);
+        UndoSvc.Queue(
+            UserId,
+            job.SubjectName,
+            commitAsync: () => QuizEngine.DeleteJobAsync(UserId, job.JobId),
+            onUndoAsync: () =>
+            {
+                QuizEngine.RestoreJobInMemory(job);
+                return InvokeAsync(StateHasChanged);
+            });
     }
 
     private void CloseInlineStudio()

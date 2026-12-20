@@ -896,7 +896,7 @@ public sealed class ReviewerExportService
             ? """
               STUDY STYLE — DETAILED STUDY GUIDE (COMPLETE, CHRONOLOGICAL & STUDENT-FRIENDLY):
               - Organize sections in the EXACT chronological order of the handout from start to finish (never scramble topics, split one heading into duplicate sections, or repeat an earlier section).
-              - Give thorough, crystal-clear, student-friendly explanations: explain WHY each concept/formula exists, HOW it works step-by-step, common pitfalls to avoid, and intuitive mental models instead of dry textbook copy-pasting.
+              - Apply Hierarchical Summarization + Bloom's Taxonomy: clearly separate headings, subheadings, **Key Terms**, bullet lists, and comparisons. Explain **WHY** and **HOW** each concept/formula works step-by-step (not just "What"), common pitfalls to avoid, and end each major section with a crisp 2–3 sentence Key Takeaways summary.
               - Open with crisp, high-signal overview takeaways (Key Points style) so the student immediately sees the big picture before diving into sections.
               - Put ALL code snippets, shell commands, queries, AND math/science formulas as clean text wrapped inside inline backticks or fenced code blocks (```javascript ... ``` / ```csharp ... ``` / ``` ... ```) — never refer to text/code screenshots. Explain every formula's variables/units + include a short worked example.
               - Add a clear plain-language walkthrough bullet ONLY for genuine visual diagrams/figures (e.g., architecture, flowcharts, embedded vs normalized data-model diagrams).

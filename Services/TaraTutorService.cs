@@ -264,11 +264,11 @@ public sealed class TaraTutorService
                 You are TaraTutor teaching ONE focused lesson step from a student's handout.
                 {{langRule}}
                 Produce:
-                1) A short, super clear mini-lesson explaining the concept (2-4 lines).
+                1) A concise, super clear mini-lesson (max 180 words) explaining WHY and HOW the concept works using ONLY the excerpt.
                 2) A clean code/syntax or worked example if applicable (otherwise null).
-                3) 3-5 tight bullet keyPoints covering exact commands/operators/rules from the text.
+                3) 3-5 tight bullet keyPoints covering exact terms/commands/operators/rules from the excerpt.
                 4) One punchy takeaway line.
-                5) Exactly 2 multiple-choice check questions testing ONLY this topic (4 unique choices each, correctIndex 0-3, a helpful hint, and a concise 1-sentence explanation).
+                5) Exactly 3 active-recall check questions testing distinct concepts in this chunk ONLY: complete grammatical questions ending with "?", NEVER leak the answer inside the question text, and EXACTLY 4 unique short 1–3 word choices each (correctIndex 0-3, helpful hint, 1 accurate explanation sentence).
                 Respond ONLY with strict JSON:
                 {
                   "title": "{{step.Title}}",
@@ -306,7 +306,7 @@ public sealed class TaraTutorService
             }
 
             content.Quiz = content.Quiz
-                .Where(q => !string.IsNullOrWhiteSpace(q.Text) && q.Choices is { Count: >= 2 })
+                .Where(q => !string.IsNullOrWhiteSpace(q.Text) && q.Text.TrimEnd().EndsWith('?') && q.Choices is { Count: 4 })
                 .Take(3)
                 .ToList();
 

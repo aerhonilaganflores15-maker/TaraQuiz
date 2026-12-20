@@ -28,6 +28,7 @@ public sealed record LiveTopicNode(int QuizId, int OrderIndex, string Title, int
 public sealed class UniversalQuizJob
 {
     private readonly object _lock = new();
+    internal SemaphoreSlim PersistLock { get; } = new(1, 1);
     public string JobId { get; init; } = "";
     public string UserId { get; init; } = "";
     public string SubjectName { get; set; } = "Study Notes";
@@ -69,6 +70,8 @@ public sealed class UniversalQuizEngine
     private readonly LibraryRefreshService _refresh;
     private readonly ConcurrentDictionary<string, UniversalQuizJob> _jobs = new();
 
+    private const string RecentChatProvider = "taraquiz-chat";
+    private readonly ConcurrentDictionary<string, byte> _hydratedUsers = new(StringComparer.Ordinal);
     public event Action<string>? OnJobChanged;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -91,7 +94,6 @@ public sealed class UniversalQuizEngine
 
     public UniversalQuizJob? GetJob(string jobId, string? userId)
     {
-        CleanupExpired();
         if (string.IsNullOrWhiteSpace(jobId)) return null;
         if (!_jobs.TryGetValue(jobId, out var job)) return null;
         if (!string.IsNullOrWhiteSpace(job.UserId) && !string.Equals(job.UserId, userId, StringComparison.Ordinal))
@@ -99,15 +101,167 @@ public sealed class UniversalQuizEngine
         return job;
     }
 
+    public async Task<UniversalQuizJob?> GetJobAsync(string jobId, string? userId)
+    {
+        await HydrateUserJobsAsync(userId);
+        return GetJob(jobId, userId);
+    }
+
     public List<UniversalQuizJob> GetRecentJobs(string? userId, int take = 10)
     {
-        CleanupExpired();
         if (string.IsNullOrWhiteSpace(userId)) return new();
         return _jobs.Values
             .Where(j => string.Equals(j.UserId, userId, StringComparison.Ordinal))
             .OrderByDescending(j => j.CreatedUtc)
             .Take(take)
             .ToList();
+    }
+
+    public async Task<List<UniversalQuizJob>> GetRecentJobsAsync(string? userId, int take = 12)
+    {
+        await HydrateUserJobsAsync(userId);
+        return GetRecentJobs(userId, take);
+    }
+
+    public async Task DeleteJobAsync(string userId, string jobId)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(jobId)) return;
+        _jobs.TryRemove(jobId, out _);
+        try
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.AiJobs
+                .Where(a => a.Provider == RecentChatProvider && a.Model == jobId && a.CreatedByUserId == userId)
+                .ExecuteDeleteAsync();
+        }
+        catch { }
+        SignalJob(userId);
+    }
+
+    public void RestoreJobInMemory(UniversalQuizJob job)
+    {
+        _jobs[job.JobId] = job;
+        SignalJob(job.UserId);
+    }
+
+    public void RemoveJobInMemory(string jobId, string userId)
+    {
+        _jobs.TryRemove(jobId, out _);
+        SignalJob(userId);
+    }
+
+    private async Task HydrateUserJobsAsync(string? userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return;
+        if (!_hydratedUsers.TryAdd(userId, 1)) return;
+
+        try
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var rows = await db.AiJobs.AsNoTracking()
+                .Where(a => a.Provider == RecentChatProvider && a.CreatedByUserId == userId)
+                .OrderByDescending(a => a.CreatedAt)
+                .Take(30)
+                .ToListAsync();
+
+            foreach (var row in rows)
+            {
+                if (string.IsNullOrWhiteSpace(row.Model) || _jobs.ContainsKey(row.Model)) continue;
+                var snap = string.IsNullOrWhiteSpace(row.ResponseJson)
+                    ? null
+                    : JsonSerializer.Deserialize<PersistedChatSnapshot>(row.ResponseJson, JsonOpts);
+
+                var nodes = snap?.Nodes ?? new List<LiveTopicNode>();
+                // If server restarted while job was still "running", settle status cleanly
+                var status = row.Status == "running"
+                    ? (nodes.Count > 0 ? "completed" : "failed")
+                    : (string.IsNullOrWhiteSpace(row.Status) ? "completed" : row.Status);
+
+                var job = new UniversalQuizJob
+                {
+                    JobId = row.Model,
+                    UserId = userId,
+                    SubjectName = !string.IsNullOrWhiteSpace(snap?.SubjectName) ? snap!.SubjectName : (row.ProgressMessage ?? "Study Notes"),
+                    Status = status,
+                    Stage = "building",
+                    Error = snap?.Error,
+                    TotalTopics = snap?.TotalTopics > 0 ? snap.TotalTopics : nodes.Count,
+                    CreatedUtc = row.CreatedAt
+                };
+                foreach (var n in nodes.OrderBy(x => x.OrderIndex))
+                    job.AddNode(n, snap?.LatestQuestionPreview);
+                _jobs[job.JobId] = job;
+            }
+        }
+        catch
+        {
+            _hydratedUsers.TryRemove(userId, out _);
+        }
+    }
+
+    private async Task PersistJobAsync(UniversalQuizJob job)
+    {
+        if (string.IsNullOrWhiteSpace(job.UserId) || string.IsNullOrWhiteSpace(job.JobId)) return;
+        await job.PersistLock.WaitAsync();
+        try
+        {
+            // Skip if the user deleted this chat while generation was in flight
+            if (!_jobs.ContainsKey(job.JobId)) return;
+
+            var snap = new PersistedChatSnapshot
+            {
+                SubjectName = job.SubjectName,
+                TotalTopics = job.TotalTopics,
+                LatestQuestionPreview = job.LatestQuestionPreview,
+                Error = job.Error,
+                Nodes = job.GetNodesSnapshot()
+            };
+            var json = JsonSerializer.Serialize(snap);
+
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var existing = await db.AiJobs.FirstOrDefaultAsync(a =>
+                a.Provider == RecentChatProvider && a.Model == job.JobId && a.CreatedByUserId == job.UserId);
+
+            if (existing is null)
+            {
+                db.AiJobs.Add(new AiJob
+                {
+                    CreatedByUserId = job.UserId,
+                    Provider = RecentChatProvider,
+                    Model = job.JobId,
+                    Status = job.Status,
+                    ProgressMessage = Clamp(job.SubjectName, 200),
+                    RequestJson = "quiz",
+                    ResponseJson = json,
+                    CreatedAt = job.CreatedUtc
+                });
+            }
+            else
+            {
+                existing.Status = job.Status;
+                existing.ProgressMessage = Clamp(job.SubjectName, 200);
+                existing.ResponseJson = json;
+            }
+
+            await db.SaveChangesAsync();
+        }
+        catch { }
+        finally
+        {
+            job.PersistLock.Release();
+        }
+    }
+
+    private sealed class PersistedChatSnapshot
+    {
+        public string SubjectName { get; set; } = "";
+        public int TotalTopics { get; set; }
+        public string? LatestQuestionPreview { get; set; }
+        public string? Error { get; set; }
+        public List<LiveTopicNode> Nodes { get; set; } = new();
     }
 
     private void SignalJob(string userId)
@@ -207,7 +361,8 @@ public sealed class UniversalQuizEngine
     /// <summary>
     /// Background streaming quiz generator: NEVER tied to any page lifecycle.
     /// Keeps running even if the user navigates away, saves each topic with 1-based
-    /// chronological SortOrder on BOTH Topic and QuestionSet, and live-refreshes Sidebar & Library.
+    /// chronological SortOrder on BOTH Topic and QuestionSet, persists Recent Chats to MySQL,
+    /// and live-refreshes Sidebar & Library.
     /// </summary>
     public string StartStreamingGeneration(
         string userId,
@@ -233,6 +388,7 @@ public sealed class UniversalQuizEngine
 
         _jobs[jobId] = job;
         SignalJob(userId);
+        _ = Task.Run(() => PersistJobAsync(job));
         _ = Task.Run(() => RunStreamingJobAsync(job, rawText ?? "", fileName, lang, pdfImages, precomputedOutline));
         return jobId;
     }
@@ -255,6 +411,7 @@ public sealed class UniversalQuizEngine
                     ? "May hindi angkop na content sa handout."
                     : "Please remove inappropriate words or unsafe instructions.";
                 SignalJob(job.UserId);
+                await PersistJobAsync(job);
                 return;
             }
 
@@ -264,6 +421,7 @@ public sealed class UniversalQuizEngine
                 job.Status = "failed";
                 job.Error = "Not enough readable text found.";
                 SignalJob(job.UserId);
+                await PersistJobAsync(job);
                 return;
             }
 
@@ -283,6 +441,7 @@ public sealed class UniversalQuizEngine
             job.TotalTopics = plans.Count;
             job.Stage = "generating";
             SignalJob(job.UserId);
+            await PersistJobAsync(job);
 
             var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
             var languageLabel = isPh ? "Taglish/Filipino (keep technical terms, syntax & code exact)" : "English";
@@ -369,6 +528,7 @@ public sealed class UniversalQuizEngine
                     // Auto-refresh Sidebar MY SUBJECTS, Library, and Home Recent Chats immediately!
                     _refresh.Notify(job.UserId);
                     SignalJob(job.UserId);
+                    await PersistJobAsync(job);
                 }
                 finally
                 {
@@ -385,18 +545,21 @@ public sealed class UniversalQuizEngine
                     ? "Walang nabuong valid questions mula sa handout. Pakisubukan ulit."
                     : "Could not generate valid questions from this handout. Please try again.");
                 SignalJob(job.UserId);
+                await PersistJobAsync(job);
                 return;
             }
 
             job.Status = "completed";
             _refresh.Notify(job.UserId);
             SignalJob(job.UserId);
+            await PersistJobAsync(job);
         }
         catch (Exception ex)
         {
             job.Status = "failed";
             job.Error = Clamp(ex.Message, 200);
             SignalJob(job.UserId);
+            await PersistJobAsync(job);
         }
     }
 
@@ -411,36 +574,60 @@ public sealed class UniversalQuizEngine
         var collected = new List<QuestionInput>();
         var localSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var localAnsSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var localConceptSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? desc = null;
         string? lastErr = null;
 
         var source = topicSlice.Length > 7000 ? topicSlice[..7000] : topicSlice;
 
         var sys = $$"""
-            You are TaraQuiz's precision quiz creator. Works for ANY academic subject.
-            Follow the EXACT chronological order of the TOPIC EXCERPT (top to bottom).
+            You are TaraQuiz, a careful exam-quality quiz creator for any academic subject.
 
-            STRICT RULES:
-            1. ONE DEFINITION / CONCEPT / RULE = ONE QUESTION. Target around {{targetCount}} questions. Do NOT pad, repeat, or paraphrase the same fact twice.
-            2. Language: {{languageLabel}}.
-            3. Use ONLY facts inside the TOPIC EXCERPT. Zero outside trivia.
-            4. EVERY question MUST have EXACTLY 4 UNIQUE choices (NEVER 2, NEVER 3, NO True/False!).
-            5. CRITICAL — SHORT CHOICES (so Multiple Choice AND Identification mode both work cleanly):
-               - Put the definition, clue, scenario, or description inside "text".
-               - Every choice (correct answer AND all 3 distractors) MUST be ONLY 1 to 3 words (or 1 short code/operator/command token like "$set", "insertOne()", "1985", "Pro bono publico").
-               - STRICTLY FORBIDDEN: full sentences or long clauses as choices!
-            6. "correctIndex": integer 0 to 3.
-            7. "explanation": 1 crisp sentence explaining why (keep short for speed).
+            TASK
+            Create a high-quality multiple-choice quiz using ONLY the TOPIC EXCERPT.
+            Follow the concepts in the EXACT chronological order they appear in the excerpt.
 
-            Respond ONLY with strict JSON:
+            INPUTS
+            - Target question count: {{targetCount}}
+            - Output language: {{languageLabel}}
+
+            STEP 1 — CONCEPT EXTRACTION (put "concept" FIRST in each object)
+            1. Identify each distinct definition, concept, rule, operator, command, process, or explicit relationship in the excerpt, top to bottom.
+            2. Create AT MOST ONE question per distinct concept. Never test the same fact twice by rewording.
+            3. Aim for the target count, but NEVER pad. If the excerpt supports fewer distinct concepts, return fewer.
+            4. Preserve exact chronological order. Do not invent facts or use outside knowledge.
+
+            STEP 2 — QUESTION QUALITY
+            5. Every "text" MUST be a complete, natural, grammatical QUESTION ending with "?".
+               - FORBIDDEN: statements/fragments like "Human safety: protect public safety." or "Example: robotics automate bathing."
+            6. Each question must test ONE clear idea with ONE unambiguously correct answer supported explicitly by the excerpt.
+            7. NEVER include the correct answer (verbatim or exact key phrase) inside the question "text".
+            8. Vary question forms naturally (identify term from definition, choose a rule's result, distinguish related concepts, identify a process step).
+
+            STEP 3 — SHORT 1–3 WORD CHOICES (for seamless MC + Identification mode)
+            9. Every question MUST have EXACTLY 4 UNIQUE choices (NEVER 2, NEVER 3).
+            10. Every choice MUST be concise: 1–3 words (or 1 short code/operator/command/number token).
+            11. All 4 choices must be the SAME kind of thing and similar length/specificity (all terms, all commands, or all short outcomes).
+            12. Make distractors plausible using nearby concepts from the excerpt when possible — never synonyms, joke answers, "all of the above", "none of the above", or True/False.
+            13. Never make the correct choice noticeably longer or more detailed than distractors.
+
+            STEP 4 — ANSWER & EXPLANATION
+            14. "correctIndex": integer 0 to 3 pointing to the only correct choice.
+            15. "explanation": 1 crisp sentence in {{languageLabel}} grounded strictly in the excerpt.
+
+            SILENT SELF-CHECK BEFORE RETURNING:
+            - Chronological order, 1 concept = 1 question, no answer leakage, ends with "?", exactly 4 unique short choices, valid JSON only.
+
+            OUTPUT — STRICT JSON ONLY (no Markdown, no extra text):
             {
-              "description": "1 short sentence summary",
+              "description": "One short sentence summarizing the quiz.",
               "questions": [
                 {
-                  "text": "clear definition, clue, or scenario question?",
-                  "choices": ["Short term A", "Short term B", "Short term C", "Short term D"],
+                  "concept": "Short name of the exact concept from the excerpt",
+                  "text": "A clear, specific question ending with a question mark?",
+                  "choices": ["Choice A", "Choice B", "Choice C", "Choice D"],
                   "correctIndex": 0,
-                  "explanation": "1 concise sentence."
+                  "explanation": "One concise sentence grounded in the excerpt."
                 }
               ]
             }
@@ -461,7 +648,13 @@ public sealed class UniversalQuizEngine
                 foreach (var raw in parsed.Questions)
                 {
                     var qText = Clamp((raw.Text ?? "").Trim(), QuizRules.QuestionMax);
-                    if (qText.Length < 8 || !localSeen.Add(NormalizeKey(qText))) continue;
+                    // Must be a real grammatical question ending with '?' (or fill-in-the-blank '___')
+                    if (qText.Length < 12 || (!qText.EndsWith('?') && !qText.Contains("___"))) continue;
+                    if (!localSeen.Add(NormalizeKey(qText))) continue;
+
+                    // Concept-first dedupe: never test the same concept twice in one topic
+                    var conceptKey = NormalizeKey(raw.Concept ?? "");
+                    if (conceptKey.Length >= 3 && !localConceptSeen.Add(conceptKey)) continue;
 
                     var choices = (raw.Choices ?? new List<string>())
                         .Select(c => Clamp((c ?? "").Trim(), QuizRules.ChoiceMax))
@@ -475,24 +668,39 @@ public sealed class UniversalQuizEngine
                     var cSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var c in choices)
                     {
+                        // Block banned lazy choices
+                        var low = c.ToLowerInvariant();
+                        if (low is "all of the above" or "none of the above" or "both a and b" or "true" or "false")
+                            continue;
                         if (cSeen.Add(c)) distinct.Add(c);
                         if (distinct.Count == 4) break;
                     }
 
-                    // STRICT: Locked 4 choices ONLY — never allow 2- or 3-choice questions!
+                    // STRICT: Exactly 4 unique choices ONLY
                     if (distinct.Count != 4) continue;
 
+                    // Every choice must stay concise (1–4 words / short code token) so MC + Identification stay crisp
+                    if (distinct.Any(c => CountWords(c) > 4 || c.Length > 55)) continue;
+
                     var finalCorrectIdx = distinct.FindIndex(c => string.Equals(c, correctText, StringComparison.OrdinalIgnoreCase));
-                    if (finalCorrectIdx < 0) finalCorrectIdx = 0;
+                    if (finalCorrectIdx < 0) continue;
 
                     var finalCorrect = distinct[finalCorrectIdx];
 
-                    // Skip obvious full-sentence answers so Identification stays crisp (1–4 words / 1 code token)
-                    if (CountWords(finalCorrect) > 5 || finalCorrect.Length > 60) continue;
-
-                    // Prevent two questions in the same topic testing the exact same answer term
+                    // ZERO answer leakage: reject if exact answer term appears verbatim inside question text
                     var ansKey = NormalizeKey(finalCorrect);
+                    if (ansKey.Length >= 4 && !qText.Contains("___"))
+                    {
+                        var qNorm = " " + NormalizeKey(qText) + " ";
+                        if (qNorm.Contains(" " + ansKey + " ", StringComparison.Ordinal))
+                            continue;
+                    }
+
+                    // Prevent duplicate correct-answer terms within the same topic
                     if (ansKey.Length >= 3 && !localAnsSeen.Add(ansKey)) continue;
+
+                    var exp = Clamp((raw.Explanation ?? "").Trim(), QuizRules.ExplanationMax);
+                    if (string.IsNullOrWhiteSpace(exp)) continue;
 
                     collected.Add(new QuestionInput
                     {
@@ -501,7 +709,7 @@ public sealed class UniversalQuizEngine
                         Choices = distinct.Select(t => new ChoiceInput { Text = t }).ToList(),
                         Correct = finalCorrectIdx,
                         Answer = "",
-                        Explanation = Clamp((raw.Explanation ?? "").Trim(), QuizRules.ExplanationMax)
+                        Explanation = exp
                     });
                 }
             }
@@ -624,9 +832,7 @@ public sealed class UniversalQuizEngine
 
     private void CleanupExpired()
     {
-        var cutoff = DateTime.UtcNow.AddHours(-12);
-        foreach (var kv in _jobs)
-            if (kv.Value.CreatedUtc < cutoff) _jobs.TryRemove(kv.Key, out _);
+        // Recent chats persist permanently in MySQL (AiJobs) until the user deletes them.
     }
 
     private sealed class OutlineJsonDto
@@ -650,6 +856,7 @@ public sealed class UniversalQuizEngine
 
     private sealed class TopicQuestionDto
     {
+        public string? Concept { get; set; }
         public string? Text { get; set; }
         public List<string>? Choices { get; set; }
         public int CorrectIndex { get; set; }
