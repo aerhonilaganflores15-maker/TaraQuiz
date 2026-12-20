@@ -55,7 +55,9 @@ public sealed record LibraryItem(
     string? SubjectName,
     string? SubjectColor,
     int QuestionCount,
-    bool IsAiGenerated = false);
+    bool IsAiGenerated = false,
+    int SortOrder = 0,
+    int TopicSortOrder = 0);
 
 public sealed record QuizEditLoadResult(
     bool Found,

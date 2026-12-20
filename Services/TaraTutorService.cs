@@ -76,8 +76,22 @@ public sealed class TaraTutorService
             return null;
         return s;
     }
-
-    public string StartSession(string userId, string subjectTitle, string rawText, string lang)
+    public List<TaraTutorSession> GetRecentSessions(string? userId, int take = 6)
+    {
+        CleanupExpired();
+        if (string.IsNullOrWhiteSpace(userId)) return new();
+        return _sessions.Values
+            .Where(s => string.Equals(s.UserId, userId, StringComparison.Ordinal))
+            .OrderByDescending(s => s.CreatedUtc)
+            .Take(take)
+            .ToList();
+    }
+    public string StartSession(
+        string userId,
+        string subjectTitle,
+        string rawText,
+        string lang,
+        HandoutOutlineResult? precomputedOutline = null)
     {
         CleanupExpired();
         var id = Guid.NewGuid().ToString("N")[..12];
@@ -89,15 +103,14 @@ public sealed class TaraTutorService
             SubjectTitle = cleanTitle,
             Lang = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase) ? "ph" : "en",
             IsInitializing = true,
-            StatusText = lang == "ph" ? "Binabasa ang handout at hinahati sa topics..." : "Reading your handout and building your lesson outline..."
+            StatusText = lang == "ph" ? "Inihahanda ang lesson..." : "Preparing your lesson..."
         };
         _sessions[id] = session;
-
-        _ = Task.Run(() => InitializeOutlineAsync(session, rawText ?? ""));
+        _ = Task.Run(() => InitializeOutlineAsync(session, rawText ?? "", precomputedOutline));
         return id;
     }
 
-    private async Task InitializeOutlineAsync(TaraTutorSession session, string rawText)
+    private async Task InitializeOutlineAsync(TaraTutorSession session, string rawText, HandoutOutlineResult? precomputedOutline)
     {
         try
         {
@@ -115,6 +128,29 @@ public sealed class TaraTutorService
             if (text.Length > 28000) text = text[..28000];
 
             var chunks = SplitIntoTopicSlices(text, 8);
+            if (precomputedOutline is { Ok: true, Topics.Count: > 0 })
+            {
+                if (!string.IsNullOrWhiteSpace(precomputedOutline.SubjectName))
+                    session.SubjectTitle = precomputedOutline.SubjectName;
+                var preAnchors = precomputedOutline.Topics.Select(t => t.StartAnchor).ToList();
+                var preSlices = SliceByAnchors(text, preAnchors, chunks);
+                for (var i = 0; i < precomputedOutline.Topics.Count; i++)
+                {
+                    session.Steps.Add(new TutorStep
+                    {
+                        Index = i,
+                        Title = precomputedOutline.Topics[i].Title,
+                        SourceSlice = i < preSlices.Count ? preSlices[i] : chunks[Math.Min(i, chunks.Count - 1)]
+                    });
+                }
+                session.IsInitializing = false;
+                session.StatusText = "Ready";
+                if (session.Steps.Count > 1)
+                    await Task.WhenAll(EnsureStepLoadedAsync(session, 0), EnsureStepLoadedAsync(session, 1));
+                else if (session.Steps.Count == 1)
+                    await EnsureStepLoadedAsync(session, 0);
+                return;
+            }
             var isPh = session.Lang == "ph";
             var langName = isPh ? "Filipino/Taglish (keep code/terms exact)" : "English";
 
@@ -195,6 +231,11 @@ public sealed class TaraTutorService
 
             // Preload Step 1 immediately so the student starts with zero extra wait!
             if (session.Steps.Count > 0)
+                await EnsureStepLoadedAsync(session, 0);
+
+            if (session.Steps.Count > 1)
+                await Task.WhenAll(EnsureStepLoadedAsync(session, 0), EnsureStepLoadedAsync(session, 1));
+            else if (session.Steps.Count == 1)
                 await EnsureStepLoadedAsync(session, 0);
         }
         catch (Exception ex)

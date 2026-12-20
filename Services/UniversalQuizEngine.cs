@@ -12,7 +12,7 @@ public sealed class HandoutTopicPlan
 {
     public string Title { get; set; } = "";
     public string StartAnchor { get; set; } = "";
-    public int SuggestedQuestions { get; set; } = 8;
+    public int SuggestedQuestions { get; set; } = 6;
 }
 
 public sealed class HandoutOutlineResult
@@ -28,7 +28,6 @@ public sealed record LiveTopicNode(int QuizId, int OrderIndex, string Title, int
 public sealed class UniversalQuizJob
 {
     private readonly object _lock = new();
-
     public string JobId { get; init; } = "";
     public string UserId { get; init; } = "";
     public string SubjectName { get; set; } = "Study Notes";
@@ -67,19 +66,27 @@ public sealed class UniversalQuizEngine
 {
     private readonly IServiceScopeFactory _scopes;
     private readonly AiProviderRouter _router;
+    private readonly LibraryRefreshService _refresh;
     private readonly ConcurrentDictionary<string, UniversalQuizJob> _jobs = new();
+
+    public event Action<string>? OnJobChanged;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
         AllowTrailingCommas = true,
-        ReadCommentHandling = JsonCommentHandling.Skip
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString
     };
 
-    public UniversalQuizEngine(IServiceScopeFactory scopes, AiProviderRouter router)
+    public UniversalQuizEngine(
+        IServiceScopeFactory scopes,
+        AiProviderRouter router,
+        LibraryRefreshService refresh)
     {
         _scopes = scopes;
         _router = router;
+        _refresh = refresh;
     }
 
     public UniversalQuizJob? GetJob(string jobId, string? userId)
@@ -92,10 +99,25 @@ public sealed class UniversalQuizEngine
         return job;
     }
 
+    public List<UniversalQuizJob> GetRecentJobs(string? userId, int take = 10)
+    {
+        CleanupExpired();
+        if (string.IsNullOrWhiteSpace(userId)) return new();
+        return _jobs.Values
+            .Where(j => string.Equals(j.UserId, userId, StringComparison.Ordinal))
+            .OrderByDescending(j => j.CreatedUtc)
+            .Take(take)
+            .ToList();
+    }
+
+    private void SignalJob(string userId)
+    {
+        try { OnJobChanged?.Invoke(userId); } catch { }
+    }
+
     /// <summary>
-    /// Universal Pass 1: AI reads the handout (ANY subject/language) and returns a clean
-    /// content-based Subject Name + real chronological topics with flexible question counts.
-    /// Zero regex guessing, zero course codes, zero sentence fragments.
+    /// Universal Pass 1: Reads ANY academic handout and produces a clean content-based
+    /// Subject Name + tight, natural chronological major topics (1 definition = 1 question).
     /// </summary>
     public async Task<HandoutOutlineResult> AnalyzeHandoutAsync(
         string? userId,
@@ -112,26 +134,29 @@ public sealed class UniversalQuizEngine
             return result;
         }
 
-        // Send full handout up to 34k chars so Pass 1 sees ALL sections & headings chronologically
-        var sample = clean.Length > 34000 ? clean[..34000] : clean;
+        var refCut = Regex.Match(clean, @"(?m)^\s*references\s*:?\s*$", RegexOptions.IgnoreCase);
+        if (refCut.Success && refCut.Index > clean.Length / 2)
+            clean = clean[..refCut.Index].TrimEnd();
+        var sample = clean.Length > 18000 ? clean[..18000] : clean;
         var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
 
         var sys = $$"""
             You are TaraQuiz's universal curriculum analyzer. Works for ANY academic subject (IT, Science, Math, Nursing, Law, Accounting, History, Literature, etc.).
-            Read the ENTIRE handout carefully and extract:
-            1. "subjectName": A clean, recognizable, human-friendly title (2 to 6 words, Title Case) representing WHAT the handout is actually about.
-               - STRICTLY FORBIDDEN: course codes (e.g. IT2003, CS101, BM2011), file names (e.g. 08_Handout_1), school/publisher headers (e.g. STI, Property of...), emails, or random sentence fragments.
-            2. "topics": The EXACT real chronological topics/sub-topics covered in the handout itself (from start to finish). Do NOT invent fake generic parts like "Part 1" or "Chunk 2".
-               - Typically 4 to 14 topics depending on the handout's real structure and density.
-               - "title": Crisp, natural topic name matching the handout's concept (e.g. "Inserting documents", "Cell division phases", "Contract formation").
-               - "startAnchor": A short EXACT verbatim phrase (3 to 7 words) appearing in the handout where that topic begins.
-               - "suggestedQuestions": Flexible question count (between 5 and 25 — DO NOT cap at 10!) scaled purely by how dense and detailed that topic is (brief concept = 5-7, medium = 8-12, rich/multi-rule/multi-operator = 13-22).
+            Read the ENTIRE handout chronologically and output:
+            1. "subjectName": Clean, recognizable Title Case name (2 to 5 words) representing WHAT the handout is about.
+               - STRICTLY FORBIDDEN: course codes (IT2003, CS101, etc.), filenames (08_Handout_1), school/publisher headers, emails, or sentence fragments.
+            2. "topics": Group the handout into NATURAL, cohesive major topics/sections in exact reading order (top to bottom).
+               - Standard 3–6 page handout: aim for 5 to 8 topics (DO NOT over-split into 12–15 tiny micro-topics!).
+               - Longer 7–15+ page handout: 8 to 12 topics max.
+               - "title": Crisp, natural topic name matching the handout's real concept (never "Part 1" or "Chunk 2").
+               - "startAnchor": Short EXACT verbatim phrase (3 to 7 words) from the handout where that topic starts.
+               - "suggestedQuestions": Count ONLY the DISTINCT testable definitions, terms, rules, operators, or key facts in that topic (1 definition = 1 question; NO duplicates or filler). Typically 5–10 per topic; go higher only when a section genuinely has more unique facts.
             Language for titles: {{(isPh ? "Natural English/Taglish keeping technical terms exact" : "Clean English")}}.
             Respond ONLY with strict JSON:
             {
               "subjectName": "string",
               "topics": [
-                { "title": "string", "startAnchor": "exact short phrase from handout", "suggestedQuestions": 10 }
+                { "title": "string", "startAnchor": "exact short phrase from handout", "suggestedQuestions": 7 }
               ]
             }
             """;
@@ -143,6 +168,7 @@ public sealed class UniversalQuizEngine
 
         if (!res.Ok)
         {
+            result.SubjectName = "";
             result.Error = res.Error ?? "Could not analyze handout.";
             return result;
         }
@@ -163,14 +189,12 @@ public sealed class UniversalQuizEngine
                     {
                         Title = Clamp(title, QuizRules.NameMax),
                         StartAnchor = (t.StartAnchor ?? "").Trim(),
-                        SuggestedQuestions = Math.Clamp(t.SuggestedQuestions > 0 ? t.SuggestedQuestions : 8, 4, 25)
+                        SuggestedQuestions = Math.Clamp((int)Math.Round(t.SuggestedQuestions is > 0 ? t.SuggestedQuestions.Value : 7), 4, 20)
                     });
                 }
             }
 
-            result.Ok = result.Topics.Count > 0;
-            if (!result.Ok && subj is not null)
-                result.Ok = true;
+            result.Ok = result.Topics.Count > 0 || subj is not null;
         }
         catch (Exception ex)
         {
@@ -181,10 +205,9 @@ public sealed class UniversalQuizEngine
     }
 
     /// <summary>
-    /// High-speed streaming parallel quiz generation:
-    /// - Uses real semantic topics from the handout (NO fixed char chunks, NO cap at 10 Qs/topic).
-    /// - Fires up to 6 topics concurrently using ONLY each topic's exact source slice (2-4x faster!).
-    /// - Saves EACH topic quiz to DB immediately upon completion & updates live UI snapshot.
+    /// Background streaming quiz generator: NEVER tied to any page lifecycle.
+    /// Keeps running even if the user navigates away, saves each topic with 1-based
+    /// chronological SortOrder on BOTH Topic and QuestionSet, and live-refreshes Sidebar & Library.
     /// </summary>
     public string StartStreamingGeneration(
         string userId,
@@ -207,8 +230,9 @@ public sealed class UniversalQuizEngine
             Status = "running",
             Stage = "scanning"
         };
-        _jobs[jobId] = job;
 
+        _jobs[jobId] = job;
+        SignalJob(userId);
         _ = Task.Run(() => RunStreamingJobAsync(job, rawText ?? "", fileName, lang, pdfImages, precomputedOutline));
         return jobId;
     }
@@ -228,26 +252,21 @@ public sealed class UniversalQuizEngine
             {
                 job.Status = "failed";
                 job.Error = lang == "ph"
-                    ? "May hindi angkop na salita o instruction sa notes."
+                    ? "May hindi angkop na content sa handout."
                     : "Please remove inappropriate words or unsafe instructions.";
+                SignalJob(job.UserId);
                 return;
             }
 
-            // Prepare full text (optional fast Vision OCR if PDF has images)
             var fullText = rawText.Replace("\r\n", "\n").Trim();
-            if (pdfImages is { Count: > 0 })
+            if (fullText.Length < 40)
             {
-                job.Stage = "scanning";
-                try
-                {
-                    var visionItems = await _router.TranscribePdfImagesAsync(job.UserId, pdfImages, lang);
-                    if (visionItems.Count > 0)
-                        fullText = PdfTextExtractor.MergeVisionTranscriptions(fullText, visionItems);
-                }
-                catch { }
+                job.Status = "failed";
+                job.Error = "Not enough readable text found.";
+                SignalJob(job.UserId);
+                return;
             }
 
-            // Pass 1: Reuse precomputed outline if already analyzed on upload (instant start!)
             var outline = precomputedOutline is { Ok: true, Topics.Count: > 0 }
                 ? precomputedOutline
                 : await AnalyzeHandoutAsync(job.UserId, fullText, fileName, lang);
@@ -258,18 +277,16 @@ public sealed class UniversalQuizEngine
                 job.SubjectName = outline.SubjectName;
             }
 
-            var plans = outline.Topics.Count > 0
-                ? outline.Topics
-                : BuildFallbackPlans(fullText);
-
+            var plans = outline.Topics.Count > 0 ? outline.Topics : BuildFallbackPlans(fullText);
             var slices = SliceByAnchors(fullText, plans);
+
             job.TotalTopics = plans.Count;
             job.Stage = "generating";
+            SignalJob(job.UserId);
 
             var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
             var languageLabel = isPh ? "Taglish/Filipino (keep technical terms, syntax & code exact)" : "English";
 
-            // High-speed parallelism (6 concurrent topics) + instant per-topic DB save
             using var aiGate = new SemaphoreSlim(6, 6);
             using var saveGate = new SemaphoreSlim(1, 1);
             var globalSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -282,18 +299,16 @@ public sealed class UniversalQuizEngine
                 {
                     var plan = plans[idx];
                     var slice = slices[idx];
-                    var targetCount = Math.Clamp(plan.SuggestedQuestions, 4, Math.Min(25, QuizRules.MaxQuestions));
+                    var targetCount = Math.Clamp(plan.SuggestedQuestions, 4, Math.Min(20, QuizRules.MaxQuestions));
 
                     var generated = await GenerateSingleTopicQuizAsync(
                         job.UserId, job.SubjectName, plan.Title, slice, targetCount, languageLabel);
 
                     if (generated.Error is not null && firstError is null)
                         firstError = generated.Error;
-
                     if (generated.Questions.Count == 0)
                         return;
 
-                    // Deduplicate & validate against QuizRules before saving
                     List<QuestionInput> finalQs;
                     lock (globalSeen)
                     {
@@ -321,6 +336,7 @@ public sealed class UniversalQuizEngine
                     if (QuizRules.Validate(quizInput) is not null)
                         return;
 
+                    var oneBasedOrder = idx + 1;
                     int savedId;
                     await saveGate.WaitAsync();
                     try
@@ -329,12 +345,16 @@ public sealed class UniversalQuizEngine
                         var quizSvc = scope.ServiceProvider.GetRequiredService<QuizService>();
                         savedId = await quizSvc.SaveAsync(job.UserId, quizInput);
 
-                        // Persist exact handout chronological order so Library & Path stay sorted!
+                        // Stamp 1-based FIFO handout order on BOTH QuestionSet AND Topic!
                         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-                        var qs = await db.QuestionSets.FirstOrDefaultAsync(x => x.Id == savedId);
+                        var qs = await db.QuestionSets
+                            .Include(x => x.Topic)
+                            .FirstOrDefaultAsync(x => x.Id == savedId);
                         if (qs is not null)
                         {
-                            qs.SortOrder = idx;
+                            qs.SortOrder = oneBasedOrder;
+                            if (qs.Topic is not null)
+                                qs.Topic.SortOrder = oneBasedOrder;
                             await db.SaveChangesAsync();
                         }
                     }
@@ -344,9 +364,11 @@ public sealed class UniversalQuizEngine
                     }
 
                     job.Stage = "building";
-                    job.AddNode(
-                        new LiveTopicNode(savedId, idx, plan.Title, finalQs.Count),
-                        finalQs[0].Text);
+                    job.AddNode(new LiveTopicNode(savedId, oneBasedOrder, plan.Title, finalQs.Count), finalQs[0].Text);
+
+                    // Auto-refresh Sidebar MY SUBJECTS, Library, and Home Recent Chats immediately!
+                    _refresh.Notify(job.UserId);
+                    SignalJob(job.UserId);
                 }
                 finally
                 {
@@ -362,15 +384,19 @@ public sealed class UniversalQuizEngine
                 job.Error = firstError ?? (isPh
                     ? "Walang nabuong valid questions mula sa handout. Pakisubukan ulit."
                     : "Could not generate valid questions from this handout. Please try again.");
+                SignalJob(job.UserId);
                 return;
             }
 
             job.Status = "completed";
+            _refresh.Notify(job.UserId);
+            SignalJob(job.UserId);
         }
         catch (Exception ex)
         {
             job.Status = "failed";
             job.Error = Clamp(ex.Message, 200);
+            SignalJob(job.UserId);
         }
     }
 
@@ -384,38 +410,43 @@ public sealed class UniversalQuizEngine
     {
         var collected = new List<QuestionInput>();
         var localSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var localAnsSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? desc = null;
         string? lastErr = null;
 
-        // Cut bloated slices cleanly to keep prompt ultra-fast
-        var source = topicSlice.Length > 7500 ? topicSlice[..7500] : topicSlice;
+        var source = topicSlice.Length > 7000 ? topicSlice[..7000] : topicSlice;
 
         var sys = $$"""
-            You are TaraQuiz's high-speed, high-precision quiz creator. Works for ANY academic subject.
-            Create {{targetCount}} thoroughly grounded, distinct, exam-quality questions covering EVERY important concept, term, rule, operator, command, formula, comparison, and example inside this topic excerpt.
-            Rules:
-            - Language: {{languageLabel}}.
-            - Use ONLY facts present in the TOPIC EXCERPT. Do NOT invent outside trivia.
-            - Mix question angles naturally (concept, syntax/application, comparison, "what happens when...", True/False style with 2 choices OR crisp 4-choice Multiple Choice).
-            - For each question:
-              - "choices": 2 to 4 UNIQUE, clear, concise choices (no duplicates, max 400 chars each).
-              - "correctIndex": integer 0 to choices.length-1.
-              - "explanation": 1 crisp helpful sentence explaining WHY it's correct (no fluff).
-            - Respond ONLY with strict JSON:
+            You are TaraQuiz's precision quiz creator. Works for ANY academic subject.
+            Follow the EXACT chronological order of the TOPIC EXCERPT (top to bottom).
+
+            STRICT RULES:
+            1. ONE DEFINITION / CONCEPT / RULE = ONE QUESTION. Target around {{targetCount}} questions. Do NOT pad, repeat, or paraphrase the same fact twice.
+            2. Language: {{languageLabel}}.
+            3. Use ONLY facts inside the TOPIC EXCERPT. Zero outside trivia.
+            4. EVERY question MUST have EXACTLY 4 UNIQUE choices (NEVER 2, NEVER 3, NO True/False!).
+            5. CRITICAL — SHORT CHOICES (so Multiple Choice AND Identification mode both work cleanly):
+               - Put the definition, clue, scenario, or description inside "text".
+               - Every choice (correct answer AND all 3 distractors) MUST be ONLY 1 to 3 words (or 1 short code/operator/command token like "$set", "insertOne()", "1985", "Pro bono publico").
+               - STRICTLY FORBIDDEN: full sentences or long clauses as choices!
+            6. "correctIndex": integer 0 to 3.
+            7. "explanation": 1 crisp sentence explaining why (keep short for speed).
+
+            Respond ONLY with strict JSON:
             {
-              "description": "1 short sentence summary of this topic",
+              "description": "1 short sentence summary",
               "questions": [
                 {
-                  "text": "question text",
-                  "choices": ["A", "B", "C", "D"],
+                  "text": "clear definition, clue, or scenario question?",
+                  "choices": ["Short term A", "Short term B", "Short term C", "Short term D"],
                   "correctIndex": 0,
-                  "explanation": "short explanation"
+                  "explanation": "1 concise sentence."
                 }
               ]
             }
             """;
 
-        var userPrompt = $"Subject: {subjectName}\nTopic: {topicTitle}\nTarget questions: {targetCount}\n\nTOPIC EXCERPT:\n{source}";
+        var userPrompt = $"Subject: {subjectName}\nTopic: {topicTitle}\nTarget distinct questions: {targetCount}\n\nTOPIC EXCERPT:\n{source}";
         var res = await _router.CompleteChatJsonAsync(userId, sys, Array.Empty<ChatTurn>(), userPrompt, "[topic-q] ");
         if (!res.Ok)
             return (collected, null, res.Error);
@@ -424,6 +455,7 @@ public sealed class UniversalQuizEngine
         {
             var parsed = JsonSerializer.Deserialize<TopicQuizJsonDto>(ExtractJsonObject(res.Json), JsonOpts);
             desc = parsed?.Description?.Trim();
+
             if (parsed?.Questions is { Count: > 0 })
             {
                 foreach (var raw in parsed.Questions)
@@ -436,7 +468,6 @@ public sealed class UniversalQuizEngine
                         .Where(c => !string.IsNullOrWhiteSpace(c))
                         .ToList();
 
-                    // Preserve correct choice before deduplicating case-insensitively
                     var rawIdx = Math.Clamp(raw.CorrectIndex, 0, Math.Max(0, choices.Count - 1));
                     var correctText = choices.Count > 0 ? choices[rawIdx] : "";
 
@@ -444,15 +475,24 @@ public sealed class UniversalQuizEngine
                     var cSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var c in choices)
                     {
-                        if (cSeen.Add(c))
-                            distinct.Add(c);
-                        if (distinct.Count >= QuizRules.MaxChoices) break;
+                        if (cSeen.Add(c)) distinct.Add(c);
+                        if (distinct.Count == 4) break;
                     }
 
-                    if (distinct.Count < QuizRules.MinChoices) continue;
+                    // STRICT: Locked 4 choices ONLY — never allow 2- or 3-choice questions!
+                    if (distinct.Count != 4) continue;
 
                     var finalCorrectIdx = distinct.FindIndex(c => string.Equals(c, correctText, StringComparison.OrdinalIgnoreCase));
                     if (finalCorrectIdx < 0) finalCorrectIdx = 0;
+
+                    var finalCorrect = distinct[finalCorrectIdx];
+
+                    // Skip obvious full-sentence answers so Identification stays crisp (1–4 words / 1 code token)
+                    if (CountWords(finalCorrect) > 5 || finalCorrect.Length > 60) continue;
+
+                    // Prevent two questions in the same topic testing the exact same answer term
+                    var ansKey = NormalizeKey(finalCorrect);
+                    if (ansKey.Length >= 3 && !localAnsSeen.Add(ansKey)) continue;
 
                     collected.Add(new QuestionInput
                     {
@@ -474,6 +514,12 @@ public sealed class UniversalQuizEngine
         return (collected, desc, collected.Count > 0 ? null : lastErr);
     }
 
+    private static int CountWords(string s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return 0;
+        return s.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).Length;
+    }
+
     private static List<string> SliceByAnchors(string text, List<HandoutTopicPlan> plans)
     {
         var anchors = new int[plans.Count];
@@ -486,7 +532,6 @@ public sealed class UniversalQuizEngine
                 var found = text.IndexOf(a, searchFrom, StringComparison.OrdinalIgnoreCase);
                 if (found < 0)
                 {
-                    // Try first 3 words as softer anchor
                     var words = a.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     if (words.Length >= 3)
                         found = text.IndexOf(string.Join(' ', words.Take(3)), searchFrom, StringComparison.OrdinalIgnoreCase);
@@ -503,19 +548,17 @@ public sealed class UniversalQuizEngine
         var foundCount = anchors.Count(x => x >= 0);
         if (foundCount < Math.Max(2, plans.Count / 2))
         {
-            // Proportional clean paragraph slicing matching exact topic count
             var segLen = Math.Max(400, text.Length / plans.Count);
             var outList = new List<string>(plans.Count);
             for (var i = 0; i < plans.Count; i++)
             {
-                var s = Math.Max(0, i * segLen - 150);
-                var e = i == plans.Count - 1 ? text.Length : Math.Min(text.Length, (i + 1) * segLen + 200);
+                var s = Math.Max(0, i * segLen - 120);
+                var e = i == plans.Count - 1 ? text.Length : Math.Min(text.Length, (i + 1) * segLen + 160);
                 outList.Add(text[s..e].Trim());
             }
             return outList;
         }
 
-        // Fill slices from matched anchors with slight overlap so zero boundary concepts are lost
         var slices = new string[plans.Count];
         var valid = new List<(int pos, int idx)>();
         for (var i = 0; i < plans.Count; i++)
@@ -523,8 +566,8 @@ public sealed class UniversalQuizEngine
 
         for (var k = 0; k < valid.Count; k++)
         {
-            var s = k == 0 ? 0 : Math.Max(0, valid[k].pos - 80);
-            var e = k == valid.Count - 1 ? text.Length : Math.Min(text.Length, valid[k + 1].pos + 120);
+            var s = k == 0 ? 0 : Math.Max(0, valid[k].pos - 60);
+            var e = k == valid.Count - 1 ? text.Length : Math.Min(text.Length, valid[k + 1].pos + 80);
             slices[valid[k].idx] = text[s..e].Trim();
         }
 
@@ -533,8 +576,8 @@ public sealed class UniversalQuizEngine
             if (string.IsNullOrWhiteSpace(slices[i]))
             {
                 var segLen = Math.Max(400, text.Length / plans.Count);
-                var s = Math.Max(0, i * segLen - 120);
-                var e = Math.Min(text.Length, (i + 1) * segLen + 150);
+                var s = Math.Max(0, i * segLen - 100);
+                var e = Math.Min(text.Length, (i + 1) * segLen + 120);
                 slices[i] = text[s..e].Trim();
             }
         }
@@ -544,9 +587,9 @@ public sealed class UniversalQuizEngine
 
     private static List<HandoutTopicPlan> BuildFallbackPlans(string text)
     {
-        var count = Math.Clamp((int)Math.Ceiling(text.Length / 2400.0), 3, 10);
+        var count = Math.Clamp((int)Math.Ceiling(text.Length / 2600.0), 4, 8);
         return Enumerable.Range(1, count)
-            .Select(i => new HandoutTopicPlan { Title = $"Section {i}", SuggestedQuestions = 8 })
+            .Select(i => new HandoutTopicPlan { Title = $"Section {i}", SuggestedQuestions = 7 })
             .ToList();
     }
 
@@ -581,7 +624,7 @@ public sealed class UniversalQuizEngine
 
     private void CleanupExpired()
     {
-        var cutoff = DateTime.UtcNow.AddHours(-4);
+        var cutoff = DateTime.UtcNow.AddHours(-12);
         foreach (var kv in _jobs)
             if (kv.Value.CreatedUtc < cutoff) _jobs.TryRemove(kv.Key, out _);
     }
@@ -596,7 +639,7 @@ public sealed class UniversalQuizEngine
     {
         public string? Title { get; set; }
         public string? StartAnchor { get; set; }
-        public int SuggestedQuestions { get; set; }
+        public double? SuggestedQuestions { get; set; }
     }
 
     private sealed class TopicQuizJsonDto

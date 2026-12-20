@@ -91,6 +91,50 @@
                 <span>@_inlineError</span>
             </div>
         }
+        @{
+            var recentJobs = QuizEngine.GetRecentJobs(UserId, 6);
+            var recentTutors = TutorSvc.GetRecentSessions(UserId, 4);
+        }
+        @if (recentJobs.Count > 0 || recentTutors.Count > 0)
+        {
+            <div class="hc-recent-wrap">
+                <div class="hc-recent-head">
+                    <b>@(IsPh ? "Recent chats" : "Recent chats")</b>
+                </div>
+                <div class="hc-recent-row">
+                    @foreach (var rj in recentJobs)
+                    {
+                        var isRun = rj.Status == "running";
+                        <button type="button" class="hc-recent-card @(isRun ? "running" : "")" @onclick="() => OpenRecentJobAsync(rj.JobId)">
+                            <span class="hc-recent-ico">
+                                @if (isRun) { <span class="hc-spin light"></span> }
+                                else { <TaraIcon Name="chat" Size="16" /> }
+                            </span>
+                            <div class="hc-recent-meta">
+                                <b>@rj.SubjectName</b>
+                                <small>
+                                    @(isRun
+                                        ? $"Generating {rj.CompletedTopics}/{(rj.TotalTopics > 0 ? rj.TotalTopics : rj.CompletedTopics)}…"
+                                        : $"{rj.CompletedTopics} topics · {rj.TotalQuestionsCreated} Qs · {RelTime(rj.CreatedUtc)}")
+                                </small>
+                            </div>
+                        </button>
+                    }
+                    @foreach (var rt in recentTutors)
+                    {
+                        <a class="hc-recent-card tutor" href="/tutor/@rt.Id">
+                            <span class="hc-recent-ico tutor">
+                                <TaraIcon Name="target" Size="16" />
+                            </span>
+                            <div class="hc-recent-meta">
+                                <b>@rt.SubjectTitle</b>
+                                <small>TaraTutor · @RelTime(rt.CreatedUtc)</small>
+                            </div>
+                        </a>
+                    }
+                </div>
+            </div>
+        }
     </div>
 }
 else if (IsInlineStudioOpen)
@@ -567,20 +611,36 @@ else
     .hc-primary-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; padding: 11px 16px; border: 0; border-radius: 12px; background: var(--tz-main); color: #F4FBFA; font-weight: 800; font-size: 0.95rem; cursor: pointer; transition: background-color 0.16s, transform 0.16s; }
     .hc-primary-cta:hover { background: var(--tz-main-deep); transform: translateY(-1px); }
 
-    /* Kinetic Animated Generation Stage */
+    /* Transparent Open-Canvas Kinetic Stage (ZERO box/border!) */
     .hc-stage-card {
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-        padding: 46px 20px; border-radius: 20px;
-        background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--tz-main) 14%, transparent), transparent 65%), var(--tz-surface);
-        border: 1px solid var(--tz-line);
+        padding: 46px 20px;
+        background: transparent;
+        border: 0;
+        box-shadow: none;
     }
     .hc-stage-card.compact { padding: 28px 20px; }
-    .hc-aura-wrap { position: relative; display: grid; place-items: center; width: 124px; height: 124px; }
-    .hc-aura {
-        position: absolute; inset: 0; border-radius: 50%;
-        border: 2px solid var(--tz-main); opacity: 0;
-        animation: hc-pulse 2.2s ease-out infinite;
+    .hc-recent-wrap { margin-top: 6px; display: flex; flex-direction: column; gap: 8px; }
+    .hc-recent-head b { font-size: 0.88rem; font-weight: 800; color: var(--tz-ink); }
+    .hc-recent-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+    .hc-recent-card {
+        display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; cursor: pointer;
+        padding: 11px 13px; border-radius: 14px;
+        border: 1px solid var(--tz-line); background: var(--tz-surface);
+        color: var(--tz-ink) !important; text-decoration: none;
+        transition: border-color 0.16s, transform 0.16s;
     }
+    .hc-recent-card:hover { border-color: var(--tz-main); transform: translateY(-1px); }
+    .hc-recent-card.running { border-color: var(--tz-main); }
+    .hc-recent-ico {
+        width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+        background: var(--tz-mint-soft); color: var(--tz-main);
+        display: grid; place-items: center;
+    }
+    .hc-recent-ico.tutor { background: var(--tz-ok-soft); color: var(--tz-ok); }
+    .hc-recent-meta { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .hc-recent-meta b { font-size: 0.86rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hc-recent-meta small { font-size: 0.74rem; color: var(--tz-muted); font-weight: 600; }
     .hc-aura.r2 { animation-delay: 1.1s; }
     .hc-kinetic { text-align: center; animation: hc-word-swap 0.45s cubic-bezier(.22,1,.36,1); }
     .hc-kinetic small { display: block; font-size: 0.86rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tz-muted); }
@@ -656,6 +716,8 @@ else
     [Parameter] public bool AutoExpand { get; set; }
     [Parameter] public string? FocusParam { get; set; }
     [Parameter] public string? ActionParam { get; set; }
+    [Parameter] public string? JobParam { get; set; }
+    private string? _lastJobParam;
 
     private string? _pendingJsAction;
     private string _lastHandledUri = "";
@@ -704,7 +766,8 @@ else
     private string F(string key, params object[] args) => string.Format(Tr(key), args);
 
     protected override async Task OnInitializedAsync()
-    {
+    {   
+        QuizEngine.OnJobChanged += OnEngineJobChanged;
         Session.OnChanged += OnSessionChanged;
         Session.OnPromptRequested += HandleExternalPromptAsync;
         Nav.LocationChanged += OnLocationChanged;
@@ -716,10 +779,30 @@ else
         await RefreshUsageAsync();
         await LoadUserSubjectsAsync();
     }
+    
+    private void OnEngineJobChanged(string uid)
+    {
+        if (!string.Equals(uid, UserId, StringComparison.Ordinal)) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static string RelTime(DateTime utc)
+    {
+        var diff = DateTime.UtcNow - utc;
+        if (diff.TotalMinutes < 1) return "just now";
+        if (diff.TotalHours < 1) return $"{(int)diff.TotalMinutes}m ago";
+        if (diff.TotalDays < 1) return $"{(int)diff.TotalHours}h ago";
+        return $"{(int)diff.TotalDays}d ago";
+    }
 
     protected override void OnParametersSet()
     {
         HandleQueryAction(FocusParam, ActionParam);
+        if (!string.IsNullOrWhiteSpace(JobParam) && JobParam != _lastJobParam)
+        {
+            _lastJobParam = JobParam;
+            _ = AttachToJobAsync(JobParam);
+        }
     }
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
@@ -871,14 +954,85 @@ else
     private async Task AnalyzeUploadedContentAsync()
     {
         _analyzing = true;
+        _inlineError = null;
         _subjectInput = "Analyzing handout…";
         StateHasChanged();
 
         var outline = await QuizEngine.AnalyzeHandoutAsync(UserId, _extractedText, _attachmentName, Lang);
         _precomputedOutline = outline;
-        _subjectInput = !string.IsNullOrWhiteSpace(outline.SubjectName) ? outline.SubjectName : "Study Notes";
+
+        if (!outline.Ok && !string.IsNullOrWhiteSpace(outline.Error))
+        {
+            _inlineError = $"AI analysis failed: {outline.Error}";
+            _subjectInput = "";
+        }
+        else
+        {
+            _subjectInput = !string.IsNullOrWhiteSpace(outline.SubjectName) ? outline.SubjectName : "Study Notes";
+        }
+
+        await RefreshUsageAsync();
         _analyzing = false;
         StateHasChanged();
+    }
+
+    private async Task AttachToJobAsync(string jobId)
+    {
+        var job = QuizEngine.GetJob(jobId, UserId);
+        if (job is null) return;
+
+        StopPolling();
+        _hasAttachment = true;
+        _pasteMode = false;
+        _liveJob = job;
+        _liveNodes = job.GetNodesSnapshot();
+        _subjectInput = job.SubjectName;
+        _attachmentName = job.SubjectName;
+        _attachmentMeta = job.TotalTopics > 0 ? $"{job.TotalTopics} topics" : "Generating…";
+        _generating = job.Status == "running";
+        _inlineError = job.Status == "failed" ? job.Error : null;
+        StateHasChanged();
+
+        if (!_generating) return;
+
+        _pollCts = new CancellationTokenSource();
+        var ct = _pollCts.Token;
+        try
+        {
+            var loop = 0;
+            while (!ct.IsCancellationRequested)
+            {
+                await Task.Delay(500, ct);
+                loop++;
+                if (loop % 4 == 0) _kineticTick = (_kineticTick + 1) % 3;
+
+                var latest = QuizEngine.GetJob(jobId, UserId);
+                if (latest is null) break;
+                _liveJob = latest;
+                _liveNodes = latest.GetNodesSnapshot();
+                if (!string.IsNullOrWhiteSpace(latest.SubjectName))
+                    _subjectInput = latest.SubjectName;
+                StateHasChanged();
+
+                if (latest.Status == "completed")
+                {
+                    await RefreshUsageAsync();
+                    await LoadUserSubjectsAsync();
+                    break;
+                }
+                if (latest.Status == "failed")
+                {
+                    _inlineError = latest.Error ?? "Generation failed.";
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            _generating = false;
+            StateHasChanged();
+        }
     }
 
     private async Task RunInlineGenerationAsync()
@@ -906,7 +1060,7 @@ else
 
         if (_selectedMode == "tutor")
         {
-            var sessionId = TutorSvc.StartSession(UserId, _subjectInput, _extractedText, Lang);
+            var sessionId = TutorSvc.StartSession(UserId, _subjectInput, _extractedText, Lang, _precomputedOutline);
             Nav.NavigateTo($"/tutor/{sessionId}");
             return;
         }
@@ -919,6 +1073,11 @@ else
         var quizJobId = QuizEngine.StartStreamingGeneration(
             UserId, _subjectInput, _extractedText, _attachmentName, Lang, _pdfImages, _precomputedOutline);
         _liveJob = QuizEngine.GetJob(quizJobId, UserId);
+       
+       _lastJobParam = quizJobId;
+        Nav.NavigateTo($"/home?job={quizJobId}", replace: true);
+        await AttachToJobAsync(quizJobId);
+        return;
         StateHasChanged();
 
         StopPolling();
@@ -1017,10 +1176,20 @@ else
         _generating = false;
     }
 
+    private Task OpenRecentJobAsync(string jobId)
+    {
+        _lastJobParam = jobId;
+        Nav.NavigateTo($"/home?job={jobId}", replace: true);
+        return AttachToJobAsync(jobId);
+    }
+
     private void CloseInlineStudio()
     {
         _pasteMode = false;
+        _lastJobParam = null;
         ClearAttachment();
+        if (Nav.Uri.Contains("job=", StringComparison.OrdinalIgnoreCase))
+            Nav.NavigateTo("/home", replace: true);
     }
 
     private void StopPolling()
@@ -1101,6 +1270,7 @@ else
     public void Dispose()
     {
         StopPolling();
+        QuizEngine.OnJobChanged -= OnEngineJobChanged;
         Session.OnChanged -= OnSessionChanged;
         Session.OnPromptRequested -= HandleExternalPromptAsync;
         Nav.LocationChanged -= OnLocationChanged;

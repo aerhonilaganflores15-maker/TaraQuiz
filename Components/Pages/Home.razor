@@ -506,7 +506,8 @@
                         Lang="@L.Lang"
                         AutoExpand="@(ChatParam == "1")"
                         FocusParam="@FocusParam"
-                        ActionParam="@ActionParam" />
+                        ActionParam="@ActionParam"
+                        JobParam="@JobParam" />
 
             <h2>@L["home.quick"]</h2>
             <div class="tz-cards">
@@ -1193,6 +1194,7 @@
     [SupplyParameterFromQuery(Name = "openStreak")] public string? OpenStreakParam { get; set; }
     [SupplyParameterFromQuery(Name = "focus")] public string? FocusParam { get; set; }
     [SupplyParameterFromQuery(Name = "action")] public string? ActionParam { get; set; }
+    [SupplyParameterFromQuery(Name = "job")] public string? JobParam { get; set; }
 
     private const string PersistKey = "home_dashboard_state";
     private static readonly string[] SpinePalette =

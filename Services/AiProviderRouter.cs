@@ -34,6 +34,27 @@ public sealed class AiProviderConfig
     public string Endpoint { get; set; } = "";
     public string Model { get; set; } = "";
     public string ApiKey { get; set; } = "";
+    public List<string> ApiKeys { get; set; } = new();
+
+    /// <summary>Supports single ApiKey, comma-separated ApiKey, OR ApiKeys[] array (10–20+ keys).</summary>
+    public List<string> GetAllKeys()
+    {
+        var list = new List<string>();
+        if (!string.IsNullOrWhiteSpace(ApiKey))
+        {
+            foreach (var part in ApiKey.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                if (!string.IsNullOrWhiteSpace(part)) list.Add(part);
+        }
+        if (ApiKeys is { Count: > 0 })
+        {
+            foreach (var k in ApiKeys)
+            {
+                if (!string.IsNullOrWhiteSpace(k))
+                    list.Add(k.Trim());
+            }
+        }
+        return list.Distinct(StringComparer.Ordinal).ToList();
+    }
 }
 
 public sealed record ChatTurn(string Role, string Content);
@@ -58,6 +79,7 @@ public sealed class AiProviderRouter
     private readonly IServiceScopeFactory _scopes;
     private readonly IOptionsMonitor<AiSettings> _options;
     private readonly ConcurrentDictionary<string, DateTime> _cooldowns = new(StringComparer.OrdinalIgnoreCase);
+    private int _rrCounter;
 
     private long _lastSyncTicks;
     private TimeSpan _serverUtcOffset = TimeSpan.Zero;
@@ -207,7 +229,7 @@ public sealed class AiProviderRouter
     }
 
     // -----------------------------------------------------------------------
-    // AI Text / JSON Calls (Smart 429 Burst Retry + Fast Transient Cooldown)
+    // AI Text / JSON Calls (Multi-Key Round-Robin + Instant Per-Key Cooldown)
     // -----------------------------------------------------------------------
     public Task<AiCallResult> CompleteJsonAsync(
         string? userId,
@@ -225,61 +247,87 @@ public sealed class AiProviderRouter
         CancellationToken ct = default)
     {
         var cfg = _options.CurrentValue;
-        var configured = cfg.Providers
-            .Where(p => !string.IsNullOrWhiteSpace(p.ApiKey) && !string.IsNullOrWhiteSpace(p.Model))
-            .ToList();
 
-        if (configured.Count == 0)
+        var slots = new List<(AiProviderConfig Config, string CooldownKey)>();
+        foreach (var p in cfg.Providers.Where(p => !string.IsNullOrWhiteSpace(p.Model)))
+        {
+            var keys = p.GetAllKeys();
+            if (keys.Count == 0) continue;
+
+            var start = Math.Abs(Interlocked.Increment(ref _rrCounter)) % keys.Count;
+            for (var i = 0; i < keys.Count; i++)
+            {
+                var kIdx = (start + i) % keys.Count;
+                slots.Add((new AiProviderConfig
+                {
+                    Name = p.Name,
+                    Kind = p.Kind,
+                    Endpoint = p.Endpoint,
+                    Model = p.Model,
+                    ApiKey = keys[kIdx]
+                }, $"{p.Name}#{kIdx}"));
+            }
+        }
+
+        if (slots.Count == 0)
             return new(false, "", "", "", 0, "No AI provider API keys configured in User Secrets.");
 
         var now = DateTime.UtcNow;
-        var active = configured
-            .Where(p => !_cooldowns.TryGetValue(p.Name, out var until) || until <= now)
+        var active = slots
+            .Where(s => !_cooldowns.TryGetValue(s.CooldownKey, out var until) || until <= now)
             .ToList();
-
-        if (active.Count == 0) active = configured;
+        if (active.Count == 0) active = slots;
 
         var errors = new List<string>();
 
-        foreach (var provider in active)
+        var isShortCall = logPrefix.Contains("outline", StringComparison.OrdinalIgnoreCase)
+            || logPrefix.Contains("topic-q", StringComparison.OrdinalIgnoreCase)
+            || logPrefix.Contains("clarify", StringComparison.OrdinalIgnoreCase)
+            || logPrefix.Contains("explain-", StringComparison.OrdinalIgnoreCase)
+            || logPrefix.Contains("tutor-outline", StringComparison.OrdinalIgnoreCase);
+        var maxOutTokens = isShortCall ? 2500 : 8192;
+        var attemptTimeout = TimeSpan.FromSeconds(isShortCall ? 15 : 35);
+
+        foreach (var (provider, cooldownKey) in active)
         {
-            for (var retry = 0; retry < 2; retry++)
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
             {
-                try
-                {
-                    var (json, tokens) = provider.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
-                        ? await CallGeminiAsync(provider, systemPrompt, history, userPrompt, ct)
-                        : await CallOpenAiCompatibleAsync(provider, systemPrompt, history, userPrompt, ct);
+                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                attemptCts.CancelAfter(attemptTimeout);
 
-                    var cleaned = StripMarkdownFences(json);
-                    var modelLabel = string.IsNullOrEmpty(logPrefix)
-                        ? provider.Model
-                        : ClampModel($"{logPrefix}{provider.Model}");
+                var (json, tokens) = provider.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
+                    ? await CallGeminiAsync(provider, systemPrompt, history, userPrompt, maxOutTokens, disableThinking: isShortCall, attemptCts.Token)
+                    : await CallOpenAiCompatibleAsync(provider, systemPrompt, history, userPrompt, maxOutTokens, attemptCts.Token);
 
-                    await LogUsageAsync(userId, provider.Name, modelLabel, tokens);
-                    return new(true, cleaned, provider.Name, provider.Model, tokens, null);
-                }
-                catch (Exception ex) when (ex is ProviderCallException or TaskCanceledException or HttpRequestException)
-                {
-                    var isBurst429 = ex.Message.Contains("HTTP 429", StringComparison.OrdinalIgnoreCase);
-                    if (isBurst429 && retry == 0)
-                    {
-                        await Task.Delay(550, ct);
-                        continue;
-                    }
+                var cleaned = StripMarkdownFences(json);
+                var modelLabel = string.IsNullOrEmpty(logPrefix)
+                    ? provider.Model
+                    : ClampModel($"{logPrefix}{provider.Model}");
 
-                    var isTransient = isBurst429
-                        || ex.Message.Contains("HTTP 408", StringComparison.OrdinalIgnoreCase)
-                        || ex.Message.Contains("HTTP 502", StringComparison.OrdinalIgnoreCase)
-                        || ex.Message.Contains("HTTP 503", StringComparison.OrdinalIgnoreCase)
-                        || ex.Message.Contains("HTTP 504", StringComparison.OrdinalIgnoreCase)
-                        || ex is TaskCanceledException;
+                Console.WriteLine($"[AI OK] {logPrefix}{cooldownKey}/{provider.Model} {sw.ElapsedMilliseconds}ms ({tokens} tok)");
+                await LogUsageAsync(userId, provider.Name, modelLabel, tokens);
+                return new(true, cleaned, provider.Name, provider.Model, tokens, null);
+            }
+            catch (Exception ex) when (ex is ProviderCallException or TaskCanceledException or HttpRequestException)
+            {
+                Console.WriteLine($"[AI FAIL] {logPrefix}{cooldownKey}/{provider.Model} {sw.ElapsedMilliseconds}ms -> {Shorten(ex.Message)}");
+                var isHardFail = ex.Message.Contains("HTTP 401", StringComparison.OrdinalIgnoreCase)
+                    || ex.Message.Contains("HTTP 402", StringComparison.OrdinalIgnoreCase)
+                    || ex.Message.Contains("HTTP 403", StringComparison.OrdinalIgnoreCase)
+                    || ex.Message.Contains("HTTP 404", StringComparison.OrdinalIgnoreCase);
+                var isTransient = ex.Message.Contains("HTTP 429", StringComparison.OrdinalIgnoreCase)
+                    || ex.Message.Contains("HTTP 408", StringComparison.OrdinalIgnoreCase)
+                    || ex.Message.Contains("HTTP 502", StringComparison.OrdinalIgnoreCase)
+                    || ex.Message.Contains("HTTP 503", StringComparison.OrdinalIgnoreCase)
+                    || ex.Message.Contains("HTTP 504", StringComparison.OrdinalIgnoreCase)
+                    || ex is TaskCanceledException;
 
-                    _cooldowns[provider.Name] = DateTime.UtcNow.Add(
-                        isTransient ? TimeSpan.FromSeconds(12) : TimeSpan.FromMinutes(Math.Max(1, cfg.CooldownMinutes)));
-                    errors.Add($"{provider.Name}: {ex.Message}");
-                    break;
-                }
+                _cooldowns[cooldownKey] = DateTime.UtcNow.Add(
+                    isHardFail ? TimeSpan.FromHours(1)
+                    : isTransient ? TimeSpan.FromSeconds(25)
+                    : TimeSpan.FromMinutes(Math.Max(1, cfg.CooldownMinutes)));
+                errors.Add($"{cooldownKey}: {Shorten(ex.Message)}");
             }
         }
 
@@ -332,8 +380,17 @@ public sealed class AiProviderRouter
     {
         var list = new List<AiProviderConfig>();
 
-        foreach (var p in cfg.Providers.Where(p => !string.IsNullOrWhiteSpace(p.ApiKey) && !string.IsNullOrWhiteSpace(p.Model)))
+        foreach (var rawP in cfg.Providers.Where(x => x.GetAllKeys().Count > 0 && !string.IsNullOrWhiteSpace(x.Model)))
         {
+            var p = new AiProviderConfig
+            {
+                Name = rawP.Name,
+                Kind = rawP.Kind,
+                Endpoint = rawP.Endpoint,
+                Model = rawP.Model,
+                ApiKey = rawP.GetAllKeys()[0]
+            };
+
             if (p.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase))
             {
                 if (p.Model.Equals("gemini-flash-latest", StringComparison.OrdinalIgnoreCase))
@@ -357,8 +414,7 @@ public sealed class AiProviderRouter
                     ApiKey = p.ApiKey
                 });
             }
-            else if (p.Name.Contains("Mistral", StringComparison.OrdinalIgnoreCase) ||
-                     p.Name.Contains("OpenRouter", StringComparison.OrdinalIgnoreCase) ||
+            else if (p.Name.Contains("OpenRouter", StringComparison.OrdinalIgnoreCase) ||
                      p.Model.Contains("vision", StringComparison.OrdinalIgnoreCase) ||
                      p.Model.Contains("pixtral", StringComparison.OrdinalIgnoreCase) ||
                      p.Model.Contains("gemini", StringComparison.OrdinalIgnoreCase))
@@ -382,7 +438,6 @@ public sealed class AiProviderRouter
         manifest.AppendLine("STEP 1 — CLASSIFY EACH IMAGE:");
         manifest.AppendLine("- Determine \"hasText\": true if the image shows source code, a table, math/science formulas, labeled diagram, graph with values/labels, UI screenshot with text, or scanned text; false if it is purely a decorative/illustrative photo or artwork with NO meaningful study text.");
         manifest.AppendLine("- Set \"kind\": \"code\" | \"table\" | \"diagram\" | \"photo\". Use \"code\" for ANY plain text box, terminal/shell output, syntax block, or scanned paragraph. Use \"table\" for ANY row/column grid screenshot. Use \"diagram\" ONLY for visual drawings with connected boxes/arrows/shapes/relationships (flowcharts, ER/data-model diagrams, architecture diagrams, charts/graphs). Use \"photo\" ONLY for literal illustrations or photos.");
-        manifest.AppendLine("- Set \"kind\": \"code\" | \"table\" | \"diagram\" | \"photo\".");
         manifest.AppendLine("STEP 2 — EXTRACT VERBATIM CONTENT:");
         manifest.AppendLine("- If hasText=true: set \"transcription\" to ALL verbatim code lines, class/method/variable names, operators, table rows, formulas, or diagram labels visible inside the image (wrap code inside ```csharp ... ``` or ``` ... ```).");
         manifest.AppendLine("- For mathematical, physics, or chemistry formulas/equations inside images: transcribe EVERY symbol, exponent (x^2), subscript (v_0), fraction ((a)/(b)), radical (sqrt(x)), Greek letter (pi, theta, Delta, Sigma), and number accurately.");
@@ -619,7 +674,8 @@ public sealed class AiProviderRouter
     }
 
     private async Task<(string Text, int Tokens)> CallGeminiAsync(
-        AiProviderConfig p, string systemPrompt, IReadOnlyList<ChatTurn> history, string userPrompt, CancellationToken ct)
+        AiProviderConfig p, string systemPrompt, IReadOnlyList<ChatTurn> history, string userPrompt,
+        int maxOutTokens, bool disableThinking, CancellationToken ct)
     {
         var client = _httpFactory.CreateClient("AiProvider");
         var url = $"{p.Endpoint.TrimEnd('/')}/models/{p.Model}:generateContent?key={p.ApiKey}";
@@ -635,27 +691,44 @@ public sealed class AiProviderRouter
         }
         contents.Add(new { role = "user", parts = new[] { new { text = userPrompt } } });
 
-        var body = new
+        async Task<(bool Ok, int Status, string Raw)> SendAsync(bool withThinkingOff)
         {
-            systemInstruction = new { parts = new[] { new { text = systemPrompt } } },
-            contents,
-            generationConfig = new
+            object genCfg = withThinkingOff
+                ? new
+                {
+                    temperature = history.Count > 0 ? 0.45 : 0.2,
+                    maxOutputTokens = maxOutTokens,
+                    responseMimeType = "application/json",
+                    thinkingConfig = new { thinkingBudget = 0 }
+                }
+                : new
+                {
+                    temperature = history.Count > 0 ? 0.45 : 0.2,
+                    maxOutputTokens = maxOutTokens,
+                    responseMimeType = "application/json"
+                };
+
+            var body = new
             {
-                temperature = history.Count > 0 ? 0.45 : 0.2,
-                maxOutputTokens = 8192,
-                responseMimeType = "application/json"
-            }
-        };
+                systemInstruction = new { parts = new[] { new { text = systemPrompt } } },
+                contents,
+                generationConfig = genCfg
+            };
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
-        };
+            using var req = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+            };
+            using var res = await client.SendAsync(req, ct);
+            var rawBody = await res.Content.ReadAsStringAsync(ct);
+            return (res.IsSuccessStatusCode, (int)res.StatusCode, rawBody);
+        }
 
-        using var res = await client.SendAsync(req, ct);
-        var raw = await res.Content.ReadAsStringAsync(ct);
-        if (!res.IsSuccessStatusCode)
-            throw new ProviderCallException($"HTTP {(int)res.StatusCode}: {Shorten(raw)}");
+        var (ok, status, raw) = await SendAsync(withThinkingOff: disableThinking);
+        if (!ok && status == 400 && disableThinking)
+            (ok, status, raw) = await SendAsync(withThinkingOff: false);
+        if (!ok)
+            throw new ProviderCallException($"HTTP {status}: {Shorten(raw)}");
 
         using var doc = JsonDocument.Parse(raw);
         var text = doc.RootElement
@@ -674,13 +747,11 @@ public sealed class AiProviderRouter
     }
 
     private async Task<(string Text, int Tokens)> CallOpenAiCompatibleAsync(
-        AiProviderConfig p, string systemPrompt, IReadOnlyList<ChatTurn> history, string userPrompt, CancellationToken ct)
+        AiProviderConfig p, string systemPrompt, IReadOnlyList<ChatTurn> history, string userPrompt, int maxOutTokens, CancellationToken ct)
     {
-        var (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, history, userPrompt, useJsonMode: true, includeMaxTokens: true, ct);
+        var (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, history, userPrompt, maxOutTokens, useJsonMode: true, includeMaxTokens: true, ct);
         if (!ok && status == 400)
-            (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, history, userPrompt, useJsonMode: true, includeMaxTokens: false, ct);
-        if (!ok && status == 400)
-            (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, history, userPrompt, useJsonMode: false, includeMaxTokens: false, ct);
+            (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, history, userPrompt, maxOutTokens, useJsonMode: false, includeMaxTokens: true, ct);
 
         if (!ok)
             throw new ProviderCallException($"HTTP {status}: {Shorten(raw)}");
@@ -702,7 +773,7 @@ public sealed class AiProviderRouter
 
     private async Task<(bool Ok, int Status, string Raw)> SendOpenAiRequestAsync(
         AiProviderConfig p, string systemPrompt, IReadOnlyList<ChatTurn> history, string userPrompt,
-        bool useJsonMode, bool includeMaxTokens, CancellationToken ct)
+        int maxOutTokens, bool useJsonMode, bool includeMaxTokens, CancellationToken ct)
     {
         var client = _httpFactory.CreateClient("AiProvider");
         var messages = new List<object>
@@ -724,9 +795,9 @@ public sealed class AiProviderRouter
 
         object body = (useJsonMode, includeMaxTokens) switch
         {
-            (true, true) => new { model = p.Model, temperature = temp, max_tokens = 8192, response_format = new { type = "json_object" }, messages },
+            (true, true) => new { model = p.Model, temperature = temp, max_tokens = maxOutTokens, response_format = new { type = "json_object" }, messages },
             (true, false) => new { model = p.Model, temperature = temp, response_format = new { type = "json_object" }, messages },
-            (false, true) => new { model = p.Model, temperature = temp, max_tokens = 8192, messages },
+            (false, true) => new { model = p.Model, temperature = temp, max_tokens = maxOutTokens, messages },
             _ => new { model = p.Model, temperature = temp, messages }
         };
 
@@ -757,9 +828,6 @@ public sealed class AiProviderRouter
             CreatedAt = onlineNow
         });
 
-        // Only bump LastActivity on AI calls for guest accounts (used by GuestCleanupService).
-        // Signed-in users' LastActivity / StreakDays must only advance on real study activities
-        // (completed Quiz/Exam, Smart Review, Duel, or 5+ min Reviewer reading).
         if (!string.IsNullOrWhiteSpace(userId))
         {
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId);
@@ -774,7 +842,8 @@ public sealed class AiProviderRouter
 
     private static string StripMarkdownFences(string s)
     {
-        var t = s.Trim();
+        var t = System.Text.RegularExpressions.Regex.Replace(
+            s ?? "", @"<think>[\s\S]*?</think>", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
         if (t.StartsWith("```"))
         {
             var firstNewline = t.IndexOf('\n');

@@ -3,6 +3,7 @@
 @using global::TaraQuiz.Data
 @inject IServiceScopeFactory ScopeFactory
 @inject PersistentComponentState ApplicationState
+@inject LibraryRefreshService RefreshSvc
 @implements IDisposable
 
 <div class="tz-tree-wrap">
@@ -160,6 +161,19 @@
     protected override void OnInitialized()
     {
         _persistSub = ApplicationState.RegisterOnPersisting(PersistAsync);
+        RefreshSvc.OnChanged += OnLibraryChanged;
+    }
+
+    private void OnLibraryChanged(string? changedUserId)
+    {
+        if (!string.IsNullOrWhiteSpace(changedUserId) &&
+            !string.Equals(changedUserId, UserId, StringComparison.Ordinal))
+            return;
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
     }
 
     protected override async Task OnParametersSetAsync()
@@ -193,6 +207,7 @@
 
     public void Dispose()
     {
+        RefreshSvc.OnChanged -= OnLibraryChanged;
         _persistSub.Dispose();
     }
 
@@ -214,11 +229,15 @@
                     SubjectName = qs.Topic!.Subject.Name,
                     SubjectColor = qs.Topic.Subject.Color,
                     TopicName = qs.Topic.Name,
-                    TopicOrder = qs.Topic.SortOrder
+                    TopicOrder = qs.Topic.SortOrder,
+                    QuizOrder = qs.SortOrder
                 })
                 .ToListAsync();
 
-            foreach (var row in quizRows.OrderBy(r => r.TopicOrder).ThenBy(r => r.TopicName))
+            foreach (var row in quizRows
+                .OrderBy(r => r.TopicOrder > 0 ? r.TopicOrder : int.MaxValue)
+                .ThenBy(r => r.QuizOrder > 0 ? r.QuizOrder : int.MaxValue)
+                .ThenBy(r => r.TopicName))
             {
                 if (!map.TryGetValue(row.SubjectName, out var node))
                 {

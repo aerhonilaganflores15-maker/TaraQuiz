@@ -11,6 +11,7 @@
 @inject SocialService SocialSvc
 @inject StudyMessagingService MessagingSvc
 @inject UndoDeleteService UndoSvc
+@inject LibraryRefreshService RefreshSvc
 @implements IDisposable
 
 <style>
@@ -711,6 +712,25 @@ else
     private string Tr(string key) => Strings.Get(key, Lang);
     private string F(string key, params object[] args) => string.Format(Tr(key), args);
 
+    protected override void OnInitialized()
+    {
+        RefreshSvc.OnChanged += OnLibraryChanged;
+    }
+
+    private void OnLibraryChanged(string? changedUserId)
+    {
+        if (!string.IsNullOrWhiteSpace(changedUserId) &&
+            !string.Equals(changedUserId, UserId, StringComparison.Ordinal))
+            return;
+        _ = InvokeAsync(async () =>
+        {
+            if (string.IsNullOrEmpty(UserId)) return;
+            _items = await Quizzes.GetLibraryAsync(UserId);
+            _reviewerSubjects = await LoadReviewerSubjectSummariesAsync(UserId);
+            StateHasChanged();
+        });
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         if (string.IsNullOrEmpty(UserId)) return;
@@ -820,23 +840,27 @@ else
                 var list = g.ToList();
                 var rawColor = list.Select(x => x.SubjectColor).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
                 var color = string.IsNullOrWhiteSpace(rawColor) ? SpinePalette[idx % SpinePalette.Length] : rawColor!;
+                static int OrderKey(int o) => o > 0 ? o : int.MaxValue;
                 var topics = list
                     .GroupBy(x => string.IsNullOrWhiteSpace(x.TopicName) ? "" : x.TopicName.Trim(), StringComparer.OrdinalIgnoreCase)
                     .OrderBy(t => string.IsNullOrEmpty(t.Key) ? 1 : 0)
+                    .ThenBy(t => t.Min(q => OrderKey(q.TopicSortOrder)))
+                    .ThenBy(t => t.Min(q => OrderKey(q.SortOrder)))
                     .ThenBy(t => t.Min(q => ExtractPartOrder(q.Title)))
                     .ThenBy(t => ExtractLeadingTopicOrder(t.Key))
                     .ThenBy(t => t.Min(q => q.Id))
                     .ThenBy(t => t.Key, StringComparer.OrdinalIgnoreCase)
                     .Select(t => new TopicGroup(
                         t.Key,
-                        t.OrderBy(q => ExtractPartOrder(q.Title))
+                        t.OrderBy(q => OrderKey(q.SortOrder))
+                         .ThenBy(q => ExtractPartOrder(q.Title))
                          .ThenBy(q => q.Id)
                          .ThenBy(q => q.Title, StringComparer.OrdinalIgnoreCase)
                          .ToList()))
                     .ToList();
                 var revCount = revMap.TryGetValue(g.Key, out var rv) ? rv.Count : 0;
                 if (revCount > 0) revMap.Remove(g.Key);
-                return new SubjectGroup(g.Key, g.Key, color, topics, list, revCount);
+                return new SubjectGroup(g.Key, g.Key, color, topics, topics.SelectMany(t => t.Quizzes).ToList(), revCount);
             })
             .ToList();
 
@@ -1311,5 +1335,9 @@ else
     }
     private static int Percent(int done, int total) => total == 0 ? 0 : (int)Math.Round(done * 100.0 / total);
 
-    public void Dispose() => _persistSub?.Dispose();
+    public void Dispose()
+    {
+        RefreshSvc.OnChanged -= OnLibraryChanged;
+        _persistSub?.Dispose();
+    }
 }

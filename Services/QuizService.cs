@@ -91,7 +91,9 @@ public class QuizService
                 q.Topic != null ? q.Topic.Subject.Name : null,
                 q.Topic != null ? q.Topic.Subject.Color : null,
                 q.Questions.Count,
-                q.Questions.Any(qq => qq.SourcePassage != null && qq.SourcePassage != "")))
+                q.Questions.Any(qq => qq.SourcePassage != null && qq.SourcePassage != ""),
+                q.SortOrder,
+                q.Topic != null ? q.Topic.SortOrder : 0))
             .ToListAsync();
     }
 
@@ -220,6 +222,7 @@ public class QuizService
 
         db.QuestionSets.Add(set);
         await db.SaveChangesAsync();
+        scope.ServiceProvider.GetService<LibraryRefreshService>()?.Notify(userId);
 
         return set.Id;
     }
@@ -234,6 +237,8 @@ public class QuizService
             .Where(q => q.Id == quizId && q.CreatedByUserId == userId)
             .ExecuteDeleteAsync();
 
+        if (deleted > 0)
+            scope.ServiceProvider.GetService<LibraryRefreshService>()?.Notify(userId);
         return deleted > 0;
     }
 

@@ -159,6 +159,7 @@ public sealed class ReviewerExportService
 
         db.StudyReviewers.Remove(row);
         await db.SaveChangesAsync();
+        scope.ServiceProvider.GetService<LibraryRefreshService>()?.Notify(userId);
         return true;
     }
 
@@ -521,7 +522,7 @@ public sealed class ReviewerExportService
         if (cleanSubject.Length > 120) cleanSubject = cleanSubject[..120];
 
         var chunkResults = new (bool Ok, string Title, string Overview, List<ReviewerSection> Sections, string? Error)[chunks.Count];
-        using (var gate = new SemaphoreSlim(Math.Min(3, Math.Max(1, chunks.Count))))
+        using (var gate = new SemaphoreSlim(Math.Min(6, Math.Max(1, chunks.Count))))
         {
             var tasks = Enumerable.Range(0, chunks.Count).Select(async idx =>
             {
@@ -624,6 +625,7 @@ public sealed class ReviewerExportService
             };
             db.StudyReviewers.Add(entity);
             await db.SaveChangesAsync(ct);
+            scope.ServiceProvider.GetService<LibraryRefreshService>()?.Notify(userId);
             saved = ToDetail(entity);
         }
 

@@ -52,6 +52,7 @@ builder.Services.AddScoped<QuizEditService>();
 builder.Services.AddScoped<ReviewerExportService>();
 builder.Services.AddSingleton<ReviewerPendingStore>();
 builder.Services.AddSingleton<UndoDeleteService>();
+builder.Services.AddSingleton<LibraryRefreshService>();
 builder.Services.AddSingleton<TaraTutorService>();
 builder.Services.AddSingleton<UniversalQuizEngine>();
 builder.Services.AddScoped<ProfileService>();
@@ -59,7 +60,7 @@ builder.Services.AddScoped<ProgressService>();
 
 // AI quiz generation & multi-provider fallback (Batch 4A)
 builder.Services.Configure<AiSettings>(builder.Configuration.GetSection("Ai"));
-builder.Services.AddHttpClient("AiProvider", c => c.Timeout = TimeSpan.FromSeconds(90));
+builder.Services.AddHttpClient("AiProvider", c => c.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddSingleton<AiProviderRouter>();
 builder.Services.AddScoped<AiQuizGeneratorService>();
 builder.Services.AddScoped<StudyChatSession>();
