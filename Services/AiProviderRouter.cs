@@ -381,6 +381,7 @@ public sealed class AiProviderRouter
         manifest.AppendLine("Analyze EVERY attached PDF image carefully and return STRICT JSON.");
         manifest.AppendLine("STEP 1 — CLASSIFY EACH IMAGE:");
         manifest.AppendLine("- Determine \"hasText\": true if the image shows source code, a table, math/science formulas, labeled diagram, graph with values/labels, UI screenshot with text, or scanned text; false if it is purely a decorative/illustrative photo or artwork with NO meaningful study text.");
+        manifest.AppendLine("- Set \"kind\": \"code\" | \"table\" | \"diagram\" | \"photo\". Use \"code\" for ANY plain text box, terminal/shell output, syntax block, or scanned paragraph. Use \"table\" for ANY row/column grid screenshot. Use \"diagram\" ONLY for visual drawings with connected boxes/arrows/shapes/relationships (flowcharts, ER/data-model diagrams, architecture diagrams, charts/graphs). Use \"photo\" ONLY for literal illustrations or photos.");
         manifest.AppendLine("- Set \"kind\": \"code\" | \"table\" | \"diagram\" | \"photo\".");
         manifest.AppendLine("STEP 2 — EXTRACT VERBATIM CONTENT:");
         manifest.AppendLine("- If hasText=true: set \"transcription\" to ALL verbatim code lines, class/method/variable names, operators, table rows, formulas, or diagram labels visible inside the image (wrap code inside ```csharp ... ``` or ``` ... ```).");

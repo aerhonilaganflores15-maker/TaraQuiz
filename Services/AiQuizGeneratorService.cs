@@ -34,7 +34,7 @@ public sealed record AiJobStatusView(
 
 public sealed class AiQuizGeneratorService
 {
-    private const int ChunkTargetChars = 8500;
+    private const int ChunkTargetChars = 2200;
     private static readonly ConcurrentDictionary<int, IReadOnlyList<PdfEmbeddedImage>> PendingJobImages = new();
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -684,7 +684,8 @@ public sealed class AiQuizGeneratorService
             }
 
             var language = DetectLanguageOverride(instruction) ?? DetectSimpleLanguage(quizReadyText, fallbackUiLang);
-            var canonicalSubject = GuessDocumentSubject(quizReadyText, fileName);
+            var canonicalSubject = ExtractSubjectFromInstruction(instruction)
+                ?? GuessDocumentSubject(quizReadyText, fileName);
 
             await UpdateJobAsync(jobId, "running",
                 isPh
@@ -695,6 +696,7 @@ public sealed class AiQuizGeneratorService
             var results = new (QuizInput? Quiz, string? DetectedSubject, string? Error)[chunks.Count];
             using var gate = new SemaphoreSlim(4, 4);
             var completedChunks = 0;
+            var totalGeneratedQs = 0;
 
             var tasks = Enumerable.Range(0, chunks.Count).Select(async idx =>
             {
@@ -702,9 +704,9 @@ public sealed class AiQuizGeneratorService
                 try
                 {
                     var targetCount = Math.Clamp(
-                        (int)Math.Ceiling(chunks[idx].Length / 450.0),
-                        Math.Max(10, cfg.MinQuestionsPerBatch),
-                        20);
+                        (int)Math.Ceiling(chunks[idx].Length / 240.0),
+                        Math.Max(8, cfg.MinQuestionsPerBatch),
+                        16);
                     targetCount = Math.Min(targetCount, QuizRules.MaxQuestions);
 
                     results[idx] = await GenerateVerifiedChunkQuizAsync(
@@ -720,10 +722,11 @@ public sealed class AiQuizGeneratorService
                         questionMode);
 
                     var doneNow = Interlocked.Increment(ref completedChunks);
+                    var qsNow = Interlocked.Add(ref totalGeneratedQs, results[idx].Quiz?.Questions.Count ?? 0);
                     await UpdateJobAsync(jobId, "running",
                         isPh
-                            ? $"Natapos ang {doneNow} ng {chunks.Count} quiz parts…"
-                            : $"Completed {doneNow} of {chunks.Count} quiz parts...",
+                            ? $"Natapos ang {doneNow} ng {chunks.Count} topics ({qsNow} Qs ready)…"
+                            : $"Completed {doneNow} of {chunks.Count} topics ({qsNow} Qs ready)...",
                         new JobResponsePayload(canonicalSubject ?? "Study Notes", createdIds));
                 }
                 finally
@@ -1540,39 +1543,103 @@ public sealed class AiQuizGeneratorService
         return text[..match.Index].Trim();
     }
 
+    private static bool IsCourseCodeOrHeaderNoise(string line)
+    {
+        var trimmed = line.Trim();
+        if (trimmed.Length < 4) return true;
+        if (trimmed.StartsWith("[Page ", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("[ImageRef:", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("[FIGURE_", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("[/", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (Regex.IsMatch(trimmed, @"^[A-Z]{2,6}\s*[-_]?\s*\d{2,5}[A-Z]?$", RegexOptions.IgnoreCase))
+            return true;
+        if (Regex.IsMatch(trimmed, @"^(?:\d+\s+)?(?:handout|module|lecture|chapter|unit|week|lesson)\s*#?\d*\b", RegexOptions.IgnoreCase))
+            return true;
+        if (Regex.IsMatch(trimmed, @"^page\s+\d+(?:\s+of\s+\d+)?$", RegexOptions.IgnoreCase))
+            return true;
+        if (Regex.IsMatch(trimmed, @"^[\d\W]+$"))
+            return true;
+
+        var lower = trimmed.ToLowerInvariant();
+        return lower.Contains('@') ||
+               lower.Contains("property of") ||
+               lower.Contains("student.feedback") ||
+               lower.Contains("all rights reserved") ||
+               lower.Contains("http://") ||
+               lower.Contains("https://") ||
+               lower.Contains("www.") ||
+               lower == "sti";
+    }
+
+    private static string? ExtractSubjectFromInstruction(string? instruction)
+    {
+        if (string.IsNullOrWhiteSpace(instruction)) return null;
+        var m = Regex.Match(instruction, @"(?:^|\n|\.\s*)Subject:\s*([^.\r\n]{3,80})", RegexOptions.IgnoreCase);
+        if (!m.Success) return null;
+        var val = m.Groups[1].Value.Trim(' ', '.', ':', '"', '\'');
+        if (IsCourseCodeOrHeaderNoise(val) || val.Count(char.IsLetter) < 3)
+            return null;
+        return Clamp(val, QuizRules.NameMax, "Study Notes");
+    }
+
     private static string? GuessDocumentSubject(string fullText, string? fileName)
     {
         var lines = fullText.Replace("\r\n", "\n")
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l.Trim())
-            .Take(25);
+            .Select(l => Regex.Replace(l.Trim(), @"\s+", " "))
+            .Take(40);
 
-        foreach (var line in lines)
+        foreach (var raw in lines)
         {
-            if (line.StartsWith("[Page ", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("[ImageRef:", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("[FIGURE_", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("[/", StringComparison.OrdinalIgnoreCase) ||
-                line.Contains('@') ||
-                line.Contains("Property of", StringComparison.OrdinalIgnoreCase) ||
-                Regex.IsMatch(line, @"^(?:\d+\s+Handout\s+\d+|Page\s+\d+|[A-Z]{2,4}\d{3,4})$", RegexOptions.IgnoreCase))
-            {
-                continue;
-            }
+            var line = raw.Trim('•', '-', '–', '—', '*', '#', ':', '.', ' ', '\t');
+            if (IsCourseCodeOrHeaderNoise(line)) continue;
 
-            if (line.Length >= 5 && line.Length <= 55 && line.Count(char.IsLetter) >= 4 && !line.EndsWith('.'))
+            line = Regex.Replace(line, @"^(?:[A-Z]|[IVX]+|\d+(?:\.\d+)*)[.)]\s+", "").Trim();
+            if (line.Length < 5 || line.Length > 68) continue;
+            if (IsCourseCodeOrHeaderNoise(line)) continue;
+            if (line.Count(char.IsLetter) < 4 || line.EndsWith('.')) continue;
+            if (line.Contains("db.") || line.Contains('{') || line.Contains('}') || line.Contains(';')) continue;
+
+            var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length is >= 2 and <= 9)
                 return Clamp(line, QuizRules.NameMax, "Study Notes");
         }
 
         if (!string.IsNullOrWhiteSpace(fileName))
         {
             var baseName = Path.GetFileNameWithoutExtension(fileName);
-            baseName = Regex.Replace(baseName, @"\(\d+\)$", "").Replace('_', ' ').Replace('-', ' ').Trim();
-            if (baseName.Length >= 3)
+            baseName = Regex.Replace(baseName, @"\(\d+\)$", "").Replace('_', ' ').Replace('-', ' ');
+            baseName = Regex.Replace(baseName, @"^\d+\s*(?:handout|module|lecture|lesson|week)\s*\d*\s*", "", RegexOptions.IgnoreCase);
+            baseName = Regex.Replace(baseName, @"\s+", " ").Trim();
+            if (baseName.Length >= 3 && !IsCourseCodeOrHeaderNoise(baseName))
                 return Clamp(baseName, QuizRules.NameMax, "Study Notes");
         }
 
         return null;
+    }
+
+    private static int FindHeadingSplitIndex(string text, int startPos, int endLimit, int searchWindow)
+    {
+        var windowStart = Math.Max(startPos + 1, endLimit - searchWindow);
+        if (windowStart >= endLimit) return -1;
+
+        var slice = text[windowStart..endLimit];
+        // Prefer major outline headers (A. ..., B. ..., 1. ...) or concise "Topic Name:" lines
+        var matches = Regex.Matches(
+            slice,
+            @"(?:^|\n)(?:(?:[A-Z]|[IVX]+|\d+)\.\s+[A-Z][^\n]{3,65}|#{1,3}\s+[^\n]{3,65}|[A-Z][A-Za-z0-9\s&\$\-\(\)/]{3,42}:\s*(?=\n|[A-Z]))",
+            RegexOptions.Multiline);
+
+        for (var i = matches.Count - 1; i >= 0; i--)
+        {
+            var m = matches[i];
+            var candidate = windowStart + m.Index + (m.Value.StartsWith('\n') ? 1 : 0);
+            if (candidate > startPos + 400 && candidate < endLimit)
+                return candidate;
+        }
+        return -1;
     }
 
     private static List<string> SplitFullCoverageChunks(string fullText, int maxChunks)
@@ -1596,9 +1663,11 @@ public sealed class AiQuizGeneratorService
             }
 
             var endLimit = Math.Min(clean.Length - 1, pos + ChunkTargetChars);
-            var searchWindow = Math.Min(ChunkTargetChars / 2, endLimit - pos);
+            var searchWindow = Math.Min((int)(ChunkTargetChars * 0.65), endLimit - pos);
 
-            var splitAt = clean.LastIndexOf("\n[Page ", endLimit, searchWindow, StringComparison.Ordinal);
+            var splitAt = FindHeadingSplitIndex(clean, pos, endLimit, searchWindow);
+            if (splitAt <= pos)
+                splitAt = clean.LastIndexOf("\n[Page ", endLimit, searchWindow, StringComparison.Ordinal);
             if (splitAt <= pos)
                 splitAt = clean.LastIndexOf("\n\n", endLimit, searchWindow, StringComparison.Ordinal);
             if (splitAt <= pos)

@@ -52,6 +52,8 @@ builder.Services.AddScoped<QuizEditService>();
 builder.Services.AddScoped<ReviewerExportService>();
 builder.Services.AddSingleton<ReviewerPendingStore>();
 builder.Services.AddSingleton<UndoDeleteService>();
+builder.Services.AddSingleton<TaraTutorService>();
+builder.Services.AddSingleton<UniversalQuizEngine>();
 builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<ProgressService>();
 

@@ -567,8 +567,29 @@ h1:focus-visible {
 
 .tq-chat-top {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 14px 24px; background: #fff; border-bottom: 1px solid var(--tz-line, #dcebe7);
+    padding: 14px 24px; background: transparent; border-bottom: 0;
 }
+.st-switch-btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 6px 12px 6px 6px; border-radius: 99px;
+    border: 1px solid var(--tz-line-strong, rgba(148,163,184,.35));
+    background: var(--tz-surface-2, rgba(148,163,184,.14));
+    color: var(--tz-ink, inherit); font: inherit; font-size: 0.84rem; font-weight: 800;
+    cursor: pointer; transition: border-color .16s, background-color .16s;
+}
+.st-switch-btn.on { border-color: var(--tz-main, #12b886); background: var(--tz-mint-soft, rgba(18,184,134,.14)); }
+.st-switch-track {
+    width: 38px; height: 22px; border-radius: 99px; padding: 2px;
+    background: rgba(148,163,184,.45); display: flex; align-items: center;
+    transition: background-color .18s ease;
+}
+.st-switch-btn.on .st-switch-track { background: var(--tz-main, #12b886); }
+.st-switch-thumb {
+    width: 18px; height: 18px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.22);
+    transform: translateX(0); transition: transform .18s ease;
+}
+.st-switch-btn.on .st-switch-thumb { transform: translateX(16px); }
 .tq-chat-brand { display: flex; align-items: center; gap: 10px; }
 .tq-chat-brand b { display: block; color: var(--tz-ink, #102a2a); font-size: 1rem; }
 .tq-chat-brand small { color: #64748b; font-weight: 600; font-size: 0.8rem; }

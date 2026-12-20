@@ -304,8 +304,13 @@ else
             <form method="post" action="/settings/email-reminders">
                 <AntiforgeryToken />
                 <input type="hidden" name="enabled" value="@(_emailRemindersEnabled ? "0" : "1")" />
-                <button type="submit" class="st-primary st-linkbtn">
-                    @(_emailRemindersEnabled ? $"{L["settings.ai.on"]} · {L["settings.ai.turnoff"]}" : $"{L["settings.ai.off"]} · {L["settings.ai.turnon"]}")
+                <button type="submit"
+                        class="st-switch-btn @(_emailRemindersEnabled ? "on" : "")"
+                        role="switch"
+                        aria-checked="@(_emailRemindersEnabled ? "true" : "false")"
+                        aria-label="@L["settings.reminders"]">
+                    <span class="st-switch-track"><span class="st-switch-thumb"></span></span>
+                    <span>@(_emailRemindersEnabled ? L["settings.ai.on"] : L["settings.ai.off"])</span>
                 </button>
             </form>
         </section>
@@ -319,8 +324,13 @@ else
             <form method="post" action="/settings/floating-ai">
                 <AntiforgeryToken />
                 <input type="hidden" name="show" value="@(_showFloatingAi ? "0" : "1")" />
-                <button type="submit" class="st-primary st-linkbtn">
-                    @(_showFloatingAi ? $"{L["settings.ai.on"]} · {L["settings.ai.turnoff"]}" : $"{L["settings.ai.off"]} · {L["settings.ai.turnon"]}")
+                <button type="submit"
+                        class="st-switch-btn @(_showFloatingAi ? "on" : "")"
+                        role="switch"
+                        aria-checked="@(_showFloatingAi ? "true" : "false")"
+                        aria-label="@L["settings.ai.title"]">
+                    <span class="st-switch-track"><span class="st-switch-thumb"></span></span>
+                    <span>@(_showFloatingAi ? L["settings.ai.on"] : L["settings.ai.off"])</span>
                 </button>
             </form>
         </section>

@@ -272,6 +272,9 @@ else if (_view is not null)
             <a class="@(IsHistory ? "on" : "")" href="/profile?tab=history" style="display:inline-flex;align-items:center;gap:6px;">
                 <TaraIcon Name="clock" Size="15" /><span>@L["profile.tab.history"]</span>
             </a>
+            <a href="/leaderboard" style="display:inline-flex;align-items:center;gap:6px;">
+                <TaraIcon Name="trophy" Size="15" /><span>@(L.Lang == "ph" ? "Leaderboard" : "Leaderboard")</span>
+            </a>
         </nav>
 
         @if (IsFeed)

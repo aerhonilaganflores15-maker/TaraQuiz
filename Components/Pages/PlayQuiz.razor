@@ -54,7 +54,30 @@
     .pq-duration-tag { font-size: 0.8rem; font-weight: 700; opacity: 0.85; }
     .pq-sr-note { margin-top: 6px; font-weight: 800; font-size: 0.88rem; }
     .pq-explain { margin-top: 8px; font-size: 0.9rem; }
-    .pq-explain small { font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+    .pq-explain small { display: block; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+    .pq-explain-body { line-height: 1.5; white-space: pre-wrap; }
+    .pq-explain-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .pq-ex-chip {
+        border: 1px solid var(--tz-line-strong, rgba(148,163,184,.35));
+        background: var(--tz-surface-2, rgba(255,255,255,.06));
+        color: var(--tz-ink, inherit);
+        font: inherit; font-size: 0.78rem; font-weight: 700;
+        padding: 5px 10px; border-radius: 99px; cursor: pointer;
+        transition: border-color .15s, background-color .15s;
+    }
+    .pq-ex-chip:hover:not(:disabled), .pq-ex-chip.on {
+        border-color: var(--tz-main, #12b886);
+        background: var(--tz-mint-soft, rgba(18,184,134,.14));
+        color: var(--tz-main, #12b886);
+    }
+    .pq-ex-chip:disabled { opacity: .6; cursor: wait; }
+    .pq-recall-box {
+        border: 1.5px dashed var(--tz-line-strong, rgba(148,163,184,.4));
+        background: var(--tz-surface-2, rgba(255,255,255,.04));
+        border-radius: 14px; padding: 20px 16px; text-align: center;
+        margin: 6px 0 12px;
+    }
+    .pq-recall-box p { margin: 0 0 12px; font-size: 0.92rem; color: var(--tz-muted, #94a3b8); font-weight: 600; }
     .pq-report-row { margin-top: 10px; display: flex; justify-content: flex-end; }
     .pq-report { border: 0; background: transparent; color: #dc2626; font-size: 0.85rem; font-weight: 700; cursor: pointer; padding: 4px 8px; border-radius: 8px; transition: background-color 0.15s; }
     .pq-report:hover:not(:disabled) { background: #fee2e2; }
@@ -825,6 +848,19 @@ else
                                @onkeydown="OnKeyDown" />
                     </div>
                 }
+                else if (_phase == Phase.SmartReview && !_checked && !_recallRevealed)
+                {
+                    <div class="pq-recall-box">
+                        <p>@(Lang == "ph"
+                            ? "Isipin muna ang tamang sagot bago makita ang choices."
+                            : "Think of the answer first before viewing the options.")</p>
+                        <button type="button" class="pq-primary" style="max-width:220px;margin:0 auto;"
+                                @onclick="() => _recallRevealed = true">
+                            <TaraIcon Name="eye" Size="15" />
+                            <span>@(Lang == "ph" ? "Ipakita ang options" : "Show options")</span>
+                        </button>
+                    </div>
+                }
                 else
                 {
                     <div class="pq-options">
@@ -891,7 +927,7 @@ else
                             <TaraIcon Name="sparkles" Size="14" /> @T("quiz.hint") (@HintsLeft)
                         </button>
                         <button type="button" class="pq-action" disabled="@_clarifyLoading" @onclick="ToggleClarifyAsync">
-                            <TaraIcon Name="info" Size="14" /> @(_clarifyLoading ? "Thinking..." : "Clarify")
+                            <TaraIcon Name="info" Size="14" /> @(_clarifyLoading ? "Thinking..." : (Lang == "ph" ? "Ipaliwanag" : "Explain"))
                         </button>
                         <button type="button" class="pq-action" @onclick="Reveal">
                             <TaraIcon Name="eye" Size="14" /> @T("quiz.reveal")
@@ -900,15 +936,32 @@ else
                     @if (_showClarify)
                     {
                         <div class="pq-explain" style="margin-top:10px;">
-                            <small>Clarify · Zero Hint Penalty</small>
+                            <small>@(Lang == "ph" ? "Explain · Zero Hint Penalty" : "Explain · Zero Hint Penalty")</small>
                             @if (_clarifyLoading)
                             {
-                                <span>@(Lang == "ph" ? "Binubuo ang paliwanag..." : "Generating a quick explanation...")</span>
+                                <span>@(Lang == "ph" ? "Binubuo ang paliwanag..." : "Generating a clear breakdown...")</span>
                             }
                             else
                             {
-                                @GetClarifyDisplay(currentItem.Q)
+                                <div class="pq-explain-body">@GetClarifyDisplay(currentItem.Q)</div>
                             }
+                            <div class="pq-explain-chips">
+                                <button type="button" class="pq-ex-chip @(_explainStyle == "eli5" ? "on" : "")"
+                                        disabled="@_clarifyLoading"
+                                        @onclick='() => AskExplainStyleAsync("eli5")'>
+                                    @(Lang == "ph" ? "Explain like I'm 5" : "Explain like I'm 5")
+                                </button>
+                                <button type="button" class="pq-ex-chip @(_explainStyle == "detail" ? "on" : "")"
+                                        disabled="@_clarifyLoading"
+                                        @onclick='() => AskExplainStyleAsync("detail")'>
+                                    @(Lang == "ph" ? "More detail" : "More detail")
+                                </button>
+                                <button type="button" class="pq-ex-chip @(_explainStyle == "example" ? "on" : "")"
+                                        disabled="@_clarifyLoading"
+                                        @onclick='() => AskExplainStyleAsync("example")'>
+                                    @(Lang == "ph" ? "Worked example" : "Worked example")
+                                </button>
+                            </div>
                         </div>
                     }
                 }
@@ -1139,8 +1192,10 @@ else
     private enum FormatMode { MultipleChoice, Identification, Mixed }
     private FormatMode _formatMode = FormatMode.MultipleChoice;
     private bool _showFormatMenu;
-    private bool _checked, _isCorrect, _revealed, _showClarify, _clarifyLoading;
+    private bool _checked, _isCorrect, _revealed, _showClarify, _clarifyLoading, _recallRevealed;
+    private string _explainStyle = "default";
     private readonly Dictionary<int, string> _clarifyCache = new();
+    private readonly Dictionary<string, string> _explainStyleCache = new();
     private readonly HashSet<int> _mixedIdQuestionIds = new();
 
     private void SetFormatMode(FormatMode mode)
@@ -1180,7 +1235,7 @@ else
             Hint();
             return;
         }
-        if (!IsText && !_checked && e.Key is "1" or "2" or "3" or "4")
+        if (!IsText && !_checked && !(_phase == Phase.SmartReview && !_recallRevealed) && e.Key is "1" or "2" or "3" or "4")
         {
             var idx = e.Key[0] - '1';
             if (idx >= 0 && idx < Current.Choices.Count)
@@ -1212,6 +1267,10 @@ else
 
     private string GetClarifyDisplay(Question q)
     {
+        if (_explainStyle != "default" &&
+            _explainStyleCache.TryGetValue($"{q.Id}:{_explainStyle}", out var styled) &&
+            !string.IsNullOrWhiteSpace(styled))
+            return styled;
         if (_clarifyCache.TryGetValue(q.Id, out var cached) && !string.IsNullOrWhiteSpace(cached))
             return cached;
         var preBaked = TryExtractExplanationJson(q.PreBakedExplanationJson);
@@ -1222,6 +1281,49 @@ else
         return Lang == "ph"
             ? "Walang dagdag na paliwanag pa ngayon — subukan ulit mamaya."
             : "No explanation available yet — check back after your next AI refresh.";
+    }
+
+    private async Task AskExplainStyleAsync(string style)
+    {
+        _showClarify = true;
+        _explainStyle = style;
+        var q = Current.Q;
+        var cacheKey = $"{q.Id}:{style}";
+        if (_explainStyleCache.ContainsKey(cacheKey))
+        {
+            StateHasChanged();
+            return;
+        }
+
+        _clarifyLoading = true;
+        StateHasChanged();
+        try
+        {
+            var opts = string.Join(" | ", Current.Choices.Select(c => c.Text));
+            var styleGuide = style switch
+            {
+                "eli5" => "Explain this like I'm a total beginner using one simple everyday analogy (2–3 short lines).",
+                "example" => "Show one crisp worked example or short code/syntax snippet illustrating the concept, plus 1 key takeaway line.",
+                _ => "Give a structured mini breakdown: 1) Common misconception, 2) Key points (short bullets), 3) One quick tip."
+            };
+            var sys = Lang == "ph"
+                ? $"Respond ONLY with JSON {{\"explanation\":\"...\"}}. Write in clear Taglish. {styleGuide} Do NOT spoil the exact answer letter directly if not yet answered."
+                : $"Respond ONLY with JSON {{\"explanation\":\"...\"}}. {styleGuide} Do NOT spoil the exact answer letter directly if not yet answered.";
+            var prompt = $"Question: {q.Text}\nOptions: {opts}";
+            var res = await AiRouter.CompleteChatJsonAsync(UserId, sys, Array.Empty<ChatTurn>(), prompt, $"[explain-{style}] ");
+            if (res.Ok)
+            {
+                var parsed = TryExtractExplanationJson(res.Json);
+                if (!string.IsNullOrWhiteSpace(parsed))
+                    _explainStyleCache[cacheKey] = parsed;
+            }
+        }
+        catch { }
+        finally
+        {
+            _clarifyLoading = false;
+            StateHasChanged();
+        }
     }
 
     private async Task ToggleClarifyAsync()
@@ -1748,6 +1850,8 @@ else
     {
         _checked = false;
         _showClarify = false;
+        _recallRevealed = false;
+        _explainStyle = "default";
         _isCorrect = false;
         _revealed = false;
         _selectedId = null;

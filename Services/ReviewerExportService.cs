@@ -485,9 +485,10 @@ public sealed class ReviewerExportService
         }
 
         var combinedRaw = trimmedRaw;
+        var visionItems = new List<PdfImageTranscription>();
         if (hasImages)
         {
-            var visionItems = await _router.TranscribePdfImagesAsync(userId, pdfImages!, lang, ct);
+            visionItems = await _router.TranscribePdfImagesAsync(userId, pdfImages!, lang, ct);
             if (visionItems.Count > 0)
                 combinedRaw = PdfTextExtractor.MergeVisionTranscriptions(trimmedRaw, visionItems);
         }
@@ -586,9 +587,13 @@ public sealed class ReviewerExportService
                 firstErr ?? (isPh ? "Walang nabuong sections. Pakisubukan ulit." : "Could not generate reviewer sections. Please try again."));
         }
 
-        // Attach actual embedded PDF figure images cleanly (1 copy max, numeric order)
+        // Attach ONLY real visual diagrams/photos (never embed screenshots of plain text, code, or tables!)
         if (hasImages)
-            allSections = AttachFiguresToSections(allSections, sectionChunkIndices, chunks, pdfImages!);
+        {
+            var diagramOnlyImages = FilterEmbeddableDiagramImages(pdfImages!, visionItems);
+            if (diagramOnlyImages.Count > 0)
+                allSections = AttachFiguresToSections(allSections, sectionChunkIndices, chunks, diagramOnlyImages);
+        }
 
         // Clean leaked IMG_x / placeholder / citation strings & merge split duplicate headings
         allSections = MergeAndCleanSections(allSections);
@@ -890,7 +895,10 @@ public sealed class ReviewerExportService
               STUDY STYLE — DETAILED STUDY GUIDE (COMPLETE, CHRONOLOGICAL & STUDENT-FRIENDLY):
               - Organize sections in the EXACT chronological order of the handout from start to finish (never scramble topics, split one heading into duplicate sections, or repeat an earlier section).
               - Give thorough, crystal-clear, student-friendly explanations: explain WHY each concept/formula exists, HOW it works step-by-step, common pitfalls to avoid, and intuitive mental models instead of dry textbook copy-pasting.
-              - Include ALL code snippets AND math/science formulas wrapped cleanly inside backticks or triple backticks (```csharp ... ``` or ``` ... ```), explain every formula's variables/units + include a step-by-step worked example, AND add an engaging plain-language walkthrough bullet for EVERY Figure image explaining what the code/diagram actually teaches.
+              - Open with crisp, high-signal overview takeaways (Key Points style) so the student immediately sees the big picture before diving into sections.
+              - Put ALL code snippets, shell commands, queries, AND math/science formulas as clean text wrapped inside inline backticks or fenced code blocks (```javascript ... ``` / ```csharp ... ``` / ``` ... ```) — never refer to text/code screenshots. Explain every formula's variables/units + include a short worked example.
+              - Add a clear plain-language walkthrough bullet ONLY for genuine visual diagrams/figures (e.g., architecture, flowcharts, embedded vs normalized data-model diagrams).
+              - Whenever concepts, methods, operators, or approaches can be compared side-by-side (or a table appears in the notes), include a crisp Markdown pipe table (`| Col 1 | Col 2 |`) inside `keyPoints` PLUS a 1-line takeaway bullet.
               - For EVERY comparison or multi-column table in the notes, include the FULL Markdown pipe table (`| Col 1 | Col 2 |`) inside `keyPoints` PLUS a concise plain-language takeaway bullet explaining the key differences shown in that table.
               """
             : """
@@ -898,10 +906,10 @@ public sealed class ReviewerExportService
               - Keep every point sharp, clear, and quick to digest — NO bloated essays, and NEVER rush, oversimplify, or omit ANY topic or formula!
               - CRITICAL COMPLETENESS: Cover 100% of ALL topics, subtopics, rules, syntax, key formulas (with variable meanings & quick example), comparison tables, AND figures present in the material in exact chronological order (for example: if Event Handling, Declaring an Event, and Event Accessors exist, create separate clear sections for each — NEVER drop later topics or dump unrelated figures into an earlier section!).
               - Every section MUST contain:
-                (a) a crisp 1–2 sentence plain-language `summary` so the student immediately grasps why the topic matters,
-                (b) tight, helpful `keyPoints` covering core definitions, syntax, formulas, operators, and examples cleanly without leaving students confused,
-                (c) the FULL Markdown pipe table + 1 short takeaway sentence whenever a table appears in that section, and
-                (d) 1 brief, clear explanation bullet for EACH Figure in that section so the student still understands what the Figure image teaches.
+              (a) a crisp 1–2 sentence plain-language `summary` so the student immediately grasps why the topic matters,
+              (b) tight, scannable `keyPoints` with inline backticks / fenced code blocks for syntax, commands, formulas, and operators,
+              (c) a clean Markdown pipe table + 1 short takeaway sentence for comparisons, operator lists, or tables in that section, and
+              (d) 1 brief explanation bullet ONLY for genuine visual diagrams/figures (not text/code screenshots).
               """;
 
         var continuityNote = totalChunks > 1
@@ -1033,6 +1041,38 @@ public sealed class ReviewerExportService
     // -----------------------------------------------------------------------
     // Figure Attachment (100% Deduplicated + Numeric Figure Order)
     // -----------------------------------------------------------------------
+    private static List<PdfEmbeddedImage> FilterEmbeddableDiagramImages(
+        IReadOnlyList<PdfEmbeddedImage> pdfImages,
+        IReadOnlyList<PdfImageTranscription> visionItems)
+    {
+        var byRef = visionItems
+            .GroupBy(v => v.RefId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var kept = new List<PdfEmbeddedImage>();
+        foreach (var img in pdfImages)
+        {
+            if (byRef.TryGetValue(img.RefId, out var vis))
+            {
+                var kind = (vis.Kind ?? "").Trim().ToLowerInvariant();
+                // Keep ONLY literal diagrams/flowcharts/charts or real photos/illustrations.
+                // Drop text/code/table/screenshot images — their extracted text is already rendered cleanly!
+                if (kind is "diagram" or "photo")
+                    kept.Add(img);
+                continue;
+            }
+
+            // Fallback when Vision didn't classify this ref: only keep explicit "Figure N" / "Fig. N" diagrams
+            var cap = img.Caption ?? "";
+            if (Regex.IsMatch(cap, @"\b(?:Figure|Fig\.?)\s*\d+\b", RegexOptions.IgnoreCase) &&
+                !Regex.IsMatch(cap, @"\bTable\s*\d+\b", RegexOptions.IgnoreCase))
+            {
+                kept.Add(img);
+            }
+        }
+        return kept;
+    }
+
     private static List<ReviewerSection> AttachFiguresToSections(
         List<ReviewerSection> sections,
         List<int> sectionChunkIndices,

@@ -229,9 +229,29 @@
         align-items: center;
         gap: 10px;
     }
+    .lb-chal-btn {
+        display: inline-flex; align-items: center; gap: 4px;
+        padding: 5px 10px; border-radius: 99px; font-size: 0.76rem; font-weight: 800;
+        border: 1px solid var(--tz-line-strong, rgba(148,163,184,.35));
+        background: var(--tz-surface-2, rgba(255,255,255,.06));
+        color: var(--tz-ink, inherit); text-decoration: none;
+        transition: border-color .15s, background-color .15s;
+    }
+    .lb-chal-btn:hover { border-color: var(--tz-main, #12b886); color: var(--tz-main, #12b886); }
+    .lb-nav-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 </style>
 
 <div class="lb-page">
+    <div class="lb-nav-row">
+        <a href="/duel" class="lb-chal-btn">
+            <TaraIcon Name="swords" Size="13" />
+            <span>@(L.IsFilipino ? "Back to Duel" : "Back to Duel")</span>
+        </a>
+        <a href="/profile" class="lb-chal-btn">
+            <TaraIcon Name="user" Size="13" />
+            <span>@(L.IsFilipino ? "Back to Profile" : "Back to Profile")</span>
+        </a>
+    </div>
     <section class="lb-hero">
         <div class="lb-hero-left">
             <TaraOwlMascot Pose="cheer" Anim="cheer" Size="68" />
@@ -318,6 +338,13 @@
                                 <span class="lb-streak-tag">🔥 @e.StreakDays d</span>
                             }
                             <span class="lb-xp-badge">✨ @e.ScoreXp XP</span>
+                            @if (!e.IsCurrentUser)
+                            {
+                                <a class="lb-chal-btn" href="/duel" title="Challenge in Duel Arena">
+                                    <TaraIcon Name="swords" Size="12" />
+                                    <span>@(L.IsFilipino ? "Duel" : "Challenge")</span>
+                                </a>
+                            }
                         </div>
                     </article>
                 }
