@@ -12,7 +12,8 @@ public sealed class HandoutTopicPlan
 {
     public string Title { get; set; } = "";
     public string StartAnchor { get; set; } = "";
-    public int SuggestedQuestions { get; set; } = 0; // Kept for compatibility; uncapped in v6
+    public string ParentSection { get; set; } = "";
+    public int SuggestedQuestions { get; set; } = 0; // Kept for compatibility; qualitative & uncapped
 }
 
 public sealed class HandoutOutlineResult
@@ -71,11 +72,11 @@ public sealed class UniversalQuizEngine
     private readonly ConcurrentDictionary<string, UniversalQuizJob> _jobs = new();
 
     private const string RecentChatProvider = "taraquiz-chat";
-    private const int ChunkSoftLimitChars = 800;
-    private const int ChunkSingleLimitChars = 850;
-    private const int ChunkMinTailChars = 180;
-    private const int MaxChunksPerTopic = 6;
-    private const int MaxAiConcurrency = 2;
+    // Balanced real-character target so topics have even study weight (qualitative, zero hardcoded counts)
+    private const int MaxBalancedGroupChars = 1450;
+    private const int SplitFourMinChars = 1500;
+    // Sequential calls keep Groq TPM usage clean so stronger models handle more topics
+    private const int MaxAiConcurrency = 1;
 
     private readonly ConcurrentDictionary<string, byte> _hydratedUsers = new(StringComparer.Ordinal);
     public event Action<string>? OnJobChanged;
@@ -288,9 +289,8 @@ public sealed class UniversalQuizEngine
     }
 
     /// <summary>
-    /// Universal Pass 1: Reads ANY academic handout strictly by content/subtopics (NOT page count,
-    /// so 2-up landscape PDFs work accurately) and returns cohesive, non-misleading topics in exact
-    /// chronological reading order with exact verbatim start anchors.
+    /// Universal Pass 1 (compact prompt): Extracts every atomic sub-item in exact reading order
+    /// with parent section + verbatim anchor. C# measures exact lengths & groups them into balanced topics.
     /// </summary>
     public async Task<HandoutOutlineResult> AnalyzeHandoutAsync(
         string? userId,
@@ -311,32 +311,22 @@ public sealed class UniversalQuizEngine
         var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
 
         var sys = $$"""
-            You are TaraQuiz's universal curriculum outliner. Works for ANY academic subject (IT, Science, Math, Nursing, Law, Accounting, History, Literature, Engineering, etc.).
-
-            Read the ENTIRE handout chronologically from top to bottom and output JSON with:
-            1. "subjectName": Clean, recognizable Title Case name (2 to 5 words) representing WHAT the handout is about.
-               - STRICTLY FORBIDDEN: course codes (IT2222, CS101, etc.), filenames (08_Handout_1), school/publisher headers, emails, or sentence fragments.
-            2. "topics": Partition the ENTIRE handout into cohesive, logically grouped topics in EXACT reading order (no skipped sections, no overlap, no backward jumps).
-               - BASE TOPIC COUNT STRICTLY ON ACTUAL SUBTOPICS AND CONTENT DENSITY — NEVER on page count (a single landscape page can hold 2 full pages of content).
-               - Group adjacent closely-related sub-items naturally (e.g., 1–3 sub-items per topic, roughly 450–1,500 chars each when possible). Do NOT stuff 3 large separate sub-sections into 1 giant catch-all topic, and do NOT split single sentences into micro-topics.
-               - A dense 3–6 page handout usually yields 5 to 9 clean focused topics; longer handouts yield 8 to 14 topics.
-               - HONEST, ACCURATE TITLES: Every topic "title" MUST accurately describe ALL sub-items contained inside its slice! NEVER name a topic after only 1 item when other items are inside, and NEVER put items from one section under another section's misleading heading.
-               - "startAnchor": EXACT verbatim phrase (3 to 7 consecutive words) copied directly from the handout where that topic starts. Do NOT paraphrase the anchor.
-               - NEVER include References / Bibliography / Works Cited as a topic.
-
-            Language for titles: {{(isPh ? "Natural English/Taglish keeping technical terms exact" : "Clean English")}}.
-            Respond ONLY with strict JSON (no Markdown, no commentary):
-            {
-              "subjectName": "string",
-              "topics": [
-                { "title": "string", "startAnchor": "exact verbatim phrase from handout" }
-              ]
-            }
+            Extract the exact chronological structure of this academic handout (any subject).
+            Rules:
+            - "subjectName": Clean Title Case topic name (2-5 words). No course codes, filenames, school headers, or emails.
+            - "items": List EVERY distinct numbered item or sub-heading in exact top-to-bottom order. Do NOT merge separate items. Ignore References/Bibliography. Base strictly on content (never page count).
+            - Each item has:
+              - "parentSection": Exact major heading it sits under (same string for siblings under that heading).
+              - "title": Short exact label of THIS sub-item (1-5 words).
+              - "startAnchor": Exact verbatim phrase (3-7 consecutive words) where THIS sub-item starts.
+            Language: {{(isPh ? "English/Taglish keeping technical terms exact" : "English")}}.
+            Strict JSON only:
+            {"subjectName":"string","items":[{"parentSection":"string","title":"string","startAnchor":"exact words"}]}
             """;
 
         var res = await _router.CompleteChatJsonAsync(
             userId, sys, Array.Empty<ChatTurn>(),
-            $"FILE NAME HINT (ignore numbers/codes): {fileName ?? "notes"}\n\nHANDOUT TEXT:\n{sample}",
+            $"HINT: {fileName ?? "notes"}\n\n{sample}",
             "[outline] ", ct);
 
         if (!res.Ok)
@@ -352,9 +342,10 @@ public sealed class UniversalQuizEngine
             var subj = CleanSubjectName(parsed?.SubjectName);
             result.SubjectName = subj ?? "Study Notes";
 
-            if (parsed?.Topics is { Count: > 0 })
+            var rawList = parsed?.Items is { Count: > 0 } ? parsed.Items : parsed?.Topics;
+            if (rawList is { Count: > 0 })
             {
-                foreach (var t in parsed.Topics)
+                foreach (var t in rawList)
                 {
                     var title = (t.Title ?? "").Trim();
                     if (title.Length < 2) continue;
@@ -365,15 +356,16 @@ public sealed class UniversalQuizEngine
                     {
                         Title = Clamp(title, QuizRules.NameMax),
                         StartAnchor = (t.StartAnchor ?? "").Trim(),
+                        ParentSection = (t.ParentSection ?? "").Trim(),
                         SuggestedQuestions = 0
                     });
                 }
             }
 
             result.Ok = result.Topics.Count > 0 || subj is not null;
-            Console.WriteLine($"[OUTLINE] Subject=\"{result.SubjectName}\" | Topics={result.Topics.Count}");
+            Console.WriteLine($"[OUTLINE] Subject=\"{result.SubjectName}\" | AtomicItems={result.Topics.Count}");
             for (var i = 0; i < result.Topics.Count; i++)
-                Console.WriteLine($"  {i + 1}. \"{result.Topics[i].Title}\" | anchor=\"{result.Topics[i].StartAnchor}\"");
+                Console.WriteLine($"  {i + 1}. [{result.Topics[i].ParentSection}] \"{result.Topics[i].Title}\" | anchor=\"{result.Topics[i].StartAnchor}\"");
         }
         catch (Exception ex)
         {
@@ -384,12 +376,6 @@ public sealed class UniversalQuizEngine
         return result;
     }
 
-    /// <summary>
-    /// Background streaming quiz generator: NEVER tied to any page lifecycle.
-    /// Splits large topics into sequential micro-chunks for uncapped, exhaustive multi-angle coverage,
-    /// saves each topic with 1-based FIFO chronological SortOrder on BOTH Topic and QuestionSet,
-    /// persists Recent Chats to MySQL, and live-refreshes Sidebar & Library.
-    /// </summary>
     public string StartStreamingGeneration(
         string userId,
         string subjectName,
@@ -419,6 +405,9 @@ public sealed class UniversalQuizEngine
         return jobId;
     }
 
+    private sealed record AtomicSlice(HandoutTopicPlan Plan, string Text);
+    private sealed record BalancedTopicGroup(string Title, string CombinedText, List<string> SubItemTitles);
+
     private async Task RunStreamingJobAsync(
         UniversalQuizJob job,
         string rawText,
@@ -442,6 +431,12 @@ public sealed class UniversalQuizEngine
             }
 
             var fullText = StripTrailingReferences(rawText.Replace("\r\n", "\n").Trim());
+            if (pdfImages is { Count: > 0 })
+            {
+                var visionItems = await _router.TranscribePdfImagesAsync(job.UserId, pdfImages, lang);
+                if (visionItems.Count > 0)
+                    fullText = PdfTextExtractor.MergeVisionTranscriptions(fullText, visionItems);
+            }
             if (fullText.Length < 40)
             {
                 job.Status = "failed";
@@ -462,12 +457,20 @@ public sealed class UniversalQuizEngine
             }
 
             var plans = outline.Topics.Count > 0 ? outline.Topics : BuildFallbackPlans(fullText);
-            var slices = SliceByAnchors(fullText, plans);
-
+            var rawSlices = SliceByAnchors(fullText, plans);
+            var atomicItems = new List<AtomicSlice>(plans.Count);
             for (var i = 0; i < plans.Count; i++)
-                Console.WriteLine($"[SLICE {i + 1}/{plans.Count}] \"{plans[i].Title}\" len={slices[i].Length} chars");
+            {
+                if (!string.IsNullOrWhiteSpace(rawSlices[i]) && rawSlices[i].Length >= 25)
+                    atomicItems.Add(new AtomicSlice(plans[i], rawSlices[i]));
+            }
 
-            job.TotalTopics = plans.Count;
+            var balancedGroups = GroupItemsBalanced(atomicItems);
+
+            for (var i = 0; i < balancedGroups.Count; i++)
+                Console.WriteLine($"[TOPIC {i + 1}/{balancedGroups.Count}] \"{balancedGroups[i].Title}\" len={balancedGroups[i].CombinedText.Length} chars | items={balancedGroups[i].SubItemTitles.Count}");
+
+            job.TotalTopics = balancedGroups.Count;
             job.Stage = "generating";
             SignalJob(job.UserId);
             await PersistJobAsync(job);
@@ -476,146 +479,107 @@ public sealed class UniversalQuizEngine
             var languageLabel = isPh ? "Taglish/Filipino (keep technical terms, syntax, numbers & code exact)" : "English";
 
             using var aiGate = new SemaphoreSlim(MaxAiConcurrency, MaxAiConcurrency);
-            using var saveGate = new SemaphoreSlim(1, 1);
             var globalSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string? firstError = null;
 
-            var topicTasks = new List<Task>();
-            for (var idx = 0; idx < plans.Count; idx++)
+            for (var topicIdx = 0; topicIdx < balancedGroups.Count; topicIdx++)
             {
-                var topicIdx = idx;
-                var plan = plans[topicIdx];
-                var slice = slices[topicIdx];
+                if (topicIdx > 0) await Task.Delay(1500);
 
-                topicTasks.Add(Task.Run(async () =>
+                var group = balancedGroups[topicIdx];
+                await aiGate.WaitAsync();
+                TopicAttemptResult generated;
+                try
                 {
-                    if (string.IsNullOrWhiteSpace(slice) || slice.Length < 25)
-                        return;
+                    generated = await GenerateTopicQuestionsAsync(
+                        job.UserId,
+                        job.SubjectName,
+                        group,
+                        topicIdx + 1,
+                        languageLabel);
+                }
+                finally
+                {
+                    aiGate.Release();
+                }
 
-                    var chunks = SplitIntoMicroChunks(slice);
-                    var chunkTasks = chunks.Select((chunkText, chunkIdx) => Task.Run(async () =>
+                if (generated.Error is not null && firstError is null)
+                    firstError = generated.Error;
+                if (generated.Questions.Count == 0)
+                    continue;
+
+                var topicQs = new List<QuestionInput>();
+                var localExactSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var localAccepted = new List<AcceptedQuestionMeta>();
+
+                foreach (var candidate in generated.Questions)
+                {
+                    var qKey = NormalizeKey(candidate.Q.Text);
+                    if (!localExactSeen.Add(qKey)) continue;
+
+                    var tokens = ContentTokens(candidate.Q.Text);
+                    if (ShouldSkipDuplicateOrSameLogic(candidate.AnsKey, tokens, candidate.EvidenceNorm, candidate.EvidenceTokens, localAccepted) is not null)
+                        continue;
+
+                    // Cross-topic: block ONLY literal duplicate question text.
+                    // Concepts reappearing legitimately in another topic stay preserved.
+                    if (!globalSeen.Add(qKey)) continue;
+
+                    localAccepted.Add(new AcceptedQuestionMeta(candidate.AnsKey, tokens, candidate.EvidenceNorm, candidate.EvidenceTokens));
+                    topicQs.Add(candidate.Q);
+                    if (topicQs.Count >= QuizRules.MaxQuestions) break;
+                }
+
+                if (topicQs.Count == 0)
+                    continue;
+
+                var quizInput = new QuizInput
+                {
+                    Title = Clamp(group.Title, QuizRules.TitleMax),
+                    Description = Clamp(
+                        generated.Description ?? $"Practice questions covering {group.Title}.",
+                        QuizRules.DescriptionMax),
+                    IsNewSubject = true,
+                    NewSubjectName = Clamp(job.SubjectName, QuizRules.NameMax),
+                    IsNewTopic = true,
+                    NewTopicName = Clamp(group.Title, QuizRules.NameMax),
+                    Language = isPh ? "Filipino" : "English",
+                    Questions = topicQs
+                };
+
+                if (QuizRules.Validate(quizInput) is { } vErr)
+                {
+                    Console.WriteLine($"[SAVE-SKIP] Topic \"{group.Title}\" failed QuizRules: {vErr.Key} ({vErr.Arg})");
+                    continue;
+                }
+
+                var oneBasedOrder = topicIdx + 1;
+                int savedId;
+                using (var scope = _scopes.CreateScope())
+                {
+                    var quizSvc = scope.ServiceProvider.GetRequiredService<QuizService>();
+                    savedId = await quizSvc.SaveAsync(job.UserId, quizInput);
+
+                    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                    var qs = await db.QuestionSets
+                        .Include(x => x.Topic)
+                        .FirstOrDefaultAsync(x => x.Id == savedId);
+                    if (qs is not null)
                     {
-                        await aiGate.WaitAsync();
-                        try
-                        {
-                            return await GenerateChunkQuestionsAsync(
-                                job.UserId,
-                                job.SubjectName,
-                                plan.Title,
-                                chunkText,
-                                topicIdx + 1,
-                                chunkIdx + 1,
-                                chunks.Count,
-                                languageLabel);
-                        }
-                        finally
-                        {
-                            aiGate.Release();
-                        }
-                    })).ToArray();
-
-                    var chunkResults = await Task.WhenAll(chunkTasks);
-
-                    // Assemble sequentially in exact chronological chunk order (0, 1, 2...)
-                    var topicQs = new List<QuestionInput>();
-                    var localExactSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    var localAccepted = new List<(string AnsKey, HashSet<string> StemTokens)>();
-                    string? topicDesc = null;
-
-                    foreach (var cr in chunkResults)
-                    {
-                        if (cr.Error is not null && firstError is null)
-                            firstError = cr.Error;
-                        if (string.IsNullOrWhiteSpace(topicDesc) && !string.IsNullOrWhiteSpace(cr.Description))
-                            topicDesc = cr.Description;
-
-                        foreach (var candidate in cr.Questions)
-                        {
-                            var qKey = NormalizeKey(candidate.Q.Text);
-                            if (!localExactSeen.Add(qKey)) continue;
-
-                            // Block ONLY near-identical rewordings targeting the exact SAME answer!
-                            // Distinct angles/facts sharing a paragraph (different answers) ALL pass.
-                            var tokens = ContentTokens(candidate.Q.Text);
-                            if (IsSameAnswerNearDuplicate(candidate.AnsKey, tokens, localAccepted))
-                                continue;
-
-                            localAccepted.Add((candidate.AnsKey, tokens));
-                            topicQs.Add(candidate.Q);
-                        }
+                        qs.SortOrder = oneBasedOrder;
+                        if (qs.Topic is not null)
+                            qs.Topic.SortOrder = oneBasedOrder;
+                        await db.SaveChangesAsync();
                     }
+                }
 
-                    if (topicQs.Count == 0)
-                        return;
+                job.Stage = "building";
+                job.AddNode(new LiveTopicNode(savedId, oneBasedOrder, group.Title, topicQs.Count), topicQs[0].Text);
 
-                    List<QuestionInput> finalQs;
-                    lock (globalSeen)
-                    {
-                        // Cross-topic: block ONLY literal duplicate question text.
-                        // Concepts legitimately reappearing in another topic stay preserved!
-                        finalQs = topicQs
-                            .Where(q => globalSeen.Add(NormalizeKey(q.Text)))
-                            .Take(QuizRules.MaxQuestions)
-                            .ToList();
-                    }
-                    if (finalQs.Count == 0) return;
-
-                    var quizInput = new QuizInput
-                    {
-                        Title = Clamp(plan.Title, QuizRules.TitleMax),
-                        Description = Clamp(
-                            topicDesc ?? $"Comprehensive practice covering {plan.Title}.",
-                            QuizRules.DescriptionMax),
-                        IsNewSubject = true,
-                        NewSubjectName = Clamp(job.SubjectName, QuizRules.NameMax),
-                        IsNewTopic = true,
-                        NewTopicName = Clamp(plan.Title, QuizRules.NameMax),
-                        Language = isPh ? "Filipino" : "English",
-                        Questions = finalQs
-                    };
-
-                    if (QuizRules.Validate(quizInput) is { } vErr)
-                    {
-                        Console.WriteLine($"[SAVE-SKIP] Topic \"{plan.Title}\" failed QuizRules: {vErr.Key} ({vErr.Arg})");
-                        return;
-                    }
-
-                    var oneBasedOrder = topicIdx + 1;
-                    int savedId;
-                    await saveGate.WaitAsync();
-                    try
-                    {
-                        using var scope = _scopes.CreateScope();
-                        var quizSvc = scope.ServiceProvider.GetRequiredService<QuizService>();
-                        savedId = await quizSvc.SaveAsync(job.UserId, quizInput);
-
-                        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-                        var qs = await db.QuestionSets
-                            .Include(x => x.Topic)
-                            .FirstOrDefaultAsync(x => x.Id == savedId);
-                        if (qs is not null)
-                        {
-                            qs.SortOrder = oneBasedOrder;
-                            if (qs.Topic is not null)
-                                qs.Topic.SortOrder = oneBasedOrder;
-                            await db.SaveChangesAsync();
-                        }
-                    }
-                    finally
-                    {
-                        saveGate.Release();
-                    }
-
-                    job.Stage = "building";
-                    job.AddNode(new LiveTopicNode(savedId, oneBasedOrder, plan.Title, finalQs.Count), finalQs[0].Text);
-
-                    _refresh.Notify(job.UserId);
-                    SignalJob(job.UserId);
-                    await PersistJobAsync(job);
-                }));
+                _refresh.Notify(job.UserId);
+                SignalJob(job.UserId);
+                await PersistJobAsync(job);
             }
-
-            await Task.WhenAll(topicTasks);
 
             if (job.CompletedTopics == 0)
             {
@@ -644,106 +608,249 @@ public sealed class UniversalQuizEngine
         }
     }
 
-    private sealed record ValidatedQuestion(QuestionInput Q, string AnsKey);
+    /// <summary>
+    /// Deterministically balances adjacent sibling sub-items INSIDE the same parent section.
+    /// Keeps natural pairs intact (e.g., [1+2] | [3+4] instead of [1] | [2+3] | [4]).
+    /// </summary>
+    private static List<BalancedTopicGroup> GroupItemsBalanced(List<AtomicSlice> items)
+    {
+        var result = new List<BalancedTopicGroup>();
+        if (items.Count == 0) return result;
 
-    private async Task<(List<ValidatedQuestion> Questions, string? Description, string? Error)> GenerateChunkQuestionsAsync(
+        var runs = new List<List<AtomicSlice>>();
+        foreach (var item in items)
+        {
+            var pKey = NormalizeParent(item.Plan.ParentSection);
+            if (runs.Count == 0 || NormalizeParent(runs[^1][0].Plan.ParentSection) != pKey)
+                runs.Add(new List<AtomicSlice> { item });
+            else
+                runs[^1].Add(item);
+        }
+
+        foreach (var run in runs)
+        {
+            foreach (var br in SplitRunBalanced(run))
+            {
+                var subTitles = br.Select(x => x.Plan.Title.Trim()).Where(s => s.Length > 0).ToList();
+                var title = BuildHonestGroupTitle(br[0].Plan.ParentSection, subTitles);
+                var combined = string.Join("\n\n", br.Select(x => x.Text.Trim()).Where(s => s.Length > 0));
+                result.Add(new BalancedTopicGroup(title, combined, subTitles));
+            }
+        }
+
+        return result;
+    }
+
+    private static List<List<AtomicSlice>> SplitRunBalanced(List<AtomicSlice> run)
+    {
+        var total = run.Sum(x => x.Text.Length);
+        if (run.Count <= 1)
+            return new List<List<AtomicSlice>> { run };
+
+        // Natural 2-by-2 pairing for 4-item sections (prevents breaking [A,B] | [C,D] into [A] | [B,C] | [D])
+        if (run.Count == 4 && total >= SplitFourMinChars)
+        {
+            var firstPair = run.Take(2).ToList();
+            var secondPair = run.Skip(2).ToList();
+            var w1 = firstPair.Sum(x => x.Text.Length);
+            var w2 = secondPair.Sum(x => x.Text.Length);
+            var maxW = Math.Max(w1, w2);
+            var minW = Math.Max(1, Math.Min(w1, w2));
+            if (maxW <= minW * 1.9)
+                return new List<List<AtomicSlice>> { firstPair, secondPair };
+        }
+
+        if (total <= MaxBalancedGroupChars)
+            return new List<List<AtomicSlice>> { run };
+
+        // For 5+ or 3-item oversized sections, choose the most balanced adjacent split point
+        var bestSplit = 1;
+        var bestDiff = int.MaxValue;
+        var leftSum = 0;
+        for (var i = 0; i < run.Count - 1; i++)
+        {
+            leftSum += run[i].Text.Length;
+            var rightSum = total - leftSum;
+            var diff = Math.Abs(leftSum - rightSum);
+            if (diff < bestDiff)
+            {
+                bestDiff = diff;
+                bestSplit = i + 1;
+            }
+        }
+
+        var left = run.Take(bestSplit).ToList();
+        var right = run.Skip(bestSplit).ToList();
+
+        var outList = new List<List<AtomicSlice>>();
+        outList.AddRange(SplitRunBalanced(left));
+        outList.AddRange(SplitRunBalanced(right));
+        return outList;
+    }
+
+    private static string BuildHonestGroupTitle(string parentSection, List<string> subTitles)
+    {
+        if (subTitles.Count == 0)
+            return Clamp(string.IsNullOrWhiteSpace(parentSection) ? "Study Topic" : parentSection.Trim(), QuizRules.NameMax);
+        if (subTitles.Count == 1)
+            return Clamp(subTitles[0], QuizRules.NameMax);
+        if (subTitles.Count == 2)
+            return Clamp($"{ShortTitlePart(subTitles[0])} and {ShortTitlePart(subTitles[1])}", QuizRules.NameMax);
+        if (subTitles.Count == 3)
+        {
+            var three = $"{ShortTitlePart(subTitles[0])}, {ShortTitlePart(subTitles[1])}, and {ShortTitlePart(subTitles[2])}";
+            if (three.Length <= QuizRules.NameMax) return three;
+        }
+        var prefix = !string.IsNullOrWhiteSpace(parentSection) ? $"{parentSection.Trim()}: " : "";
+        return Clamp($"{prefix}{ShortTitlePart(subTitles[0])} to {ShortTitlePart(subTitles[^1])}", QuizRules.NameMax);
+    }
+
+    private static string ShortTitlePart(string s)
+    {
+        var clean = Regex.Replace(s.Trim(), @"^\d+[\.\)]\s*", "").TrimEnd(':', '.', ',');
+        if (clean.Length <= 42) return clean;
+        var cut = clean.LastIndexOf(' ', 42);
+        return cut > 12 ? clean[..cut].TrimEnd() : clean[..42].TrimEnd();
+    }
+
+    private static string NormalizeParent(string? p)
+    {
+        var key = NormalizeKey(p ?? "");
+        if (key.StartsWith("the ", StringComparison.Ordinal)) key = key[4..];
+        return key;
+    }
+
+    private sealed record AcceptedQuestionMeta(
+        string AnsKey,
+        HashSet<string> StemTokens,
+        string EvidenceNorm,
+        HashSet<string> EvidenceTokens);
+
+    private sealed record ValidatedQuestion(
+        QuestionInput Q,
+        string AnsKey,
+        string EvidenceNorm,
+        HashSet<string> EvidenceTokens);
+
+    private sealed record TopicAttemptResult(
+        List<ValidatedQuestion> Questions,
+        string? Description,
+        string? Error,
+        int RawCount,
+        int RejectedCount);
+
+    private async Task<TopicAttemptResult> GenerateTopicQuestionsAsync(
         string userId,
         string subjectName,
-        string topicTitle,
-        string chunkText,
+        BalancedTopicGroup group,
         int topicNumber,
-        int chunkNumber,
-        int totalChunks,
         string languageLabel)
     {
-        var source = chunkText.Length > 2600 ? chunkText[..2600] : chunkText;
-        var partNote = totalChunks > 1 ? $" (Section Part {chunkNumber} of {totalChunks})" : "";
+        var source = group.CombinedText.Length > 3800 ? group.CombinedText[..3800] : group.CombinedText;
+        var itemChecklist = group.SubItemTitles.Count > 0
+            ? string.Join("\n", group.SubItemTitles.Select((t, i) => $"{i + 1}. {t}"))
+            : $"1. {group.Title}";
 
+        // Compact prompt to stay inside Groq free-tier TPM
         var sys = $$"""
-            You are TaraQuiz, a thorough, exam-ready quiz author for ANY academic subject.
+            You are TaraQuiz. Write a thorough, balanced, exam-ready quiz strictly from EXCERPT in exact chronological order.
+            Language: {{languageLabel}}.
 
-            GOAL — EXHAUSTIVE, MULTI-ANGLE COVERAGE (NOT A SUMMARY!)
-            Walk through the EXCERPT strictly sentence-by-sentence, bullet-by-bullet, and clause-by-clause in EXACT chronological order.
-            DO NOT compress a whole paragraph or definition into just 1 question!
-            A single substantive item or paragraph SHOULD yield MULTIPLE distinct questions testing every worthwhile fact, detail, and angle inside it.
+            COVERAGE (qualitative — NO fixed count, NO filler):
+            - Cover EVERY listed sub-item in order.
+            - Short 1-2 sentence item: 1-2 focused questions (core term/fact).
+            - Richer multi-sentence/paragraph item: 1 distinct question per important concept, definition, mechanism, example, named source, year, ratio, statistic, cause, effect, or scenario. Do NOT summarize a rich paragraph into 1 question, and do NOT test the same sentence twice with the same answer or swapped blank.
 
-            QUESTION ANGLES TO EXTRACT FROM EACH SENTENCE/ITEM (use ALL that actually appear in the EXCERPT):
-            1. Exact Term / Concept from its definition or description.
-            2. Key condition, qualifier, requirement, or completing phrase (great for fill-in-the-blank "___").
-            3. Specific example, brand, product, tool, case, or mechanism mentioned.
-            4. Named source, author, organization, study, year, date, statistic, ratio, or measurement unit.
-            5. Cause, effect, benefit, purpose, limitation, risk, or consequence.
-            6. Short realistic scenario/situation asking which term, principle, or outcome from the EXCERPT applies.
-            7. Contrast / accurate distinction among ideas mentioned in the EXCERPT (as a 4-choice MC — NEVER True/False).
+            STYLE & ACCURACY:
+            - Exact verbatim handout term/phrase/number/year for every correct answer (no synonyms).
+            - PRIMARY STYLE (70%+ of questions): Write natural, exam-style QUESTIONS ending with "?" (e.g., which term matches a definition, what year/ratio/example applies, or short scenario). Use "___" sparingly (at most 1-2 per topic, only for a 1-3 word term/number) and 7+ word "." clues occasionally — NEVER make every question a "___" blank.
+            - Never leak the exact correct answer in the question (unless blanked with "___").
 
-            STRICT RULES:
-            - Output language: {{languageLabel}}
-            - Stay 100% INSIDE the EXCERPT. Zero outside facts. Zero hallucination.
-            - EXACT CHRONOLOGICAL ORDER: Questions must appear in the exact top-to-bottom order their facts appear in the EXCERPT.
-            - NO artificial cap: Generate as many distinct, high-value questions as the EXCERPT genuinely supports — never skip useful numbers, years, ratios, examples, qualifiers, or secondary clauses!
-            - Do NOT invent filler or ask the exact same fact with the exact same answer twice.
+            CHOICES (STRICT):
+            - EXACTLY 4 UNIQUE choices per question (count: 1, 2, 3, 4).
+            - EVERY choice MUST be 1-3 words (MAX 4 words) AND all 4 choices must have similar length (never make the correct choice noticeably longer than distractors!). If an answer exceeds 4 words, rewrite the question stem instead.
+            - Plausible distractors from nearby excerpt concepts (or realistic parallel years/ratios).
+            - NEVER use: "True", "False", "Yes", "No", "All of the above", "None of the above".
 
-            EXACT HANDOUT ACCURACY (CRITICAL FOR EXAMS):
-            - Every correct answer MUST use the EXACT term, phrase, name, ratio, or number from the EXCERPT.
-            - NEVER paraphrase, generalize, or replace handout terms with synonyms.
-
-            MIX 3 NATURAL QUESTION STYLES:
-            1. Direct question ending with "?" (e.g., asking for a term, year, ratio, example, cause, or effect).
-            2. Fill-in-the-blank containing "___" (replacing one exact key term/phrase/number).
-            3. Complete definition / clue statement ending with "." (at least 7 words, NO labels like "Definition:" or "Example:").
-
-            CHOICES — STRICTLY 4 UNIQUE SHORT OPTIONS (for both Multiple Choice & Identification mode):
-            - EXACTLY 4 unique choices per question (NEVER 2, NEVER 3).
-            - Each choice MUST be concise: 1 to 3 words (max 4 words; or 1 short number/code/symbol/ratio token).
-            - All 4 choices MUST be the same kind of thing and similar length (all terms, all years, all ratios, all examples, or all short phrases).
-            - Use plausible distractors from nearby ideas/values in the EXCERPT (or realistic parallel values for years/ratios).
-            - FORBIDDEN choices: "True", "False", "All of the above", "None of the above", "Both A and B".
-            - NEVER leak the exact correct answer inside the question "text" (unless blanked out with "___").
-
-            GROUNDING:
-            - Include "evidence": a SHORT exact verbatim phrase copied straight from the EXCERPT proving the answer.
-            - Include "correctIndex": integer 0 to 3.
-            - Include "explanation": 1 crisp sentence strictly grounded in the EXCERPT.
-
-            OUTPUT — STRICT JSON ONLY (no Markdown, no extra text):
-            {
-              "description": "One short sentence summarizing the section.",
-              "questions": [
-                {
-                  "evidence": "exact short quote copied verbatim from excerpt",
-                  "text": "Clear question (?), blank (___), or 7+ word clue statement (.).",
-                  "choices": ["Option A", "Option B", "Option C", "Option D"],
-                  "correctIndex": 0,
-                  "explanation": "One crisp sentence grounded in the excerpt."
-                }
-              ]
-            }
+            Return strict JSON ONLY (no Markdown):
+            {"description":"1 short sentence","questions":[{"evidence":"exact short verbatim quote from excerpt","text":"question","choices":["A","B","C","D"],"correctIndex":0,"explanation":"1 crisp sentence"}]}
             """;
 
         var userPrompt =
-            $"Subject: {subjectName}\nTopic: {topicTitle}{partNote}\n" +
-            $"Extract ALL distinct testable facts, clauses, details, numbers, years, examples, and scenarios in exact reading order.\n\n" +
-            $"EXCERPT:\n{source}";
+            $"Subject: {subjectName}\nTopic: {group.Title}\nSUB-ITEMS (cover all in order):\n{itemChecklist}\n\nEXCERPT:\n{source}";
 
-        var attempt = await RunSingleChunkAttemptAsync(userId, sys, userPrompt, topicTitle, topicNumber, chunkNumber, source);
-        if (attempt.Questions.Count == 0 && source.Length >= 60)
+        var attempt = await RunSingleTopicAttemptAsync(userId, sys, userPrompt, group.Title, topicNumber, source);
+
+        // If 0 valid came back (e.g., transient error/TF burst), retry cleanly once
+        if (attempt.Questions.Count == 0 && source.Length >= 80)
         {
-            // One automatic retry so fast free-tier hiccups never drop an entire chunk
-            Console.WriteLine($"[CHUNK {topicNumber}.{chunkNumber}] retrying after 0 valid ({attempt.Error ?? "empty"})");
-            await Task.Delay(350);
-            attempt = await RunSingleChunkAttemptAsync(userId, sys, userPrompt, topicTitle, topicNumber, chunkNumber, source);
+            Console.WriteLine($"[TOPIC {topicNumber}] retry empty (rejected {attempt.RejectedCount})");
+            await Task.Delay(700);
+            var retryPrompt = userPrompt + "\n\nREMINDER: Use EXACTLY 4 unique short choices (NEVER True/False/Yes/No). Every answer MUST appear verbatim in EXCERPT.";
+            attempt = await RunSingleTopicAttemptAsync(userId, sys, retryPrompt, group.Title, topicNumber, source);
+        }
+
+        // Dynamic missed-facts check ONLY when a fast free model rushed/under-covered a substantial slice.
+        // NOT a cap and NOT a forced target — returns empty if nothing important was actually missed.
+        var checkFloor = Math.Clamp(source.Length / 150, 4, 10);
+        if (attempt.Questions.Count > 0 && attempt.Questions.Count < checkFloor && source.Length >= 500)
+        {
+            Console.WriteLine($"[TOPIC {topicNumber}] missed-facts check (got {attempt.Questions.Count}, len={source.Length})");
+            await Task.Delay(1200);
+
+            var alreadyCovered = string.Join("\n", attempt.Questions.Select((q, i) => $"- {q.Q.Text}"));
+            var gapPrompt =
+                $"Subject: {subjectName}\nTopic: {group.Title}\n" +
+                $"ALREADY COVERED QUESTIONS (do NOT repeat or reword these):\n{alreadyCovered}\n\n" +
+                $"TASK: Check the EXCERPT below for IMPORTANT definitions, examples, mechanisms, named sources, years, ratios, causes, effects, or sub-items NOT YET covered above.\n" +
+                $"Generate crisp, non-duplicate questions ONLY for those missed facts (put details in the stem, 4 unique short choices, NEVER True/False, exact verbatim handout answer).\n" +
+                $"Check every sentence for any uncovered key term, example, named source, ratio, year, or effect — do NOT return empty if even one concrete fact is still missing.\n\nEXCERPT:\n{source}";
+
+            var gap = await RunSingleTopicAttemptAsync(userId, sys, gapPrompt, group.Title, topicNumber, source);
+            if (gap.Questions.Count > 0)
+            {
+                var merged = new List<ValidatedQuestion>();
+                var seenText = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var acceptedMeta = new List<AcceptedQuestionMeta>();
+
+                foreach (var q in attempt.Questions.Concat(gap.Questions))
+                {
+                    var key = NormalizeKey(q.Q.Text);
+                    if (!seenText.Add(key)) continue;
+
+                    var tokens = ContentTokens(q.Q.Text);
+                    if (ShouldSkipDuplicateOrSameLogic(q.AnsKey, tokens, q.EvidenceNorm, q.EvidenceTokens, acceptedMeta) is not null)
+                        continue;
+
+                    acceptedMeta.Add(new AcceptedQuestionMeta(q.AnsKey, tokens, q.EvidenceNorm, q.EvidenceTokens));
+                    merged.Add(q);
+                }
+
+                // Re-sort strictly by exact chronological position in the excerpt
+                var ordered = merged
+                    .Select((q, idx) =>
+                    {
+                        var pos = FindAnchorMonotonic(source, q.Q.SourcePassage, 0);
+                        return (q, pos: pos >= 0 ? pos : int.MaxValue / 2 + idx);
+                    })
+                    .OrderBy(x => x.pos)
+                    .Select(x => x.q)
+                    .ToList();
+
+                Console.WriteLine($"[TOPIC {topicNumber}] after missed-facts: {attempt.Questions.Count} -> {ordered.Count}");
+                return new TopicAttemptResult(ordered, attempt.Description ?? gap.Description, null, attempt.RawCount + gap.RawCount, attempt.RejectedCount + gap.RejectedCount);
+            }
         }
 
         return attempt;
     }
 
-    private async Task<(List<ValidatedQuestion> Questions, string? Description, string? Error)> RunSingleChunkAttemptAsync(
+    private async Task<TopicAttemptResult> RunSingleTopicAttemptAsync(
         string userId,
         string sys,
         string userPrompt,
         string topicTitle,
         int topicNumber,
-        int chunkNumber,
         string source)
     {
         var collected = new List<ValidatedQuestion>();
@@ -751,9 +858,9 @@ public sealed class UniversalQuizEngine
         void Reject(string reason) => rejected[reason] = rejected.TryGetValue(reason, out var c) ? c + 1 : 1;
 
         var res = await _router.CompleteChatJsonAsync(
-            userId, sys, Array.Empty<ChatTurn>(), userPrompt, $"[c{topicNumber}.{chunkNumber}] ");
+            userId, sys, Array.Empty<ChatTurn>(), userPrompt, $"[t{topicNumber}] ");
         if (!res.Ok)
-            return (collected, null, res.Error);
+            return new TopicAttemptResult(collected, null, res.Error, 0, 0);
 
         string? desc = null;
         string? lastErr = null;
@@ -769,7 +876,7 @@ public sealed class UniversalQuizEngine
             {
                 rawCount = parsed.Questions.Count;
                 var localSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var localAccepted = new List<(string AnsKey, HashSet<string> StemTokens)>();
+                var localAccepted = new List<AcceptedQuestionMeta>();
                 var sourceStemSet = StemTokenSet(source);
                 var sourceNorm = NormalizeKey(source);
                 var sourceRawLower = CollapseWs(source.ToLowerInvariant());
@@ -796,29 +903,32 @@ public sealed class UniversalQuizEngine
 
                     if (rawChoices.Count < 4)
                     {
-                        Reject("badChoices");
+                        Reject("bc:count");
                         continue;
                     }
 
                     var rawIdx = Math.Clamp(raw.CorrectIndex, 0, rawChoices.Count - 1);
                     var correctText = rawChoices[rawIdx];
 
+                    var hadBanned = false;
+                    var hadDupChoice = false;
                     var distinct = new List<string>();
                     var cSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var c in rawChoices)
                     {
-                        if (IsBannedChoice(c)) continue;
-                        if (cSeen.Add(c)) distinct.Add(c);
+                        if (IsBannedChoice(c)) { hadBanned = true; continue; }
+                        if (!cSeen.Add(c)) { hadDupChoice = true; continue; }
+                        distinct.Add(c);
                         if (distinct.Count == 4) break;
                     }
 
                     if (distinct.Count != 4)
                     {
-                        Reject("badChoices");
+                        Reject(hadBanned ? "bc:tf" : hadDupChoice ? "bc:dup" : "bc:count");
                         continue;
                     }
 
-                    if (distinct.Any(c => CountWords(c) > 4 || c.Length > 55))
+                    if (distinct.Any(c => CountWords(c) > 4 || c.Length > 45))
                     {
                         Reject("longChoice");
                         continue;
@@ -827,14 +937,13 @@ public sealed class UniversalQuizEngine
                     var correctIdx = distinct.FindIndex(c => string.Equals(c, correctText, StringComparison.OrdinalIgnoreCase));
                     if (correctIdx < 0)
                     {
-                        Reject("badChoices");
+                        Reject("bc:miss");
                         continue;
                     }
 
                     var finalCorrect = distinct[correctIdx];
                     var ansKey = KeyOrRaw(finalCorrect);
 
-                    // ZERO answer leakage: reject if exact answer term appears verbatim inside non-blank stem
                     if (ansKey.Length >= 4 && !qText.Contains("___", StringComparison.Ordinal))
                     {
                         var qKey = " " + KeyOrRaw(qText) + " ";
@@ -845,7 +954,6 @@ public sealed class UniversalQuizEngine
                         }
                     }
 
-                    // Verbatim quote grounding (with strict source fallback if model omitted quote)
                     var evidence = Clamp(CollapseWs((raw.Evidence ?? "").Trim()), 500);
                     var hasEvidence = evidence.Length >= 8;
                     if (hasEvidence)
@@ -870,18 +978,19 @@ public sealed class UniversalQuizEngine
                         }
                     }
 
-                    // Correct answer must be supported by the excerpt OR its verified evidence quote
                     if (!AnswerSupportedBySource(finalCorrect, sourceNorm, sourceRawLower, sourceStemSet, evidence))
                     {
                         Reject("noAns");
                         continue;
                     }
 
-                    // Same-chunk near-duplicate guard (ONLY blocks same answer + very similar wording)
                     var qStemTokens = ContentTokens(qText);
-                    if (IsSameAnswerNearDuplicate(ansKey, qStemTokens, localAccepted))
+                    var evNorm = hasEvidence ? NormalizeKey(evidence) : "";
+                    var evTokens = hasEvidence ? ContentTokens(evidence) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                    if (ShouldSkipDuplicateOrSameLogic(ansKey, qStemTokens, evNorm, evTokens, localAccepted) is { } skipReason)
                     {
-                        Reject("dup");
+                        Reject(skipReason);
                         continue;
                     }
 
@@ -891,7 +1000,7 @@ public sealed class UniversalQuizEngine
 
                     var (shuffled, newCorrectIdx) = ShuffleChoices(distinct, correctIdx);
 
-                    localAccepted.Add((ansKey, qStemTokens));
+                    localAccepted.Add(new AcceptedQuestionMeta(ansKey, qStemTokens, evNorm, evTokens));
                     collected.Add(new ValidatedQuestion(new QuestionInput
                     {
                         Type = QuestionType.MultipleChoice,
@@ -901,22 +1010,75 @@ public sealed class UniversalQuizEngine
                         Answer = "",
                         Explanation = exp,
                         SourcePassage = hasEvidence ? evidence : null
-                    }, ansKey));
+                    }, ansKey, evNorm, evTokens));
                 }
             }
         }
         catch (Exception ex)
         {
             lastErr = ex.Message;
-            Console.WriteLine($"[CHUNK {topicNumber}.{chunkNumber}] JSON parse error: {ex.Message}");
+            Console.WriteLine($"[TOPIC {topicNumber}] JSON parse error: {ex.Message}");
         }
 
+        var rejCount = rejected.Values.Sum();
         var rejText = rejected.Count == 0
             ? "none"
             : string.Join(", ", rejected.Select(kv => $"{kv.Key}:{kv.Value}"));
-        Console.WriteLine($"[CHUNK {topicNumber}.{chunkNumber}] kept {collected.Count}/{rawCount} | rejected: {rejText}");
+        Console.WriteLine($"[TOPIC {topicNumber}] kept {collected.Count}/{rawCount} | rejected: {rejText}");
 
-        return (collected, desc, collected.Count > 0 ? null : lastErr);
+        return new TopicAttemptResult(collected, desc, collected.Count > 0 ? null : lastErr, rawCount, rejCount);
+    }
+
+    private static string? ShouldSkipDuplicateOrSameLogic(
+        string ansKey,
+        HashSet<string> stemTokens,
+        string evNorm,
+        HashSet<string> evTokens,
+        List<AcceptedQuestionMeta> existing)
+    {
+        var sameSentenceCount = 0;
+
+        foreach (var item in existing)
+        {
+            var sameAnswer = string.Equals(item.AnsKey, ansKey, StringComparison.OrdinalIgnoreCase);
+
+            if (sameAnswer && stemTokens.Count > 0 && item.StemTokens.Count > 0)
+            {
+                if (Jaccard(stemTokens, item.StemTokens) >= 0.60)
+                    return "dup";
+            }
+
+            if (evNorm.Length >= 12 && item.EvidenceNorm.Length >= 12)
+            {
+                var isSameSentence =
+                    string.Equals(evNorm, item.EvidenceNorm, StringComparison.Ordinal) ||
+                    evNorm.Contains(item.EvidenceNorm, StringComparison.Ordinal) ||
+                    item.EvidenceNorm.Contains(evNorm, StringComparison.Ordinal) ||
+                    (evTokens.Count >= 4 && item.EvidenceTokens.Count >= 4 && Jaccard(evTokens, item.EvidenceTokens) >= 0.72);
+
+                if (isSameSentence)
+                {
+                    if (sameAnswer)
+                        return "sameLogic";
+
+                    sameSentenceCount++;
+                    if (sameSentenceCount >= 2)
+                        return "satSent";
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static double Jaccard(HashSet<string> a, HashSet<string> b)
+    {
+        if (a.Count == 0 || b.Count == 0) return 0;
+        var inter = 0;
+        foreach (var t in a)
+            if (b.Contains(t)) inter++;
+        var union = a.Count + b.Count - inter;
+        return union > 0 ? (double)inter / union : 0;
     }
 
     private static bool IsValidQuestionText(string qText)
@@ -933,7 +1095,7 @@ public sealed class UniversalQuizEngine
     {
         var low = c.Trim().TrimEnd('.').ToLowerInvariant();
         return low is "all of the above" or "none of the above" or "both a and b" or "both a & b"
-            or "true" or "false" or "true or false" or "none" or "n/a" or "a and b" or "all of these";
+            or "true" or "false" or "true or false" or "yes" or "no" or "none" or "n/a" or "a and b" or "all of these";
     }
 
     private static bool EvidenceFoundInSource(
@@ -994,26 +1156,6 @@ public sealed class UniversalQuizEngine
         return hits >= Math.Max(1, (int)Math.Ceiling(ansTokens.Count * 0.60));
     }
 
-    private static bool IsSameAnswerNearDuplicate(
-        string ansKey,
-        HashSet<string> tokens,
-        List<(string AnsKey, HashSet<string> StemTokens)> existing)
-    {
-        if (tokens.Count == 0) return false;
-        foreach (var item in existing)
-        {
-            if (!string.Equals(item.AnsKey, ansKey, StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (item.StemTokens.Count == 0) continue;
-
-            var inter = tokens.Count(t => item.StemTokens.Contains(t));
-            var union = tokens.Count + item.StemTokens.Count - inter;
-            if (union > 0 && (double)inter / union >= 0.72)
-                return true;
-        }
-        return false;
-    }
-
     private static (List<string> Shuffled, int NewCorrectIdx) ShuffleChoices(List<string> choices, int correctIdx)
     {
         var items = choices.Select((text, idx) => (text, isCorrect: idx == correctIdx)).ToList();
@@ -1026,102 +1168,6 @@ public sealed class UniversalQuizEngine
         return (items.Select(x => x.text).ToList(), newIdx >= 0 ? newIdx : 0);
     }
 
-    /// <summary>
-    /// Splits any long topic slice into sequential, sentence-safe micro-chunks (~550–800 chars)
-    /// so fast models never summarize a large section into only 3–6 questions.
-    /// </summary>
-    private static List<string> SplitIntoMicroChunks(string slice)
-    {
-        var clean = slice.Trim();
-        if (clean.Length <= ChunkSingleLimitChars)
-            return new List<string> { clean };
-
-        // Step 1: break into natural paragraph units first
-        var blocks = new List<string>();
-        foreach (var para in Regex.Split(clean, @"\n\s*\n+"))
-        {
-            var p = para.Trim();
-            if (p.Length == 0) continue;
-            if (p.Length <= ChunkSoftLimitChars)
-            {
-                blocks.Add(p);
-                continue;
-            }
-
-            // Step 2: break oversized paragraph by lines / bullet entries
-            foreach (var line in p.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var l = line.Trim();
-                if (l.Length == 0) continue;
-                if (l.Length <= ChunkSoftLimitChars)
-                {
-                    blocks.Add(l);
-                    continue;
-                }
-
-                // Step 3: break oversized line by sentence boundaries
-                var sentences = Regex.Split(l, @"(?<=[.?!])\s+(?=[A-Z0-9""'\(\[])");
-                foreach (var sent in sentences)
-                {
-                    var s = sent.Trim();
-                    if (s.Length > 0) blocks.Add(s);
-                }
-            }
-        }
-
-        // Step 4: greedily pack sequential blocks into micro-chunks
-        var chunks = new List<string>();
-        var current = "";
-        foreach (var b in blocks)
-        {
-            if (current.Length == 0)
-            {
-                current = b;
-            }
-            else if (current.Length + 2 + b.Length <= ChunkSoftLimitChars)
-            {
-                current = current + "\n\n" + b;
-            }
-            else
-            {
-                chunks.Add(current);
-                current = b;
-            }
-        }
-        if (current.Length > 0)
-            chunks.Add(current);
-
-        // Merge tiny trailing fragment back into previous chunk
-        if (chunks.Count >= 2 && chunks[^1].Length < ChunkMinTailChars)
-        {
-            chunks[^2] = chunks[^2] + "\n\n" + chunks[^1];
-            chunks.RemoveAt(chunks.Count - 1);
-        }
-
-        // Keep chunk count bounded while preserving 100% of text in chronological order
-        while (chunks.Count > MaxChunksPerTopic)
-        {
-            var bestIdx = 0;
-            var bestLen = int.MaxValue;
-            for (var i = 0; i < chunks.Count - 1; i++)
-            {
-                var combined = chunks[i].Length + chunks[i + 1].Length;
-                if (combined < bestLen)
-                {
-                    bestLen = combined;
-                    bestIdx = i;
-                }
-            }
-            chunks[bestIdx] = chunks[bestIdx] + "\n\n" + chunks[bestIdx + 1];
-            chunks.RemoveAt(bestIdx + 1);
-        }
-
-        return chunks;
-    }
-
-    /// <summary>
-    /// Zero-bleed exact slicing using whitespace- & punctuation-flexible monotonic anchor matching.
-    /// </summary>
     private static List<string> SliceByAnchors(string text, List<HandoutTopicPlan> plans)
     {
         var anchors = new int[plans.Count];
@@ -1137,7 +1183,6 @@ public sealed class UniversalQuizEngine
         var foundCount = anchors.Count(x => x >= 0);
         if (foundCount < Math.Max(1, plans.Count / 2))
         {
-            // Fallback proportional non-overlapping split on paragraph boundaries
             var segLen = Math.Max(300, text.Length / plans.Count);
             var outList = new List<string>(plans.Count);
             var cursor = 0;
@@ -1158,7 +1203,6 @@ public sealed class UniversalQuizEngine
             return outList;
         }
 
-        // Fill any missing anchors proportionally between neighboring found anchors (zero overlap!)
         var resolved = (int[])anchors.Clone();
         for (var i = 0; i < resolved.Length; i++)
         {
@@ -1205,7 +1249,6 @@ public sealed class UniversalQuizEngine
             .ToList();
         if (tokens.Count == 0) return -1;
 
-        // Flexible whitespace/punctuation regex: try up to 6, 4, then 3 tokens
         foreach (var take in new[] { Math.Min(6, tokens.Count), 4, 3, 2 }.Distinct())
         {
             if (tokens.Count < take) continue;
@@ -1232,7 +1275,7 @@ public sealed class UniversalQuizEngine
 
     private static List<HandoutTopicPlan> BuildFallbackPlans(string text)
     {
-        var count = Math.Clamp((int)Math.Ceiling(text.Length / 1800.0), 4, 10);
+        var count = Math.Clamp((int)Math.Ceiling(text.Length / 1100.0), 4, 12);
         return Enumerable.Range(1, count)
             .Select(i => new HandoutTopicPlan { Title = $"Section {i}" })
             .ToList();
@@ -1327,11 +1370,13 @@ public sealed class UniversalQuizEngine
     private sealed class OutlineJsonDto
     {
         public string? SubjectName { get; set; }
+        public List<OutlineTopicDto>? Items { get; set; }
         public List<OutlineTopicDto>? Topics { get; set; }
     }
 
     private sealed class OutlineTopicDto
     {
+        public string? ParentSection { get; set; }
         public string? Title { get; set; }
         public string? StartAnchor { get; set; }
     }

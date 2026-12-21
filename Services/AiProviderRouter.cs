@@ -286,7 +286,7 @@ public sealed class AiProviderRouter
             || logPrefix.Contains("explain-", StringComparison.OrdinalIgnoreCase)
             || logPrefix.Contains("tutor-outline", StringComparison.OrdinalIgnoreCase);
         var maxOutTokens = isShortCall ? 4000 : 8192;
-        var attemptTimeout = TimeSpan.FromSeconds(isShortCall ? 25 : 40);
+        var attemptTimeout = TimeSpan.FromSeconds(isShortCall ? 15 : 18);
 
         foreach (var (provider, cooldownKey) in active)
         {
@@ -393,15 +393,7 @@ public sealed class AiProviderRouter
 
             if (p.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase))
             {
-                if (p.Model.Equals("gemini-flash-latest", StringComparison.OrdinalIgnoreCase))
-                {
-                    list.Add(new AiProviderConfig { Name = p.Name, Kind = p.Kind, Endpoint = p.Endpoint, Model = "gemini-2.5-flash", ApiKey = p.ApiKey });
-                    list.Add(new AiProviderConfig { Name = p.Name + "-2.0", Kind = p.Kind, Endpoint = p.Endpoint, Model = "gemini-2.0-flash", ApiKey = p.ApiKey });
-                }
-                else
-                {
-                    list.Add(p);
-                }
+                list.Add(p);
             }
             else if (p.Name.Contains("Groq", StringComparison.OrdinalIgnoreCase))
             {
