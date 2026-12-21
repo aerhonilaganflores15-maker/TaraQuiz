@@ -285,8 +285,8 @@ public sealed class AiProviderRouter
             || logPrefix.Contains("clarify", StringComparison.OrdinalIgnoreCase)
             || logPrefix.Contains("explain-", StringComparison.OrdinalIgnoreCase)
             || logPrefix.Contains("tutor-outline", StringComparison.OrdinalIgnoreCase);
-        var maxOutTokens = isShortCall ? 2500 : 8192;
-        var attemptTimeout = TimeSpan.FromSeconds(isShortCall ? 15 : 35);
+        var maxOutTokens = isShortCall ? 4000 : 8192;
+        var attemptTimeout = TimeSpan.FromSeconds(isShortCall ? 25 : 40);
 
         foreach (var (provider, cooldownKey) in active)
         {
@@ -793,13 +793,17 @@ public sealed class AiProviderRouter
 
         var temp = history.Count > 0 ? 0.45 : 0.2;
 
-        object body = (useJsonMode, includeMaxTokens) switch
+        var payload = new Dictionary<string, object>
         {
-            (true, true) => new { model = p.Model, temperature = temp, max_tokens = maxOutTokens, response_format = new { type = "json_object" }, messages },
-            (true, false) => new { model = p.Model, temperature = temp, response_format = new { type = "json_object" }, messages },
-            (false, true) => new { model = p.Model, temperature = temp, max_tokens = maxOutTokens, messages },
-            _ => new { model = p.Model, temperature = temp, messages }
+            ["model"] = p.Model,
+            ["temperature"] = temp,
+            ["messages"] = messages
         };
+        if (includeMaxTokens) payload["max_tokens"] = maxOutTokens;
+        if (useJsonMode) payload["response_format"] = new { type = "json_object" };
+        if (p.Model.Contains("gpt-oss", StringComparison.OrdinalIgnoreCase))
+            payload["reasoning_effort"] = "low";
+        object body = payload;
 
         using var req = new HttpRequestMessage(HttpMethod.Post, p.Endpoint)
         {

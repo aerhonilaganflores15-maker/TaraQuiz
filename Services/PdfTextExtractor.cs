@@ -317,6 +317,122 @@ public static class PdfTextExtractor
                 .ToList();
         }
 
+        // Detect true 2-column pages (handouts, academic papers, 2-up landscape slides)
+        // so LEFT column is read 100% top-to-bottom FIRST, then RIGHT column top-to-bottom!
+        var pageWidth = page.Width;
+        var pageHeight = page.Height;
+        if (pageWidth > 100 && pageHeight > 100 && words.Count >= 40)
+        {
+            var bodyMinY = pageHeight * 0.09;
+            var bodyMaxY = pageHeight * 0.91;
+            var bodyWords = words
+                .Where(w => w.BoundingBox.Bottom >= bodyMinY && w.BoundingBox.Top <= bodyMaxY)
+                .ToList();
+
+            if (bodyWords.Count >= 30 && TryFindTwoColumnSplit(bodyWords, pageWidth, out var splitX))
+            {
+                var headerWords = words.Where(w => w.BoundingBox.Top > bodyMaxY).ToList();
+                var footerWords = words.Where(w => w.BoundingBox.Bottom < bodyMinY).ToList();
+                var leftWords = bodyWords.Where(w => (w.BoundingBox.Left + w.BoundingBox.Right) * 0.5 < splitX).ToList();
+                var rightWords = bodyWords.Where(w => (w.BoundingBox.Left + w.BoundingBox.Right) * 0.5 >= splitX).ToList();
+
+                var ordered = new List<VisualLine>(64);
+                if (headerWords.Count > 0) ordered.AddRange(BuildVisualRows(headerWords));
+                ordered.AddRange(BuildVisualRows(leftWords));
+                ordered.AddRange(BuildVisualRows(rightWords));
+                if (footerWords.Count > 0) ordered.AddRange(BuildVisualRows(footerWords));
+                return ordered;
+            }
+        }
+
+        return BuildVisualRows(words);
+    }
+
+    private static bool TryFindTwoColumnSplit(List<Word> bodyWords, double pageWidth, out double splitX)
+    {
+        splitX = pageWidth * 0.5;
+        var bestX = splitX;
+        var minCrossings = int.MaxValue;
+
+        for (var i = 0; i <= 24; i++)
+        {
+            var x = pageWidth * (0.38 + (0.24 * i / 24.0));
+            var crossings = 0;
+            for (var j = 0; j < bodyWords.Count; j++)
+            {
+                var bb = bodyWords[j].BoundingBox;
+                if (bb.Left < x && bb.Right > x)
+                    crossings++;
+            }
+            if (crossings < minCrossings)
+            {
+                minCrossings = crossings;
+                bestX = x;
+            }
+        }
+
+        if (minCrossings > Math.Max(3, (int)(bodyWords.Count * 0.015)))
+            return false;
+
+        var sorted = bodyWords
+            .OrderByDescending(w => Math.Round(w.BoundingBox.Bottom, 1))
+            .ThenBy(w => w.BoundingBox.Left)
+            .ToList();
+
+        var rows = new List<List<Word>>();
+        var current = new List<Word> { sorted[0] };
+        var currentY = sorted[0].BoundingBox.Bottom;
+        for (var i = 1; i < sorted.Count; i++)
+        {
+            var w = sorted[i];
+            if (Math.Abs(w.BoundingBox.Bottom - currentY) <= 4.2)
+                current.Add(w);
+            else
+            {
+                rows.Add(current);
+                current = new List<Word> { w };
+                currentY = w.BoundingBox.Bottom;
+            }
+        }
+        rows.Add(current);
+
+        var bothRows = 0;
+        var leftProseRows = 0;
+        var rightProseRows = 0;
+        var crossingRows = 0;
+        var validGutterRows = 0;
+
+        foreach (var row in rows)
+        {
+            var left = row.Where(w => (w.BoundingBox.Left + w.BoundingBox.Right) * 0.5 < bestX).ToList();
+            var right = row.Where(w => (w.BoundingBox.Left + w.BoundingBox.Right) * 0.5 >= bestX).ToList();
+            if (row.Any(w => w.BoundingBox.Left < bestX && w.BoundingBox.Right > bestX))
+                crossingRows++;
+            if (left.Count >= 3) leftProseRows++;
+            if (right.Count >= 3) rightProseRows++;
+            if (left.Count > 0 && right.Count > 0)
+            {
+                bothRows++;
+                var gap = right.Min(w => w.BoundingBox.Left) - left.Max(w => w.BoundingBox.Right);
+                if (gap >= 10.0) validGutterRows++;
+            }
+        }
+
+        var isTwoCol = leftProseRows >= 4
+            && rightProseRows >= 4
+            && bothRows >= 5
+            && validGutterRows >= Math.Max(4, (int)(bothRows * 0.75))
+            && crossingRows <= Math.Max(2, (int)(rows.Count * 0.12));
+
+        if (!isTwoCol) return false;
+        splitX = bestX;
+        return true;
+    }
+
+    private static List<VisualLine> BuildVisualRows(List<Word> words)
+    {
+        if (words.Count == 0) return new List<VisualLine>();
+
         var sorted = words
             .OrderByDescending(w => Math.Round(w.BoundingBox.Bottom, 1))
             .ThenBy(w => w.BoundingBox.Left)
