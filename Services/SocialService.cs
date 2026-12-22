@@ -397,6 +397,7 @@ public class SocialService
             .Where(m => m.SenderId == userId || m.RecipientId == userId)
             .Select(m => m.SenderId == userId ? m.RecipientId : m.SenderId)
             .Distinct()
+            .OrderBy(id => id)
             .Take(40)
             .ToListAsync();
         var chatPeerSet = chatPeerList.ToHashSet(StringComparer.Ordinal);

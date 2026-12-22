@@ -1098,51 +1098,6 @@ else
        _lastJobParam = quizJobId;
         Nav.NavigateTo($"/home?job={quizJobId}", replace: true);
         await AttachToJobAsync(quizJobId);
-        return;
-        StateHasChanged();
-
-        StopPolling();
-        _pollCts = new CancellationTokenSource();
-        var ct = _pollCts.Token;
-
-        try
-        {
-            var loop = 0;
-            while (!ct.IsCancellationRequested)
-            {
-                await Task.Delay(550, ct);
-                loop++;
-                if (loop % 4 == 0)
-                    _kineticTick = (_kineticTick + 1) % 3;
-
-                var job = QuizEngine.GetJob(quizJobId, UserId);
-                if (job is null) break;
-                _liveJob = job;
-                _liveNodes = job.GetNodesSnapshot();
-                if (!string.IsNullOrWhiteSpace(job.SubjectName) && _subjectInput == "Analyzing handout…")
-                    _subjectInput = job.SubjectName;
-
-                StateHasChanged();
-
-                if (job.Status == "completed")
-                {
-                    await RefreshUsageAsync();
-                    await LoadUserSubjectsAsync();
-                    break;
-                }
-                if (job.Status == "failed")
-                {
-                    _inlineError = job.Error ?? "Generation failed.";
-                    break;
-                }
-            }
-        }
-        catch (OperationCanceledException) { }
-        finally
-        {
-            _generating = false;
-            StateHasChanged();
-        }
     }
 
     private async Task LoadUserSubjectsAsync()

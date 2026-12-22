@@ -522,7 +522,7 @@ public sealed class ReviewerExportService
         if (cleanSubject.Length > 120) cleanSubject = cleanSubject[..120];
 
         var chunkResults = new (bool Ok, string Title, string Overview, List<ReviewerSection> Sections, string? Error)[chunks.Count];
-        using (var gate = new SemaphoreSlim(Math.Min(6, Math.Max(1, chunks.Count))))
+        using (var gate = new SemaphoreSlim(1, 1))
         {
             var tasks = Enumerable.Range(0, chunks.Count).Select(async idx =>
             {

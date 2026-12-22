@@ -286,7 +286,8 @@ public sealed class AiProviderRouter
             || logPrefix.Contains("explain-", StringComparison.OrdinalIgnoreCase)
             || logPrefix.Contains("tutor-outline", StringComparison.OrdinalIgnoreCase);
         var maxOutTokens = isShortCall ? 4000 : 8192;
-        var attemptTimeout = TimeSpan.FromSeconds(isShortCall ? 15 : 18);
+        var isReviewerCall = logPrefix.Contains("reviewer", StringComparison.OrdinalIgnoreCase);
+        var attemptTimeout = TimeSpan.FromSeconds(isShortCall ? 15 : (isReviewerCall ? 30 : 18));
 
         foreach (var (provider, cooldownKey) in active)
         {
@@ -306,7 +307,7 @@ public sealed class AiProviderRouter
                     : ClampModel($"{logPrefix}{provider.Model}");
 
                 Console.WriteLine($"[AI OK] {logPrefix}{cooldownKey}/{provider.Model} {sw.ElapsedMilliseconds}ms ({tokens} tok)");
-                await LogUsageAsync(userId, provider.Name, modelLabel, tokens);
+                try { await LogUsageAsync(userId, provider.Name, modelLabel, tokens); } catch { }
                 return new(true, cleaned, provider.Name, provider.Model, tokens, null);
             }
             catch (Exception ex) when (ex is ProviderCallException or TaskCanceledException or HttpRequestException)
@@ -394,17 +395,6 @@ public sealed class AiProviderRouter
             if (p.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase))
             {
                 list.Add(p);
-            }
-            else if (p.Name.Contains("Groq", StringComparison.OrdinalIgnoreCase))
-            {
-                list.Add(new AiProviderConfig
-                {
-                    Name = p.Name + "-vision",
-                    Kind = p.Kind,
-                    Endpoint = p.Endpoint,
-                    Model = "meta-llama/llama-4-scout-17b-16e-instruct",
-                    ApiKey = p.ApiKey
-                });
             }
             else if (p.Name.Contains("OpenRouter", StringComparison.OrdinalIgnoreCase) ||
                      p.Model.Contains("vision", StringComparison.OrdinalIgnoreCase) ||
@@ -592,12 +582,12 @@ public sealed class AiProviderRouter
             throw new ProviderCallException($"HTTP {(int)res.StatusCode}: {Shorten(raw)}");
 
         using var doc = JsonDocument.Parse(raw);
-        var text = doc.RootElement
-            .GetProperty("candidates")[0]
-            .GetProperty("content")
-            .GetProperty("parts")[0]
-            .GetProperty("text")
-            .GetString() ?? "";
+        if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0
+            || !choices[0].TryGetProperty("message", out var msg)
+            || !msg.TryGetProperty("content", out var contentEl)
+            || contentEl.ValueKind != JsonValueKind.String)
+            throw new ProviderCallException("Empty OpenAI-compatible response.");
+        var text = contentEl.GetString() ?? "";
 
         var tokens = 0;
         if (doc.RootElement.TryGetProperty("usageMetadata", out var usage) &&
@@ -651,11 +641,12 @@ public sealed class AiProviderRouter
             throw new ProviderCallException($"HTTP {(int)res.StatusCode}: {Shorten(raw)}");
 
         using var doc = JsonDocument.Parse(raw);
-        var text = doc.RootElement
-            .GetProperty("choices")[0]
-            .GetProperty("message")
-            .GetProperty("content")
-            .GetString() ?? "";
+        if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0
+            || !choices[0].TryGetProperty("message", out var msg)
+            || !msg.TryGetProperty("content", out var contentEl)
+            || contentEl.ValueKind != JsonValueKind.String)
+            throw new ProviderCallException("Empty OpenAI-compatible response.");
+        var text = contentEl.GetString() ?? "";
 
         var tokens = 0;
         if (doc.RootElement.TryGetProperty("usage", out var usage) &&
@@ -716,19 +707,20 @@ public sealed class AiProviderRouter
             return (res.IsSuccessStatusCode, (int)res.StatusCode, rawBody);
         }
 
-        var (ok, status, raw) = await SendAsync(withThinkingOff: disableThinking);
-        if (!ok && status == 400 && disableThinking)
+        var useThinkingOff = disableThinking && !p.Model.Contains("lite", StringComparison.OrdinalIgnoreCase);
+        var (ok, status, raw) = await SendAsync(withThinkingOff: useThinkingOff);
+        if (!ok && status == 400 && useThinkingOff)
             (ok, status, raw) = await SendAsync(withThinkingOff: false);
         if (!ok)
             throw new ProviderCallException($"HTTP {status}: {Shorten(raw)}");
 
         using var doc = JsonDocument.Parse(raw);
-        var text = doc.RootElement
-            .GetProperty("candidates")[0]
-            .GetProperty("content")
-            .GetProperty("parts")[0]
-            .GetProperty("text")
-            .GetString() ?? "";
+        if (!doc.RootElement.TryGetProperty("candidates", out var cands) || cands.GetArrayLength() == 0
+            || !cands[0].TryGetProperty("content", out var content)
+            || !content.TryGetProperty("parts", out var parts) || parts.GetArrayLength() == 0
+            || !parts[0].TryGetProperty("text", out var textEl))
+            throw new ProviderCallException("Empty Gemini response (no text candidate).");
+        var text = textEl.GetString() ?? "";
 
         var tokens = 0;
         if (doc.RootElement.TryGetProperty("usageMetadata", out var usage) &&
@@ -749,11 +741,12 @@ public sealed class AiProviderRouter
             throw new ProviderCallException($"HTTP {status}: {Shorten(raw)}");
 
         using var doc = JsonDocument.Parse(raw);
-        var text = doc.RootElement
-            .GetProperty("choices")[0]
-            .GetProperty("message")
-            .GetProperty("content")
-            .GetString() ?? "";
+        if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0
+            || !choices[0].TryGetProperty("message", out var msg)
+            || !msg.TryGetProperty("content", out var contentEl)
+            || contentEl.ValueKind != JsonValueKind.String)
+            throw new ProviderCallException("Empty OpenAI-compatible response.");
+        var text = contentEl.GetString() ?? "";
 
         var tokens = 0;
         if (doc.RootElement.TryGetProperty("usage", out var usage) &&

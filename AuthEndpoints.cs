@@ -85,6 +85,13 @@ public static class AuthEndpoints
                 if (existingEmail is not null)
                     return Fail("signup", "duplicate", null);
 
+                if (string.IsNullOrEmpty(currentGuest.PasswordHash))
+                {
+                    var pwRes = await userManager.AddPasswordAsync(currentGuest, password);
+                    if (!pwRes.Succeeded)
+                        return Fail("signup", pwRes.Errors.Any(e => e.Code.StartsWith("Password")) ? "weak" : "generic", null);
+                }
+
                 currentGuest.UserName = cleanEmail;
                 currentGuest.Email = cleanEmail;
                 currentGuest.IsGuestAccount = false;
@@ -96,9 +103,6 @@ public static class AuthEndpoints
                     var dup = updRes.Errors.Any(e => e.Code == "DuplicateUserName" || e.Code == "DuplicateEmail");
                     return Fail("signup", dup ? "duplicate" : "generic", null);
                 }
-
-                if (string.IsNullOrEmpty(currentGuest.PasswordHash))
-                    await userManager.AddPasswordAsync(currentGuest, password);
 
                 await signInManager.SignInAsync(currentGuest, isPersistent: true);
                 return Results.Redirect("/home");

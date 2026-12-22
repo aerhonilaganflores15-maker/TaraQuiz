@@ -1666,6 +1666,7 @@ else
         StateHasChanged();
         await Task.Delay(400);
         _shake = false;
+        StateHasChanged();
     }
 
     private async Task Reveal()
