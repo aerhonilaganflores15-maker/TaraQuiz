@@ -416,15 +416,18 @@ public sealed class AiProviderRouter
         CancellationToken ct)
     {
         var manifest = new StringBuilder();
-        manifest.AppendLine("Analyze EVERY attached PDF image carefully and return STRICT JSON.");
-        manifest.AppendLine("STEP 1 — CLASSIFY EACH IMAGE:");
-        manifest.AppendLine("- Determine \"hasText\": true if the image shows source code, a table, math/science formulas, labeled diagram, graph with values/labels, UI screenshot with text, or scanned text; false if it is purely a decorative/illustrative photo or artwork with NO meaningful study text.");
-        manifest.AppendLine("- Set \"kind\": \"code\" | \"table\" | \"diagram\" | \"photo\". Use \"code\" for ANY plain text box, terminal/shell output, syntax block, or scanned paragraph. Use \"table\" for ANY row/column grid screenshot. Use \"diagram\" ONLY for visual drawings with connected boxes/arrows/shapes/relationships (flowcharts, ER/data-model diagrams, architecture diagrams, charts/graphs). Use \"photo\" ONLY for literal illustrations or photos.");
-        manifest.AppendLine("STEP 2 — EXTRACT VERBATIM CONTENT:");
-        manifest.AppendLine("- If hasText=true: set \"transcription\" to ALL verbatim code lines, class/method/variable names, operators, table rows, formulas, or diagram labels visible inside the image (wrap code inside ```csharp ... ``` or ``` ... ```).");
-        manifest.AppendLine("- For mathematical, physics, or chemistry formulas/equations inside images: transcribe EVERY symbol, exponent (x^2), subscript (v_0), fraction ((a)/(b)), radical (sqrt(x)), Greek letter (pi, theta, Delta, Sigma), and number accurately.");
-        manifest.AppendLine("- If hasText=false (pure photo/illustration): set \"transcription\" to a crisp 1-sentence description of what the image depicts visually; do NOT invent code or words.");
-        manifest.AppendLine("""Return STRICT JSON only: { "items": [ { "refId": "IMG_1", "hasText": true, "kind": "code", "caption": "title inside image or null", "transcription": "..." } ] }""");
+        manifest.AppendLine("Analyze EVERY attached PDF image and return STRICT JSON with exactly one item per image, using the refId from the manifest.");
+        manifest.AppendLine("STEP 1 — CLASSIFY:");
+        manifest.AppendLine("- \"hasText\": true if the image shows source code, a table, formulas, a labeled diagram, a graph with values or labels, a UI screenshot with text, or scanned text. Otherwise false.");
+        manifest.AppendLine("- \"kind\": \"code\" (code, terminal output, syntax box, scanned paragraph) | \"table\" (row/column grid) | \"diagram\" (connected boxes, arrows, relationships, flowcharts, data models, charts) | \"photo\" (photos and illustrations).");
+        manifest.AppendLine("STEP 2 — EXTRACT:");
+        manifest.AppendLine("- hasText=true: \"transcription\" contains ALL visible text verbatim. Wrap code in fenced code blocks and keep indentation, brackets, quotes, and symbols such as $ exactly. Write tables as Markdown pipe tables.");
+        manifest.AppendLine("- For diagrams, also state the connections, one per line, in the form: A -> B (label).");
+        manifest.AppendLine("- For formulas, keep every symbol, exponent, subscript, fraction, radical, and Greek letter.");
+        manifest.AppendLine("- Write [unclear] for anything you cannot read.");
+        manifest.AppendLine("- hasText=false: \"transcription\" is one sentence describing what is visible. Do not identify people and do not invent text.");
+        manifest.AppendLine("- \"caption\": the caption or title visible inside the image, otherwise the KnownCaption, otherwise null.");
+        manifest.AppendLine("""Return only: { "items": [ { "refId": "IMG_1", "hasText": true, "kind": "code", "caption": null, "transcription": "..." } ] }""");
         manifest.AppendLine();
         manifest.AppendLine("IMAGE MANIFEST (in exact attachment order):");
         for (var i = 0; i < batch.Count; i++)
@@ -434,7 +437,7 @@ public sealed class AiProviderRouter
         }
 
         const string sysPrompt =
-            "You are a high-precision OCR, code/table/formula transcriber, and visual classifier. Always distinguish images containing readable text/code/formulas/diagrams from plain visual photos. Return valid JSON only.";
+            "You are a high-precision OCR, code/table/formula transcriber, and visual classifier. Distinguish images containing readable study content from plain photos. Never guess unreadable content. Return valid JSON only.";
 
         var now = DateTime.UtcNow;
         var active = providers
@@ -448,9 +451,11 @@ public sealed class AiProviderRouter
             {
                 try
                 {
+                    using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    attemptCts.CancelAfter(TimeSpan.FromSeconds(15));
                     var (rawText, tokens) = provider.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
-                        ? await CallGeminiVisionAsync(provider, sysPrompt, manifest.ToString(), batch, ct)
-                        : await CallOpenAiVisionAsync(provider, sysPrompt, manifest.ToString(), batch, ct);
+                        ? await CallGeminiVisionAsync(provider, sysPrompt, manifest.ToString(), batch, attemptCts.Token)
+                        : await CallOpenAiVisionAsync(provider, sysPrompt, manifest.ToString(), batch, attemptCts.Token);
 
                     var cleaned = StripMarkdownFences(rawText);
                     var parsed = TryParseVisionJson(cleaned);
@@ -582,12 +587,12 @@ public sealed class AiProviderRouter
             throw new ProviderCallException($"HTTP {(int)res.StatusCode}: {Shorten(raw)}");
 
         using var doc = JsonDocument.Parse(raw);
-        if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0
-            || !choices[0].TryGetProperty("message", out var msg)
-            || !msg.TryGetProperty("content", out var contentEl)
-            || contentEl.ValueKind != JsonValueKind.String)
-            throw new ProviderCallException("Empty OpenAI-compatible response.");
-        var text = contentEl.GetString() ?? "";
+        if (!doc.RootElement.TryGetProperty("candidates", out var cands) || cands.GetArrayLength() == 0
+            || !cands[0].TryGetProperty("content", out var content)
+            || !content.TryGetProperty("parts", out var resParts) || resParts.GetArrayLength() == 0
+            || !resParts[0].TryGetProperty("text", out var textEl))
+            throw new ProviderCallException("Empty Gemini Vision response.");
+        var text = textEl.GetString() ?? "";
 
         var tokens = 0;
         if (doc.RootElement.TryGetProperty("usageMetadata", out var usage) &&

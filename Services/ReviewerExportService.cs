@@ -667,7 +667,14 @@ public sealed class ReviewerExportService
             : preferredSubject.Trim();
         if (finalSubject.Length > 120) finalSubject = finalSubject[..120];
 
-        var promptText = $"STUDENT REQUESTED STUDY REVIEWER TOPIC:\n{topic}\n\nProvide a complete, clear, student-friendly, accurate study reviewer covering definitions, rules, examples, formulas/code (with variable explanations and worked example if applicable), and quick takeaways. Do NOT include a References or Bibliography section.";
+        var promptText = $"""
+            THERE IS NO SOURCE DOCUMENT. Use accurate, well-established knowledge. If a detail is uncertain or changes over time, say so instead of guessing.
+
+            STUDENT REQUESTED STUDY REVIEWER TOPIC:
+            {topic}
+
+            Cover definitions, rules, how it works, examples, formulas or code (with variables explained and a worked example if applicable), common confusions, and short exam tips. Order it from basic to advanced. Do not include a references section.
+            """;
         var (ok, title, overview, sections, err) = await CallReviewerAiAsync(
             userId, promptText, finalSubject, isSubjectSource: false,
             lang, detailLevel, "[reviewer-chat] ", Array.Empty<string>(), 0, 1, ct);
@@ -761,11 +768,13 @@ public sealed class ReviewerExportService
         var promptText = $"""
             EXISTING REVIEWER TITLE: {existing.Title}
             SUBJECT: {existing.SubjectName}
-            ALREADY COVERED TOPICS (DO NOT repeat these identically — instead add NEW sections, deeper examples, missing syntax/formulas/details, or expansion requested below):
+            ALREADY COVERED TOPICS:
             {string.Join("\n", existingTopicList.Select((t, idx) => $"{idx + 1}. {t}"))}
 
             NEW ADDITIONS / EXPANSION REQUEST FROM STUDENT:
             {additionsPrompt}
+
+            Return ONLY new sections that answer the request. Do not rewrite the covered topics and do not add a "Key Points" section. If the request goes beyond the existing reviewer, there is no source document for it: use accurate, well-established knowledge and do not guess.
             """;
 
         var (ok, _, newOverview, newSections, err) = await CallReviewerAiAsync(
@@ -888,71 +897,101 @@ public sealed class ReviewerExportService
     {
         var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
         var langRule = isPh
-            ? "Write clear, engaging, warm, student-friendly explanations in natural Filipino/Taglish (keep technical/programming/math terms, syntax, formulas, constants, keywords, code, and table values exact)."
-            : "Write clear, engaging, warm, student-friendly explanations in plain English that make studying enjoyable, fast to grasp, and never boring or robotic.";
+            ? "Write in natural, clear Filipino/Taglish, like a helpful classmate explaining. Keep technical, programming, and math terms, names of people/companies/programs, syntax, formulas, constants, keywords, code, numbers, and table values exactly as written in the material."
+            : "Write in plain, clear English that is quick to read. Use short sentences. Avoid filler, hype, and robotic phrasing such as \"In this section we will discuss\".";
 
         var isDetailed = string.Equals(detailLevel, "detailed", StringComparison.OrdinalIgnoreCase);
         var depthRule = isDetailed
             ? """
-              STUDY STYLE — DETAILED STUDY GUIDE (COMPLETE, CHRONOLOGICAL & STUDENT-FRIENDLY):
-              - Organize sections in the EXACT chronological order of the handout from start to finish (never scramble topics, split one heading into duplicate sections, or repeat an earlier section).
-              - Apply Hierarchical Summarization + Bloom's Taxonomy: clearly separate headings, subheadings, **Key Terms**, bullet lists, and comparisons. Explain **WHY** and **HOW** each concept/formula works step-by-step (not just "What"), common pitfalls to avoid, and end each major section with a crisp 2–3 sentence Key Takeaways summary.
-              - Open with crisp, high-signal overview takeaways (Key Points style) so the student immediately sees the big picture before diving into sections.
-              - Put ALL code snippets, shell commands, queries, AND math/science formulas as clean text wrapped inside inline backticks or fenced code blocks (```javascript ... ``` / ```csharp ... ``` / ``` ... ```) — never refer to text/code screenshots. Explain every formula's variables/units + include a short worked example.
-              - Add a clear plain-language walkthrough bullet ONLY for genuine visual diagrams/figures (e.g., architecture, flowcharts, embedded vs normalized data-model diagrams).
-              - Whenever concepts, methods, operators, or approaches can be compared side-by-side (or a table appears in the notes), include a crisp Markdown pipe table (`| Col 1 | Col 2 |`) inside `keyPoints` PLUS a 1-line takeaway bullet.
-              - For EVERY comparison or multi-column table in the notes, include the FULL Markdown pipe table (`| Col 1 | Col 2 |`) inside `keyPoints` PLUS a concise plain-language takeaway bullet explaining the key differences shown in that table.
+              STUDY STYLE — DETAILED STUDY GUIDE:
+              - Follow the headings and subheadings of the material in their original order. One heading = one section. Never scramble, merge unrelated headings, split one heading into duplicates, or repeat a section.
+              - "summary": 2 to 4 sentences that define the main idea and say why it matters, using only what the material supports.
+              - "keyPoints": one entry per subtopic, rule, method, operator, example, named item, or statistic group. "term" is the subheading; "detail" is 1 to 4 short sentences, followed by the example, code, list, or table that belongs to it.
+              - Put each example immediately after the idea it illustrates. Say what the example does or shows.
+              - Explain HOW or WHY when the material gives the reason or when it follows directly from the material.
+              - When the material warns about an exception, default behavior, limitation, or common confusion, state it as its own keyPoint.
+              - "takeaways": 1 to 3 short exam tips per section. No repetition of the summary.
               """
             : """
-              STUDY STYLE — CONCISE KEY POINTS (100% COMPLETE, SCANNABLE & STUDENT-FRIENDLY):
-              - Keep every point sharp, clear, and quick to digest — NO bloated essays, and NEVER rush, oversimplify, or omit ANY topic or formula!
-              - CRITICAL COMPLETENESS: Cover 100% of ALL topics, subtopics, rules, syntax, key formulas (with variable meanings & quick example), comparison tables, AND figures present in the material in exact chronological order (for example: if Event Handling, Declaring an Event, and Event Accessors exist, create separate clear sections for each — NEVER drop later topics or dump unrelated figures into an earlier section!).
-              - Every section MUST contain:
-              (a) a crisp 1–2 sentence plain-language `summary` so the student immediately grasps why the topic matters,
-              (b) tight, scannable `keyPoints` with inline backticks / fenced code blocks for syntax, commands, formulas, and operators,
-              (c) a clean Markdown pipe table + 1 short takeaway sentence for comparisons, operator lists, or tables in that section, and
-              (d) 1 brief explanation bullet ONLY for genuine visual diagrams/figures (not text/code screenshots).
+              STUDY STYLE — CONCISE KEY POINTS (short sentences, complete coverage):
+              - Follow the headings of the material in their original order.
+              - Concise means shorter wording, NOT fewer topics. Keep every term, rule, method, operator, formula, name, number, table, and figure.
+              - "summary": 1 or 2 sentences.
+              - "keyPoints": "detail" is 1 or 2 short sentences, plus the code, formula, or table if there is one. One short example per method or operator.
+              - "takeaways": at most 1 per section.
               """;
 
         var continuityNote = totalChunks > 1
-            ? $"You are organizing Segment {chunkIndex + 1} of {totalChunks} of the document. Cover ALL topics appearing in THIS segment cleanly without duplicating other segments and without adding a '(Part 1)' suffix on the reviewer title."
-            : "Cover 100% of the topics in the material cleanly. Do NOT add '(Part 1)' to the title.";
+            ? $"You are organizing Segment {chunkIndex + 1} of {totalChunks} of the document. Cover ALL topics in THIS segment without repeating other segments. If the segment starts in the middle of a heading, continue it using the same heading name. Do not add \"(Part 1)\" to the title."
+            : "Cover 100% of the topics in the material. Do not add \"(Part 1)\" to the title.";
 
         var coveredHint = alreadyCoveredTopics.Count > 0
-            ? $"Already covered topics (do not repeat these identically; continue smoothly with what follows): {string.Join(", ", alreadyCoveredTopics)}"
+            ? $"Already covered topics (do not repeat them; continue with what follows or add only what is new): {string.Join(", ", alreadyCoveredTopics)}"
+            : "";
+
+        var keyPointsRule = (totalChunks == 1 && alreadyCoveredTopics.Count == 0)
+            ? """Make the FIRST section {"topic": "Key Points", "summary": "", "keyPoints": [...], "imageRefs": [], "takeaways": []} containing 4 to 6 entries: the most important ideas of the whole material, one sentence each. "term" is a 1 to 4 word label and "detail" is the sentence. Then continue with the normal sections."""
             : "";
 
         var sourceKindNote = isSubjectSource
-            ? "The input is verified quiz items & explanations. Synthesize into cohesive study sections."
-            : "The input is student study material (notes + inline `[ImageRef: IMG_k | caption | Page N]` + `[FIGURE_TEXT IMG_k ...]` or `[FIGURE_VISUAL ...]`).";
+            ? "The input is verified quiz items and explanations. Group related items into cohesive study sections. Teach the concepts; do not list the questions one by one."
+            : "The input is student study material (notes plus inline [ImageRef: IMG_k | caption | Page N] and [FIGURE_TEXT IMG_k ...] or [FIGURE_VISUAL ...]).";
 
         var sys = $$"""
-            You are TaraOwl, TaraQuiz's friendly expert study-guide architect.
+            You are TaraOwl, TaraQuiz's friendly expert study-guide architect. Your reviewer must let a student study for an exam without opening the original material.
             {{sourceKindNote}}
 
-            CRITICAL QUALITY & COMPLETENESS RULES:
-            1. ZERO TOPIC LOSS: Organize 100% of the topics, rules, syntax, code blocks, math/science equations, comparison tables, and figures present in the material in exact chronological order.
-            2. DO NOT INCLUDE REFERENCES OR CITATIONS: Strictly EXCLUDE any bibliography / "REFERENCES:" / book-list section (e.g., Deitel, Doyle, Gaddis, Harwani, Miles). NEVER add standalone `Citation: (Author, Year)` or `Reference: ...` bullets inside any section.
-            3. TABLES: Whenever the material contains a comparison/data table (like Table 1), ALWAYS include the FULL table as a valid Markdown pipe table (`| Header A | Header B |\n| --- | --- |\n| ... | ... |`) AND explain its main takeaways clearly. NEVER write "not included in excerpt" or "not provided in source".
-            4. FIGURES & `[ImageRef: IMG_k ...]`: Attach the matching `IMG_k` IDs in `"imageRefs": ["IMG_1"]` ONLY to the exact section where that figure belongs! NEVER write raw `"See image reference IMG_k"` text inside `summary` or `detail` — instead write a genuinely helpful explanation of what Figure N demonstrates.
-            5. MATH, PHYSICS & STEM FORMULAS: Never omit, simplify away, or garble equations, formulas, constants, units, or worked sample computations. Write formulas cleanly using universally readable ASCII/inline notation inside backticks or code blocks (e.g., `x = (-b +/- sqrt(b^2 - 4ac)) / (2a)`, `A = pi * r^2`, `v_f = v_0 + a * t`) — NEVER wrap math in noisy `$...$` or `$$...$$` LaTeX markup. For every key formula, state what each variable represents (with units if applicable) and give a quick worked example.
-            6. {{depthRule}}
-            7. {{langRule}}
-            8. {{continuityNote}}
+            RULES:
+
+            1. COMPLETENESS. Before writing, silently list every heading, term, definition, rule, method, operator, command, formula, example, named person/company/program/study, number, date, statistic, table, and figure in the material. Every item on that list must appear in your output.
+
+            2. EXACT DETAILS. Keep proper names, product names, organization names, study names, years, percentages, and measurements exactly. Never replace a name with a vague phrase such as "a startup", "one study", "researchers", or "a program".
+
+            3. GROUNDING. Use only facts from the material. Do not add outside facts, invented statistics, or invented history. A tiny illustration of your own is allowed only when it makes a hard idea clearer, and it must start with "Illustration:". The only exception to this rule is when the STUDY MATERIAL says there is no source document.
+
+            4. ERRORS IN THE MATERIAL. If the material contains an obvious inconsistency or broken code (for example the text names one value but the code uses another, or a bracket is missing), do not silently copy or silently change it. Show the correct-looking version and add one short line starting with "Note:" saying what the material shows. If you are not sure it is an error, keep it as written.
+
+            5. CHOOSE THE FORMAT FROM THE CONTENT:
+               - Definition: bold the term, then one plain sentence.
+               - Three or more parallel items that each have a description (methods, operators, types, responsibilities), or any comparison: a Markdown pipe table with at most 3 columns and short cells, plus one sentence on what to remember.
+               - A list of examples or statistics: a Markdown bullet list.
+               - A process or sequence: a numbered list.
+               - A single idea: normal short sentences. Do not force it into a table or bullets.
+               Include every table from the material in full. Never write "not included" or "not provided".
+
+            6. CODE, OPERATORS, AND FORMULAS.
+               - Put code, commands, queries, operators, field names, and formulas in inline backticks, or in fenced code blocks when longer than one line.
+               - Anything containing a dollar sign (for example `$set`, `$ne`, `$gte`) MUST be inside backticks, everywhere: summary, detail, table cells, and takeaways. Never write a bare $ and never use $...$ or $$...$$ math markup.
+               - Copy code character for character (except as rule 4 allows).
+               - For each formula, state what every variable means and its unit, and show one short worked example.
+
+            7. FIGURES. Put the matching IMG_k id in "imageRefs" of the one section it belongs to. Explain what the figure shows and how it connects to the text. Never write "See image reference IMG_k". Skip purely decorative images.
+
+            8. EXCLUDE bibliography and "REFERENCES" sections, source URLs under figures, citations, course codes, page numbers, headers, and footers.
+
+            9. STYLE. Paragraphs of at most 3 sentences. No repeated points across sections. No introductions that only announce what comes next.
+
+            10. {{depthRule}}
+            11. {{langRule}}
+            12. {{continuityNote}}
+            {{keyPointsRule}}
             {{coveredHint}}
-            9. Output STRICT JSON only:
+
+            FINAL SILENT CHECK: every listed item from rule 1 is present; names and numbers are exact; no bare $ outside backticks; every table row has the same number of columns; the JSON is valid (escape quotes, backslashes, and newlines inside strings).
+
+            OUTPUT STRICT JSON ONLY:
             {
-              "title": "Clean concise study guide title (NO '(Part 1)')",
-              "overview": "2-sentence student-friendly overview of what this guide covers",
+              "title": "Clean concise study guide title",
+              "overview": "2 sentences: what this guide covers and why it is worth knowing",
               "sections": [
                 {
-                  "topic": "Clear Topic Heading (no leading number)",
-                  "summary": "Clear, student-friendly explanation of the core idea",
+                  "topic": "Heading from the material (no leading number)",
+                  "summary": "The core idea in plain words",
                   "keyPoints": [
-                    { "term": "Subtopic / Syntax / Formula / Figure / Table Name", "detail": "Clear explanation, `inline code/formula`, ```code block```, or Markdown pipe table" }
+                    { "term": "Subtopic / Method / Operator / Formula / Figure / Table name", "detail": "Explanation, `inline code`, fenced code block, list, or Markdown table" }
                   ],
-                  "imageRefs": ["IMG_1"],
-                  "takeaways": ["Memorable exam tip or key takeaway"]
+                  "imageRefs": [],
+                  "takeaways": ["Short exam tip"]
                 }
               ]
             }

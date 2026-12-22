@@ -183,30 +183,54 @@
     }
 
     .rv-reader-body {
-        flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; background: var(--tz-bg);
+        flex: 1; min-height: 0; overflow-y: auto; padding: 10px 24px 20px; background: var(--tz-bg);
     }
     .rv-reader-inner {
-        width: 100%; max-width: 900px; margin: 0 auto;
-        display: flex; flex-direction: column; gap: 16px;
+        line-height: 1.68;
+        width: 100%; max-width: 760px; margin: 0 auto;
+        padding: 32px 36px 40px;
+        background: var(--tz-surface);
+        border: 1px solid var(--tz-line);
+        border-radius: 14px;
+        display: flex; flex-direction: column; gap: 0;
+        color: var(--tz-ink);
     }
     .rv-reader-overview {
-        background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 16px;
-        padding: 14px 16px; color: #134e4a; font-size: 0.95rem; line-height: 1.6; font-weight: 500;
+        padding: 0 0 20px; margin-bottom: 4px;
+        border-bottom: 1px solid var(--tz-line);
+        color: var(--tz-muted); font-size: 0.95rem; line-height: 1.65; font-weight: 400;
     }
     .rv-sec {
-        background: #fff; border: 1px solid #dcebe7; border-radius: 18px;
-        padding: 18px 20px; box-shadow: 0 3px 10px rgba(16, 42, 42, 0.03);
+        padding: 24px 0;
+        border-bottom: 1px solid var(--tz-line);
+        background: transparent;
     }
-    .rv-sec h4 { margin: 0 0 8px; color: #0f766e; font-size: 1.06rem; font-weight: 800; }
-    .rv-sec p { margin: 0 0 10px; color: #334155; font-size: 0.93rem; line-height: 1.6; }
-    .rv-sec ul { margin: 0; padding-left: 18px; color: #1e293b; font-size: 0.92rem; line-height: 1.55; }
-    .rv-sec li { margin-bottom: 6px; }
+    .rv-sec:last-child { border-bottom: 0; padding-bottom: 4px; }
+    .rv-sec h4 {
+        margin: 0 0 10px; color: var(--tz-ink);
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        font-size: 1.22rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3;
+    }
+    .rv-sec p, .rv-sec > div { margin: 0 0 10px; color: var(--tz-ink); font-size: 0.95rem; line-height: 1.68; }
+    .rv-sec ul, .rv-sec ol { margin: 6px 0 10px; padding-left: 20px; color: var(--tz-ink); font-size: 0.94rem; line-height: 1.62; }
+    .rv-sec li { margin-bottom: 7px; }
+    .rv-sec li > b { color: var(--tz-ink); font-weight: 600; }
     .rv-takeaways {
-        margin-top: 10px; padding: 10px 14px; border-radius: 12px;
-        background: #fff7ed; border: 1px solid #fed7aa;
+        margin-top: 14px; padding: 10px 0 2px;
+        border-top: 1px dashed var(--tz-line-strong);
+        background: transparent;
     }
-    .rv-takeaways b { display: block; font-size: 0.82rem; color: #c2410c; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
-    .rv-takeaways ul { margin: 0; padding-left: 18px; font-size: 0.87rem; color: var(--tz-ink); }
+    .rv-takeaways b {
+        display: inline; font-size: 0.85rem; color: var(--tz-accent);
+        font-weight: 700; letter-spacing: 0.01em; margin-right: 4px;
+    }
+    .rv-takeaways ul { margin: 4px 0 0; padding-left: 18px; font-size: 0.9rem; color: var(--tz-muted); line-height: 1.55; }
+    .rv-md-list { margin: 6px 0 10px; padding-left: 20px; }
+    .rv-md-list li { margin-bottom: 4px; }
+    @@media (max-width: 720px) {
+        .rv-reader-body { padding: 12px 10px 40px; }
+        .rv-reader-inner { padding: 20px 18px 28px; border-radius: 12px; }
+    }
     .rv-ed-toolbar {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px;
         margin: 0 auto 14px; padding: 6px 10px; width: fit-content; max-width: 100%;
@@ -248,10 +272,10 @@
     }
     .rv-fig-card {
         margin: 0;
-        padding: 10px;
-        border-radius: 14px;
-        background: #f8fafc;
-        border: 1px solid #cbd5e1;
+        padding: 12px;
+        border-radius: 10px;
+        background: var(--tz-surface-2);
+        border: 1px solid var(--tz-line);
         display: flex;
         flex-direction: column;
         gap: 8px;
@@ -263,26 +287,23 @@
         max-height: 360px;
         width: auto;
         height: auto;
-        border-radius: 8px;
+        border-radius: 6px;
         background: #fff;
     }
     .rv-fig-card figcaption {
         font-size: 0.81rem;
-        font-weight: 700;
-        color: #0f766e;
+        font-weight: 600;
+        color: var(--tz-muted);
         text-align: center;
         line-height: 1.35;
     }
-
-    .tq-inline-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; background: #f1f5f9; color: #0f172a; padding: 1px 6px; border-radius: 6px; font-size: 0.88em; border: 1px solid #e2e8f0; }
-    .tq-code-block { margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; background: #f1f5f9; border: 1px solid #cbd5e1; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.84rem; line-height: 1.45; color: #0f172a; white-space: pre-wrap; }
-    .tq-table-wrap { margin: 10px 0 6px; overflow-x: auto; border-radius: 12px; border: 1px solid #cbd5e1; }
-    .tq-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; background: #fff; }
-    .tq-table th { background: #f0fdfa; color: #0f766e; font-weight: 800; text-align: left; padding: 9px 12px; border-bottom: 1.5px solid #99f6e4; border-right: 1px solid #dcebe7; }
-    .tq-table td { color: #1e293b; padding: 8px 12px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; vertical-align: top; line-height: 1.45; }
-    .tq-table th:last-child, .tq-table td:last-child { border-right: 0; }
+    .tq-inline-code { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--tz-surface-2); color: var(--tz-main); padding: 1px 6px; border-radius: 5px; font-size: 0.86em; border: 1px solid var(--tz-line); }
+    .tq-code-block { margin: 10px 0 8px; padding: 12px 14px; border-radius: 10px; background: var(--tz-surface-2); border: 1px solid var(--tz-line); overflow-x: auto; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.84rem; line-height: 1.5; color: var(--tz-ink); white-space: pre-wrap; }
+    .tq-table-wrap { margin: 12px 0 10px; overflow-x: auto; }
+    .tq-table { width: 100%; border-collapse: collapse; font-size: 0.89rem; background: transparent; }
+    .tq-table th { color: var(--tz-ink); font-weight: 700; text-align: left; padding: 9px 12px 9px 0; border-bottom: 1.5px solid var(--tz-line-strong); }
+    .tq-table td { color: var(--tz-ink); padding: 9px 12px 9px 0; border-bottom: 1px solid var(--tz-line); vertical-align: top; line-height: 1.5; }
     .tq-table tr:last-child td { border-bottom: 0; }
-    .tq-table tr:nth-child(even) td { background: #f8fafc; }
 
     .rv-reader-foot {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
@@ -578,7 +599,7 @@ else
                     <button type="button"
                             class="rv-ed-btn @(_highlightsOn ? "on" : "")"
                             @onclick="() => _highlightsOn = !_highlightsOn"
-                            title="Toggle Mint-Teal keyword highlights">
+                            title="Toggle keyword highlights">
                         <TaraIcon Name="sparkles" Size="14" />
                         <span>Highlights</span>
                     </button>
@@ -602,10 +623,10 @@ else
                     }
                 </div>
                 <div class="rv-reader-inner @(_highlightsOn ? "hl-on" : "")">
+                    <h1 class="rv-doc-title">@_openReviewer.Title</h1>
                     @if (_isStreamingReveal && _visibleSections == 0)
                     {
-                        <div class="rv-reader-overview" style="border-left:4px solid var(--tz-main);">
-                            <div class="rv-keypoints-label"><TaraIcon Name="sparkles" Size="13" /> Key points</div>
+                        <div class="rv-reader-overview">
                             <div class="tz-shimmer tz-shimmer-line" style="width:94%;"></div>
                             <div class="tz-shimmer tz-shimmer-line" style="width:86%;"></div>
                             <div class="tz-shimmer tz-shimmer-line" style="width:68%;"></div>
@@ -619,17 +640,19 @@ else
                     }
                     else if (!string.IsNullOrWhiteSpace(_openReviewer.Overview))
                     {
-                        <div class="rv-reader-overview rv-stream-reveal" style="border-left:4px solid var(--tz-main);">
-                            <div class="rv-keypoints-label"><TaraIcon Name="sparkles" Size="13" /> Key points</div>
+                        <div class="rv-reader-overview rv-stream-reveal">
                             <div>@((MarkupString)FormatInlineCode(_openReviewer.Overview))</div>
                         </div>
                     }
 
+                    @{ var secNum = 0; }
                     @for (var i = 0; i < _openReviewer.Sections.Count; i++)
                     {
                         if (_isStreamingReveal && i >= _visibleSections) { continue; }
                         var sec = _openReviewer.Sections[i];
-                        var letterPrefix = i < 26 ? $"{(char)('A' + i)}. " : $"{i + 1}. ";
+                        var isKeyPoints = sec.Topic.Trim().Equals("Key Points", StringComparison.OrdinalIgnoreCase);
+                        var letterPrefix = isKeyPoints ? "" : (secNum < 26 ? $"{(char)('A' + secNum)}. " : $"{secNum + 1}. ");
+                        if (!isKeyPoints) secNum++;
                         <div class="rv-sec rv-stream-reveal">
                             <h4>@letterPrefix@sec.Topic</h4>
                             @if (!string.IsNullOrWhiteSpace(sec.Summary))
@@ -669,7 +692,7 @@ else
                             @if (sec.Takeaways.Count > 0)
                             {
                                 <div class="rv-takeaways">
-                                    <b>Quick Takeaways</b>
+                                    <b>Exam tip:</b>
                                     <ul>
                                         @foreach (var t in sec.Takeaways)
                                         {
@@ -693,21 +716,21 @@ else
                     {
                         @if (_streakJustLitHere)
                         {
-                            <span class="qz-tag" style="display:inline-flex;align-items:center;gap:5px;font-size:0.78rem;padding:4px 9px;background:var(--tz-ok-soft);border-color:rgba(74,201,155,0.28);color:var(--tz-ok);">
+                            <span class="qz-tag rv-streak-active" style="display:inline-flex;align-items:center;gap:5px;font-size:0.78rem;padding:4px 9px;background:rgba(249,115,22,0.14);border-color:rgba(249,115,22,0.34);color:var(--tz-accent);">
                                 <TaraIcon Name="flame" Size="13" />
                                 <span>@(IsPh ? "Streak activated!" : "Streak activated!")</span>
                             </span>
                         }
                         else if (_streakActiveToday)
                         {
-                            <span class="qz-tag" style="display:inline-flex;align-items:center;gap:5px;font-size:0.78rem;padding:4px 9px;background:var(--tz-accent-soft);border-color:rgba(240,156,86,0.28);color:var(--tz-accent);">
+                            <span class="qz-tag rv-streak-active" style="display:inline-flex;align-items:center;gap:5px;font-size:0.78rem;padding:4px 9px;background:rgba(249,115,22,0.14);border-color:rgba(249,115,22,0.34);color:var(--tz-accent);">
                                 <TaraIcon Name="flame" Size="13" />
                                 <span>@(IsPh ? "Streak active" : "Streak active")</span>
                             </span>
                         }
                         else
                         {
-                            <span class="qz-tag tz-num" style="display:inline-flex;align-items:center;gap:5px;font-size:0.78rem;padding:4px 9px;background:var(--tz-accent-soft);border-color:rgba(240,156,86,0.28);color:var(--tz-accent);">
+                            <span class="qz-tag tz-num rv-streak-idle" style="display:inline-flex;align-items:center;gap:5px;font-size:0.78rem;padding:4px 9px;background:var(--tz-surface-2);border-color:var(--tz-line);color:var(--tz-muted);">
                                 <TaraIcon Name="flame" Size="13" />
                                 <span>@(TimeSpan.FromSeconds(_studySeconds).ToString("m\\:ss")) / 5:00</span>
                             </span>
@@ -904,6 +927,32 @@ else
                     sb.Append("</tr>");
                 }
                 sb.Append("</tbody></table></div>");
+                continue;
+            }
+
+            if (Regex.IsMatch(trimmed, @"^[-*]\s+"))
+            {
+                sb.Append("<ul class=\"rv-md-list\">");
+                while (i < lines.Length && Regex.IsMatch(lines[i].Trim(), @"^[-*]\s+"))
+                {
+                    var itemText = Regex.Replace(lines[i].Trim(), @"^[-*]\s+", "");
+                    sb.Append("<li>").Append(FormatInlineFragment(itemText)).Append("</li>");
+                    i++;
+                }
+                sb.Append("</ul>");
+                continue;
+            }
+
+            if (Regex.IsMatch(trimmed, @"^\d+[\.\)]\s+"))
+            {
+                sb.Append("<ol class=\"rv-md-list\">");
+                while (i < lines.Length && Regex.IsMatch(lines[i].Trim(), @"^\d+[\.\)]\s+"))
+                {
+                    var itemText = Regex.Replace(lines[i].Trim(), @"^\d+[\.\)]\s+", "");
+                    sb.Append("<li>").Append(FormatInlineFragment(itemText)).Append("</li>");
+                    i++;
+                }
+                sb.Append("</ol>");
                 continue;
             }
 
@@ -1106,6 +1155,7 @@ else
                             await OpenReaderAsync(id);
                             Nav.NavigateTo($"/reviewers?open={id}", replace: true);
                             StateHasChanged();
+                            _ = InvokeAsync(RunStreamingRevealAsync);
                         });
                     }
                     else

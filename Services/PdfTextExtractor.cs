@@ -97,21 +97,43 @@ public static class PdfTextExtractor
                 var rawImgs = page.GetImages()?.ToList();
                 if (rawImgs is null || rawImgs.Count == 0) continue;
 
-                // Sort strictly TOP-TO-BOTTOM on page (PDF Y increases upward), then left-to-right
-                var orderedImgs = rawImgs
-                    .Where(i => i.BoundingBox.Width >= 55 && i.BoundingBox.Height >= 25)
-                    .OrderByDescending(i => i.BoundingBox.Top)
-                    .ThenBy(i => i.BoundingBox.Left)
-                    .ToList();
+                // Decode first, then drop Word drop-shadow/mask layers overlapping a real photo
+                var decoded = new List<(IPdfImage Img, string Mime, byte[] Bytes)>();
+                foreach (var img in rawImgs.Where(i => !i.IsImageMask && i.BoundingBox.Width >= 55 && i.BoundingBox.Height >= 25))
+                {
+                    if (TryDecodeImageBytes(img, out var mime, out var bytes))
+                        decoded.Add((img, mime, bytes));
+                }
+
+                static bool OverlapsStrongly(UglyToad.PdfPig.Core.PdfRectangle a, UglyToad.PdfPig.Core.PdfRectangle b)
+                {
+                    var x1 = Math.Max(a.Left, b.Left);
+                    var x2 = Math.Min(a.Right, b.Right);
+                    var y1 = Math.Max(a.Bottom, b.Bottom);
+                    var y2 = Math.Min(a.Top, b.Top);
+                    if (x2 <= x1 || y2 <= y1) return false;
+                    var inter = (x2 - x1) * (y2 - y1);
+                    var minArea = Math.Min(a.Width * a.Height, b.Width * b.Height);
+                    return minArea > 0 && (inter / minArea) >= 0.65;
+                }
+
+                var realImgs = new List<(IPdfImage Img, string Mime, byte[] Bytes)>();
+                foreach (var cand in decoded
+                    .OrderByDescending(d => d.Mime == "image/jpeg")
+                    .ThenByDescending(d => d.Bytes.Length))
+                {
+                    if (realImgs.Any(kept => OverlapsStrongly(kept.Img.BoundingBox, cand.Img.BoundingBox)))
+                        continue; // Skip overlapping grey drop-shadow / soft-mask layer
+                    realImgs.Add(cand);
+                }
 
                 var usedCaptionIndices = new HashSet<int>();
                 var idx = 0;
 
-                foreach (var img in orderedImgs)
+                foreach (var (img, mime, bytes) in realImgs
+                    .OrderByDescending(d => d.Img.BoundingBox.Top)
+                    .ThenBy(d => d.Img.BoundingBox.Left))
                 {
-                    if (!TryDecodeImageBytes(img, out var mime, out var bytes))
-                        continue;
-
                     idx++;
                     var hash = Convert.ToHexString(SHA256.HashData(bytes));
                     var caption = FindBestCaptionForImage(lines, img.BoundingBox.Bottom, img.BoundingBox.Top, usedCaptionIndices);
@@ -600,6 +622,7 @@ public static class PdfTextExtractor
 
             if (img.TryGetPng(out var pngBytes) && pngBytes.Length > 256)
             {
+                Console.WriteLine($"[PDF IMG] png {img.WidthInSamples}x{img.HeightInSamples} len={pngBytes.Length} bpc={img.BitsPerComponent} cs={img.ColorSpaceDetails?.Type}");
                 mimeType = "image/png";
                 bytes = pngBytes;
                 return true;

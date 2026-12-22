@@ -666,10 +666,9 @@ html[data-theme="dark"] .cp-hint {
    ===================================================================== */
 
 /* Calm matte shell chrome (no glow) */
-html[data-theme="dark"] .tz-side,
-html[data-theme="dark"] .tz-top {
-  background: #091513 !important;
-  border-color: var(--tz-line) !important;
+html[data-theme="dark"] .tz-side {
+  background: #181A19 !important;
+  border-right: 1px solid #282C2B !important;
   box-shadow: none !important;
 }
 
@@ -728,8 +727,9 @@ html[data-theme="dark"] .cr-exp-sec li strong {
 
 html[data-theme="dark"] .rv-takeaways,
 html[data-theme="dark"] .cr-takeaways {
-  background: var(--tz-accent-soft) !important;
-  border-color: rgba(232, 150, 79, 0.24) !important;
+  background: rgba(226, 161, 100, 0.06) !important;
+  border: 1px solid rgba(226, 161, 100, 0.14) !important;
+  border-left: 3px solid var(--tz-accent) !important;
 }
 
 html[data-theme="dark"] .rv-takeaways b,
@@ -979,12 +979,11 @@ html[data-theme="dark"] .tz-shell {
   background-image: none !important;
 }
 
-html[data-theme="dark"] .tz-side,
-html[data-theme="dark"] .tz-top {
-  background: #0A1514 !important;
+html[data-theme="dark"] .tz-side {
+  background: #181A19 !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-color: var(--tz-line) !important;
+  border-right: 1px solid #282C2B !important;
   box-shadow: none !important;
 }
 
@@ -999,18 +998,18 @@ html[data-theme="dark"] .tz-tree-group {
 }
 
 html[data-theme="dark"] .tz-nav a {
-  color: #D2DCDA !important;
+  color: #B4BCBA !important;
   transition: background-color 0.14s ease, color 0.14s ease !important;
 }
 
 html[data-theme="dark"] .tz-nav a:hover {
   background: rgba(255, 255, 255, 0.05) !important;
-  color: #FFFFFF !important;
+  color: #E5E9E8 !important;
 }
 
 html[data-theme="dark"] .tz-nav a.active {
-  background: rgba(98, 210, 191, 0.12) !important;
-  color: #FFFFFF !important;
+  background: rgba(45, 168, 142, 0.14) !important;
+  color: #5EEAD4 !important;
   box-shadow: none !important;
 }
 
@@ -1041,7 +1040,13 @@ html[data-theme="dark"] .tz-shell p,
 html[data-theme="dark"] .tz-top-greet,
 html[data-theme="dark"] .tz-pill,
 html[data-theme="dark"] .tz-pill.tz-streak-idle,
-html[data-theme="dark"] .tz-tree-child,
+html[data-theme="dark"] .tz-tree-child {
+  color: #A1A9A6 !important;
+}
+html[data-theme="dark"] .tz-tree-child:hover,
+html[data-theme="dark"] .tz-tree-child.active {
+  color: #E5E9E8 !important;
+}
 html[data-theme="dark"] .tz-tree-count,
 html[data-theme="dark"] .tz-card small,
 html[data-theme="dark"] .hm-sub,
@@ -1168,24 +1173,25 @@ html[data-theme="dark"] .tz-top .tz-streak-active {
   border-color: rgba(240, 156, 86, 0.32) !important;
 }
 
-/* Sticky glassmorphism toolbar inside Reviewer */
+/* Sticky calm pill toolbar inside Reviewer (raised half-gap, opaque enough to stop text bleed) */
 .rv-ed-toolbar {
   position: sticky !important;
-  top: 12px !important;
+  top: 6px !important;
   z-index: 25 !important;
-  background: rgba(255, 255, 255, 0.72) !important;
-  backdrop-filter: blur(16px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
-  border: 1px solid rgba(15, 118, 110, 0.18) !important;
-  box-shadow: 0 6px 22px rgba(16, 42, 42, 0.10) !important;
+  margin-bottom: 10px !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  border: 1px solid rgba(15, 118, 110, 0.16) !important;
+  box-shadow: 0 4px 14px rgba(16, 42, 42, 0.08) !important;
 }
 
 html[data-theme="dark"] .rv-ed-toolbar {
-  background: rgba(14, 28, 26, 0.68) !important;
-  backdrop-filter: blur(16px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.38) !important;
+  background: rgba(29, 37, 36, 0.95) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30) !important;
 }
 
 /* TaraOwl full chat stage matte obsidian-teal */
@@ -1211,4 +1217,230 @@ html[data-theme="dark"] .tq-chat-top-right .qz-btn.ghost {
   background: rgba(15, 29, 27, 0.62) !important;
   border-color: rgba(255, 255, 255, 0.12) !important;
   color: var(--tz-ink) !important;
+}
+/* =====================================================================
+   FINAL POLISH — Neutral Graphite Dark Mode + Glass Toolbar + Transparent
+   Bottom Bar + Transparent Text Canvas + Gizmo-Level Reading Scale
+   ===================================================================== */
+
+/* 1. Neutral Graphite Shell, Left Sidebar & Cards (Dark mode only) */
+html[data-theme="dark"] .tz-shell,
+html[data-theme="dark"] .rv-modal-bg.fs,
+html[data-theme="dark"] .rv-modal-card.reader.fs,
+html[data-theme="dark"] .rv-reader-body {
+  background: #181818 !important;
+  background-image: none !important;
+}
+
+html[data-theme="dark"] .tz-side {
+  background: #161616 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .tz-nav a { color: #B4B4B4 !important; }
+html[data-theme="dark"] .tz-nav a:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #ECECEC !important;
+}
+html[data-theme="dark"] .tz-nav a.active {
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .tz-tree-child { color: #9E9E9E !important; }
+html[data-theme="dark"] .tz-tree-child:hover,
+html[data-theme="dark"] .tz-tree-child.active,
+html[data-theme="dark"] .tz-tree-name,
+html[data-theme="dark"] .tz-side-label { color: #E8E8E8 !important; }
+
+html[data-theme="dark"] .tz-exam {
+  background: #212121 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #E8E8E8 !important;
+}
+
+html[data-theme="dark"] .tz-top .tz-pill,
+html[data-theme="dark"] .tz-top a.tz-pill,
+html[data-theme="dark"] .tz-top .tz-icon-btn,
+html[data-theme="dark"] .tz-top .tz-notif-btn,
+html[data-theme="dark"] .tz-top .tz-user summary {
+  background: rgba(33, 33, 33, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .tq-code-block,
+html[data-theme="dark"] .tq-inline-code {
+  background: #141414 !important;
+  color: #EFEFEF !important;
+  border-color: rgba(255, 255, 255, 0.10) !important;
+}
+
+html[data-theme="dark"] .rv-reader-top {
+  background: #181818 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+/* 2. ORIGINAL Glassmorphism Floating Toolbar (Light + Dark) */
+.rv-ed-toolbar {
+  position: sticky !important;
+  top: 10px !important;
+  z-index: 30 !important;
+  margin: 0 auto 18px !important;
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(16px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
+  border: 1px solid rgba(15, 118, 110, 0.18) !important;
+  box-shadow: 0 6px 22px rgba(16, 42, 42, 0.10) !important;
+}
+html[data-theme="dark"] .rv-ed-toolbar {
+  background: rgba(24, 24, 24, 0.58) !important;
+  backdrop-filter: blur(16px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.36) !important;
+}
+
+/* 3. Transparent Floating Bottom Bar (text & buttons untouched!) */
+.rv-reader-foot,
+html[data-theme="dark"] .rv-reader-foot {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 35 !important;
+  background: transparent !important;
+  border-top: 0 !important;
+  box-shadow: none !important;
+  padding: 12px 20px !important;
+  pointer-events: none !important;
+}
+.rv-reader-foot > * {
+  pointer-events: auto !important;
+}
+
+/* 4. 100% Transparent Text Background (beats line 106 specificity!) */
+.rv-reader-inner,
+.rv-ed-sheet,
+.rv-reader-overview,
+.rv-sec,
+html[data-theme="dark"] .rv-reader-inner,
+html[data-theme="dark"] .rv-ed-sheet,
+html[data-theme="dark"] .rv-reader-overview,
+html[data-theme="dark"] .rv-sec {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-top: 0 !important;
+  border-radius: 0 !important;
+}
+
+/* 5. Gizmo-Matched Bigger, Airier, Whiter Typography (100% Zoom) */
+.rv-reader-body {
+  padding: 16px 24px 96px !important;
+}
+.rv-reader-inner {
+  max-width: 750px !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+.rv-doc-title {
+  margin: 4px 0 20px !important;
+  font-family: var(--tz-font-display) !important;
+  font-size: 2.1rem !important;
+  font-weight: 800 !important;
+  line-height: 1.24 !important;
+  letter-spacing: -0.02em !important;
+  color: var(--tz-ink) !important;
+}
+.rv-reader-overview {
+  font-size: 1.09rem !important;
+  line-height: 1.78 !important;
+  padding: 0 0 24px !important;
+  margin-bottom: 6px !important;
+  border-bottom: 1px solid var(--tz-line) !important;
+}
+.rv-sec {
+  padding: 30px 0 26px !important;
+  border-bottom: 1px solid var(--tz-line) !important;
+}
+.rv-sec:last-child { border-bottom: 0 !important; }
+.rv-sec h4 {
+  font-size: 1.42rem !important;
+  font-weight: 800 !important;
+  line-height: 1.35 !important;
+  margin: 0 0 16px !important;
+}
+.rv-sec p {
+  font-size: 1.09rem !important;
+  line-height: 1.78 !important;
+  margin: 0 0 16px !important;
+}
+.rv-sec ul,
+.rv-sec ol {
+  font-size: 1.08rem !important;
+  line-height: 1.76 !important;
+  padding-left: 24px !important;
+  margin: 6px 0 0 !important;
+}
+.rv-sec li {
+  margin-bottom: 15px !important;
+}
+.rv-takeaways {
+  margin-top: 18px !important;
+  padding: 14px 18px !important;
+}
+.rv-takeaways ul {
+  font-size: 1.01rem !important;
+  line-height: 1.7 !important;
+}
+.rv-takeaways li {
+  margin-bottom: 8px !important;
+}
+
+/* Crisp Whiter Dark-Mode Reader Ink (matches Gizmo contrast!) */
+html[data-theme="dark"] .rv-doc-title,
+html[data-theme="dark"] .rv-sec h4,
+html[data-theme="dark"] .rv-sec li b,
+html[data-theme="dark"] .rv-sec li strong,
+html[data-theme="dark"] .rv-reader-title-wrap small {
+  color: #F5F5F5 !important;
+}
+html[data-theme="dark"] .rv-reader-overview,
+html[data-theme="dark"] .rv-sec p,
+html[data-theme="dark"] .rv-sec ul,
+html[data-theme="dark"] .rv-sec ol,
+html[data-theme="dark"] .rv-sec li,
+html[data-theme="dark"] .rv-sec span,
+html[data-theme="dark"] .rv-takeaways li {
+  color: #EFEFEF !important;
+}
+html[data-theme="dark"] .rv-fig-card {
+  background: #212121 !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+html[data-theme="dark"] .rv-takeaways {
+  background: rgba(226, 161, 100, 0.06) !important;
+  border: 1px solid rgba(226, 161, 100, 0.14) !important;
+  border-left: 3px solid #E2A164 !important;
+}
+
+/* Neutralize leftover teal-tinted muted text on Home/Library/etc. */
+html[data-theme="dark"] .tz-shell small,
+html[data-theme="dark"] .tz-shell p,
+html[data-theme="dark"] .tz-top-greet,
+html[data-theme="dark"] .tz-pill.tz-streak-idle,
+html[data-theme="dark"] .tz-tree-count,
+html[data-theme="dark"] .tz-card small,
+html[data-theme="dark"] .hm-sub,
+html[data-theme="dark"] .lb-row-meta,
+html[data-theme="dark"] .rv-sub,
+html[data-theme="dark"] .rv-meta {
+  color: #A6A6A6 !important;
 }
