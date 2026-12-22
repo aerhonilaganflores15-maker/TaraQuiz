@@ -6,6 +6,7 @@
 @inject UndoDeleteService UndoSvc
 @inject ReviewerExportService ReviewerExporter
 @inject QuizService Quizzes
+@inject UniversalQuizEngine QuizEngine
 @inject ProgressService ProgressSvc
 @inject IJSRuntime JS
 @inject NavigationManager Nav
@@ -610,10 +611,14 @@ else
                         <TaraIcon Name="volume" Size="14" />
                         <span>@(_speaking ? "Stop" : "Read Aloud")</span>
                     </button>
-                    <a class="rv-ed-btn" href="/library?subject=@Uri.EscapeDataString(_openReviewer.SubjectName)" style="text-decoration:none;">
+                    <button type="button"
+                            class="rv-ed-btn"
+                            disabled="@_startingQuiz"
+                            @onclick="HandlePracticeQuizAsync"
+                            title="@(IsPh ? "Buksan ang quizzes o gumawa mula sa reviewer" : "Open subject quizzes or auto-generate from this reviewer")">
                         <TaraIcon Name="layers" Size="14" />
-                        <span>Practice Quiz</span>
-                    </a>
+                        <span>@(_startingQuiz ? (IsPh ? "Gumagawa..." : "Starting...") : "Practice Quiz")</span>
+                    </button>
                     @if (_isStreamingReveal)
                     {
                         <button type="button" class="rv-ed-btn" @onclick="RevealAllNow">
@@ -755,11 +760,16 @@ else
 {
     <div class="rv-modal-bg edit-modal" @onclick="CloseEditModal" role="dialog" aria-modal="true" aria-label="@Tr("rev.edit.meta")">
         <div class="rv-modal-card" @onclick:stopPropagation="true">
-            <div class="rv-reader-top" style="padding:0;border-bottom:0;">
+            <div class="rv-reader-top" style="padding:0;border-bottom:0;background:transparent;">
                 <div class="rv-reader-title-wrap">
-                    <h2>@Tr("rev.edit.meta")</h2>
+                    <h2 style="display:inline-flex;align-items:center;gap:8px;">
+                        <TaraIcon Name="edit" Size="16" />
+                        <span>@Tr("rev.edit.meta")</span>
+                    </h2>
                 </div>
-                <button type="button" class="rv-modal-icon" @onclick="CloseEditModal" aria-label="Close">✕</button>
+                <button type="button" class="rv-modal-icon" @onclick="CloseEditModal" aria-label="Close">
+                    <TaraIcon Name="x" Size="15" />
+                </button>
             </div>
 
             <label class="qz-field" style="margin-bottom:0;">
@@ -768,7 +778,7 @@ else
             </label>
 
             <div class="qz-field" style="margin-bottom:0;">
-                <span>@Tr("create.subject")</span>
+                <span>@Tr("create.field.subject")</span>
                 <div class="rv-combo">
                     <div class="rv-combo-row">
                         <input class="qz-input rv-combo-input"
@@ -1006,7 +1016,7 @@ else
             if (!_isStreamingReveal) break;
             _visibleSections = n;
             StateHasChanged();
-            await Task.Delay(260);
+            await Task.Delay(340);
         }
         _isStreamingReveal = false;
         StateHasChanged();
@@ -1018,36 +1028,109 @@ else
         _visibleSections = _openReviewer?.Sections.Count ?? 0;
     }
 
+    private bool _startingQuiz;
+
+    private async Task StopReadAloudAsync()
+    {
+        _speaking = false;
+        try { await JS.InvokeVoidAsync("eval", "window.speechSynthesis && window.speechSynthesis.cancel()"); } catch { }
+    }
+
     private async Task ToggleReadAloudAsync()
     {
         try
         {
             if (_speaking)
             {
-                await JS.InvokeVoidAsync("eval", "window.speechSynthesis && window.speechSynthesis.cancel()");
-                _speaking = false;
+                await StopReadAloudAsync();
                 return;
             }
             if (_openReviewer is null) return;
-            var parts = new List<string> { _openReviewer.Title };
-            if (!string.IsNullOrWhiteSpace(_openReviewer.Overview))
-                parts.Add(SanitizeEntities(_openReviewer.Overview));
-            foreach (var sec in _openReviewer.Sections)
+
+            // If user highlighted specific text, read ONLY the selected snippet!
+            var selected = "";
+            try { selected = await JS.InvokeAsync<string>("eval", "(window.getSelection ? window.getSelection().toString() : '').trim()"); } catch { }
+
+            string speechText;
+            if (!string.IsNullOrWhiteSpace(selected))
             {
-                parts.Add(sec.Topic);
-                if (!string.IsNullOrWhiteSpace(sec.Summary))
-                    parts.Add(SanitizeEntities(sec.Summary));
+                speechText = selected;
             }
-            var speechText = string.Join(". ", parts);
-            if (speechText.Length > 3800) speechText = speechText[..3800];
+            else
+            {
+                var parts = new List<string> { _openReviewer.Title };
+                if (!string.IsNullOrWhiteSpace(_openReviewer.Overview))
+                    parts.Add(SanitizeEntities(_openReviewer.Overview));
+                foreach (var sec in _openReviewer.Sections)
+                {
+                    parts.Add(sec.Topic);
+                    if (!string.IsNullOrWhiteSpace(sec.Summary))
+                        parts.Add(SanitizeEntities(sec.Summary));
+                }
+                speechText = string.Join(". ", parts);
+            }
+
+            if (speechText.Length > 4500) speechText = speechText[..4500];
             var jsArg = System.Text.Json.JsonSerializer.Serialize(speechText);
             _speaking = true;
             await JS.InvokeVoidAsync("eval",
-                $"(function(){{ if(!window.speechSynthesis) return; window.speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance({jsArg}); u.rate = 1.02; window.speechSynthesis.speak(u); }})()");
+                $"(function(){{ if(!window.speechSynthesis) return; window.speechSynthesis.cancel(); if(!window.__tzTtsBound){{ window.__tzTtsBound=true; window.addEventListener('beforeunload',()=>window.speechSynthesis.cancel()); window.addEventListener('pagehide',()=>window.speechSynthesis.cancel()); }} var u = new SpeechSynthesisUtterance({jsArg}); u.rate = 1.02; window.speechSynthesis.speak(u); }})()");
         }
         catch
         {
             _speaking = false;
+        }
+    }
+
+    private async Task HandlePracticeQuizAsync()
+    {
+        if (_openReviewer is null || _startingQuiz) return;
+        _startingQuiz = true;
+        try
+        {
+            var subj = (_openReviewer.SubjectName ?? "").Trim();
+            var library = await Quizzes.GetLibraryAsync(UserId);
+            var hasQuiz = !string.IsNullOrWhiteSpace(subj) && library.Any(q =>
+                q.QuestionCount > 0 && string.Equals((q.SubjectName ?? "").Trim(), subj, StringComparison.OrdinalIgnoreCase));
+
+            if (hasQuiz)
+            {
+                await StopReadAloudAsync();
+                Nav.NavigateTo($"/library?subject={Uri.EscapeDataString(subj)}&tab=quizzes");
+                return;
+            }
+
+            // No quiz yet -> auto-generate straight from this reviewer inside TaraOwl Chat!
+            var sb = new StringBuilder();
+            sb.AppendLine(_openReviewer.Title);
+            if (!string.IsNullOrWhiteSpace(_openReviewer.Overview))
+                sb.AppendLine(_openReviewer.Overview);
+            foreach (var sec in _openReviewer.Sections)
+            {
+                sb.AppendLine();
+                sb.AppendLine(sec.Topic);
+                if (!string.IsNullOrWhiteSpace(sec.Summary))
+                    sb.AppendLine(sec.Summary);
+                foreach (var kp in sec.KeyPoints)
+                    sb.AppendLine(string.IsNullOrWhiteSpace(kp.Term) ? $"- {kp.Detail}" : $"- {kp.Term}: {kp.Detail}");
+                foreach (var t in sec.Takeaways)
+                    sb.AppendLine($"- {t}");
+            }
+
+            await StopReadAloudAsync();
+            var jobId = QuizEngine.StartStreamingGeneration(
+                UserId,
+                string.IsNullOrWhiteSpace(subj) ? _openReviewer.Title : subj,
+                sb.ToString(),
+                _openReviewer.Title,
+                _openReviewer.Language,
+                null,
+                null);
+            Nav.NavigateTo($"/home?chat=1&job={jobId}");
+        }
+        finally
+        {
+            _startingQuiz = false;
         }
     }
 
@@ -1150,6 +1233,8 @@ else
                     {
                         await InvokeAsync(async () =>
                         {
+                            _isStreamingReveal = true;
+                            _visibleSections = 0;
                             _waitingJobId = null;
                             _lastAutoOpenId = id;
                             await OpenReaderAsync(id);
@@ -1281,6 +1366,7 @@ else
     private void CloseReader()
     {
         var subj = _openReviewer?.SubjectName;
+        _ = StopReadAloudAsync();
         StopStudyTimer();
         _openReviewer = null;
         _isFullscreen = false;
@@ -1601,6 +1687,7 @@ else
     public void Dispose()
     {
         _disposed = true;
+        _ = StopReadAloudAsync();
         _undoCts?.Cancel();
         _undoCts?.Dispose();
         _jobPollCts?.Cancel();

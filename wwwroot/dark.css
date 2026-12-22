@@ -1444,3 +1444,7 @@ html[data-theme="dark"] .rv-sub,
 html[data-theme="dark"] .rv-meta {
   color: #A6A6A6 !important;
 }
+html[data-theme="dark"] .rv-modal-card:not(.reader) .rv-reader-top {
+  background: transparent !important;
+  border-bottom: 0 !important;
+}

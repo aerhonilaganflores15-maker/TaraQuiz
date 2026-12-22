@@ -622,7 +622,6 @@ public static class PdfTextExtractor
 
             if (img.TryGetPng(out var pngBytes) && pngBytes.Length > 256)
             {
-                Console.WriteLine($"[PDF IMG] png {img.WidthInSamples}x{img.HeightInSamples} len={pngBytes.Length} bpc={img.BitsPerComponent} cs={img.ColorSpaceDetails?.Type}");
                 mimeType = "image/png";
                 bytes = pngBytes;
                 return true;

@@ -419,7 +419,7 @@ public sealed class AiProviderRouter
         manifest.AppendLine("Analyze EVERY attached PDF image and return STRICT JSON with exactly one item per image, using the refId from the manifest.");
         manifest.AppendLine("STEP 1 — CLASSIFY:");
         manifest.AppendLine("- \"hasText\": true if the image shows source code, a table, formulas, a labeled diagram, a graph with values or labels, a UI screenshot with text, or scanned text. Otherwise false.");
-        manifest.AppendLine("- \"kind\": \"code\" (code, terminal output, syntax box, scanned paragraph) | \"table\" (row/column grid) | \"diagram\" (connected boxes, arrows, relationships, flowcharts, data models, charts) | \"photo\" (photos and illustrations).");
+        manifest.AppendLine("- \"kind\": \"code\" (ONLY source code, terminal output, syntax box, scanned paragraph) | \"table\" (ONLY row/column grid) | \"diagram\" (connected boxes, arrows, relationships, flowcharts, data models, charts) | \"photo\" (ANY real-world photo or illustration, even if it shows signs, vehicle lettering, product labels, or text on objects).");
         manifest.AppendLine("STEP 2 — EXTRACT:");
         manifest.AppendLine("- hasText=true: \"transcription\" contains ALL visible text verbatim. Wrap code in fenced code blocks and keep indentation, brackets, quotes, and symbols such as $ exactly. Write tables as Markdown pipe tables.");
         manifest.AppendLine("- For diagrams, also state the connections, one per line, in the form: A -> B (label).");

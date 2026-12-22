@@ -588,13 +588,8 @@ public sealed class ReviewerExportService
                 firstErr ?? (isPh ? "Walang nabuong sections. Pakisubukan ulit." : "Could not generate reviewer sections. Please try again."));
         }
 
-        // Attach ONLY real visual diagrams/photos (never embed screenshots of plain text, code, or tables!)
-        if (hasImages)
-        {
-            var diagramOnlyImages = FilterEmbeddableDiagramImages(pdfImages!, visionItems);
-            if (diagramOnlyImages.Count > 0)
-                allSections = AttachFiguresToSections(allSections, sectionChunkIndices, chunks, diagramOnlyImages);
-        }
+        // Pure study guide mode: Vision OCR already transcribed all images/diagrams/code/tables into text above.
+        // Do not embed raw base64 image files inside reviewer sections.
 
         // Clean leaked IMG_x / placeholder / citation strings & merge split duplicate headings
         allSections = MergeAndCleanSections(allSections);
@@ -1096,9 +1091,10 @@ public sealed class ReviewerExportService
             if (byRef.TryGetValue(img.RefId, out var vis))
             {
                 var kind = (vis.Kind ?? "").Trim().ToLowerInvariant();
-                // Keep ONLY literal diagrams/flowcharts/charts or real photos/illustrations.
-                // Drop text/code/table/screenshot images — their extracted text is already rendered cleanly!
-                if (kind is "diagram" or "photo")
+                var keep = kind is "diagram" or "photo" or "illustration" or "figure" or "image" or "chart" or "graph" or "flowchart"
+                    || (img.MimeType == "image/jpeg" && kind is not ("code" or "table" or "text"));
+                Console.WriteLine($"[FIG] {img.RefId} mime={img.MimeType} kind={kind} keep={keep} cap={img.Caption}");
+                if (keep)
                     kept.Add(img);
                 continue;
             }
@@ -1717,26 +1713,30 @@ public sealed class ReviewerExportService
 
         if (!string.IsNullOrWhiteSpace(doc.Overview))
         {
-            var ovLines = WrapPlain(ToPdfSafeText(doc.Overview), "F1", 9.8, cardW - 36);
-            var ovH = 18.0 + ovLines.Count * 14.0;
-            EnsureSpace(ovH + 12);
-            var ovBottom = y - ovH;
-            cur.Append(DrawRoundedRect(marginX, ovBottom, cardW, ovH, 10, "0.941 0.992 0.980", "0.600 0.965 0.894", 1));
-            cur.Append($"0.059 0.463 0.431 rg 36 {FNum(ovBottom + 4)} 3.5 {FNum(ovH - 8)} re f\n");
-            var oy = y - 19.0;
+            var ovLines = WrapPlain(ToPdfSafeText(doc.Overview), "F1", 10.0, cardW - 24);
+            var ovH = 10.0 + ovLines.Count * 14.5 + 10.0;
+            EnsureSpace(ovH + 8);
+            var oy = y - 12.0;
             foreach (var ol in ovLines)
             {
-                cur.Append($"0.075 0.306 0.290 rg BT /F1 9.8 Tf 56 {FNum(oy)} Td ({PdfEscape(ol)}) Tj ET\n");
-                oy -= 14.0;
+                cur.Append($"0.200 0.255 0.300 rg BT /F1 10 Tf {FNum(marginX + 8)} {FNum(oy)} Td ({PdfEscape(ol)}) Tj ET\n");
+                oy -= 14.5;
             }
-            y = ovBottom - 12.0;
+            var ruleY = oy + 4.0;
+            cur.Append($"0.84 0.89 0.88 RG 0.6 w {FNum(marginX)} {FNum(ruleY)} m {FNum(marginX + cardW)} {FNum(ruleY)} l S\n");
+            y = ruleY - 12.0;
         }
 
+        var pdfLetterIdx = 0;
         for (var secIdx = 0; secIdx < doc.Sections.Count; secIdx++)
         {
             var sec = doc.Sections[secIdx];
-            var secNum = secIdx + 1;
-            var headingLines = WrapPlain(ToPdfSafeText($"{secNum}. {sec.Topic}"), "F2", 12.0, cardW - 32);
+            var isKeyPts = secIdx == 0 && sec.Topic.Trim().Equals("Key Points", StringComparison.OrdinalIgnoreCase);
+            var headingLabel = isKeyPts
+                ? sec.Topic
+                : $"{(pdfLetterIdx < 26 ? $"{(char)('A' + pdfLetterIdx)}. " : $"{pdfLetterIdx + 1}. ")}{sec.Topic}";
+            if (!isKeyPts) pdfLetterIdx++;
+            var headingLines = WrapPlain(ToPdfSafeText(headingLabel), "F2", 12.4, cardW - 16);
 
             var innerBlocks = new List<(PdfBlockOp Op, string? ImageName)>();
 
@@ -1773,17 +1773,17 @@ public sealed class ReviewerExportService
             while (blockIndex < innerBlocks.Count || (!isCont && innerBlocks.Count == 0))
             {
                 var headerBlockLines = isCont
-                    ? WrapPlain(ToPdfSafeText($"{secNum}. {sec.Topic} (continued)"), "F2", 9.5, cardW - 32)
+                    ? WrapPlain(ToPdfSafeText($"{headingLabel} (continued)"), "F2", 9.6, cardW - 16)
                     : headingLines;
-                var headerFontSize = isCont ? 9.5 : 12.0;
-                var headerLineStep = isCont ? 13.0 : 16.0;
-                var headerHeight = 18.0 + headerBlockLines.Count * headerLineStep + (isCont ? 4.0 : 6.0);
+                var headerFontSize = isCont ? 9.6 : 12.4;
+                var headerLineStep = isCont ? 13.0 : 16.5;
+                var headerHeight = 14.0 + headerBlockLines.Count * headerLineStep + (isCont ? 4.0 : 6.0);
 
                 var firstBlockH = blockIndex < innerBlocks.Count ? innerBlocks[blockIndex].Op.Height : 0;
-                if (y - (headerHeight + firstBlockH + 14.0) < bottomLimit && y < contStart - 20)
+                if (y - (headerHeight + firstBlockH + 8.0) < bottomLimit && y < contStart - 20)
                     StartNewPage(isFirstPage: false);
 
-                var availInner = (y - bottomLimit) - headerHeight - 14.0;
+                var availInner = (y - bottomLimit) - headerHeight - 8.0;
                 var chunkBlocks = new List<(PdfBlockOp Op, string? ImageName)>();
                 double bodyH = 0;
 
@@ -1797,11 +1797,10 @@ public sealed class ReviewerExportService
                     blockIndex++;
                 }
 
-                var totalCardH = headerHeight + bodyH + 14.0;
+                var totalCardH = headerHeight + bodyH + 10.0;
                 var cBottom = y - totalCardH;
-                cur.Append(DrawRoundedRect(marginX, cBottom, cardW, totalCardH, 11, "1 1 1", "0.863 0.922 0.906", 1));
 
-                var cy = y - 25.0;
+                var cy = y - 18.0;
                 foreach (var hl in headerBlockLines)
                 {
                     cur.Append($"0.059 0.463 0.431 rg BT /F2 {FNum(headerFontSize)} Tf 52 {FNum(cy)} Td ({PdfEscape(hl)}) Tj ET\n");
@@ -1817,7 +1816,10 @@ public sealed class ReviewerExportService
                     cy -= blk.Height;
                 }
 
-                y = cBottom - 12.0;
+                if (blockIndex >= innerBlocks.Count && secIdx < doc.Sections.Count - 1)
+                    cur.Append($"0.86 0.90 0.89 RG 0.5 w {FNum(marginX)} {FNum(cBottom + 2)} m {FNum(marginX + cardW)} {FNum(cBottom + 2)} l S\n");
+
+                y = cBottom - 8.0;
                 isCont = true;
                 if (blockIndex < innerBlocks.Count)
                     StartNewPage(isFirstPage: false);
@@ -2105,7 +2107,7 @@ public sealed class ReviewerExportService
     {
         var inner = new StringBuilder();
         double dy = -16.0;
-        inner.Append($"0.761 0.255 0.047 rg BT /F2 8.2 Tf {FNum(x + 12)} {{Y+{FNum(dy)}}} Td (QUICK TAKEAWAYS) Tj ET\n");
+        inner.Append($"0.761 0.255 0.047 rg BT /F2 8.2 Tf {FNum(x + 12)} {{Y+{FNum(dy)}}} Td (EXAM TIP:) Tj ET\n");
         dy -= 15.0;
         foreach (var tip in takeaways)
         {
