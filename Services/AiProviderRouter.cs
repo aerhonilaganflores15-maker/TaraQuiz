@@ -285,9 +285,9 @@ public sealed class AiProviderRouter
             || logPrefix.Contains("clarify", StringComparison.OrdinalIgnoreCase)
             || logPrefix.Contains("explain-", StringComparison.OrdinalIgnoreCase)
             || logPrefix.Contains("tutor-outline", StringComparison.OrdinalIgnoreCase);
-        var maxOutTokens = isShortCall ? 4000 : 8192;
         var isReviewerCall = logPrefix.Contains("reviewer", StringComparison.OrdinalIgnoreCase);
-        var attemptTimeout = TimeSpan.FromSeconds(isShortCall ? 15 : (isReviewerCall ? 30 : 18));
+        var maxOutTokens = isShortCall ? 4000 : (isReviewerCall ? 16384 : 8192);
+        var attemptTimeout = TimeSpan.FromSeconds(isShortCall ? 15 : (isReviewerCall ? 35 : 18));
 
         foreach (var (provider, cooldownKey) in active)
         {
@@ -299,7 +299,7 @@ public sealed class AiProviderRouter
 
                 var (json, tokens) = provider.Kind.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
                     ? await CallGeminiAsync(provider, systemPrompt, history, userPrompt, maxOutTokens, disableThinking: isShortCall, attemptCts.Token)
-                    : await CallOpenAiCompatibleAsync(provider, systemPrompt, history, userPrompt, maxOutTokens, attemptCts.Token);
+                    : await CallOpenAiCompatibleAsync(provider, systemPrompt, history, userPrompt, Math.Min(maxOutTokens, 8192), attemptCts.Token);
 
                 var cleaned = StripMarkdownFences(json);
                 var modelLabel = string.IsNullOrEmpty(logPrefix)
@@ -725,7 +725,23 @@ public sealed class AiProviderRouter
             || !content.TryGetProperty("parts", out var parts) || parts.GetArrayLength() == 0
             || !parts[0].TryGetProperty("text", out var textEl))
             throw new ProviderCallException("Empty Gemini response (no text candidate).");
-        var text = textEl.GetString() ?? "";
+        var text = "";
+        foreach (var part in parts.EnumerateArray())
+        {
+            if (part.TryGetProperty("thought", out var th) && th.ValueKind == JsonValueKind.True)
+                continue;
+            if (part.TryGetProperty("text", out var te))
+                text += te.GetString() ?? "";
+        }
+        if (string.IsNullOrEmpty(text))
+            text = textEl.GetString() ?? "";
+
+        if (cands[0].TryGetProperty("finishReason", out var fr))
+        {
+            var frStr = fr.GetString();
+            if (!string.IsNullOrEmpty(frStr) && !frStr.Equals("STOP", StringComparison.OrdinalIgnoreCase))
+                Console.WriteLine($"[AI WARN] Gemini finishReason={frStr} model={p.Model}");
+        }
 
         var tokens = 0;
         if (doc.RootElement.TryGetProperty("usageMetadata", out var usage) &&

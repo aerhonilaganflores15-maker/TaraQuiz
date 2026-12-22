@@ -18,7 +18,9 @@ public sealed class ReviewerExportService
     private static readonly ConcurrentDictionary<string, CachedReviewerDoc> Cache = new();
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Skip
     };
 
     private readonly IServiceScopeFactory _scopes;
@@ -960,7 +962,7 @@ public sealed class ReviewerExportService
                - Copy code character for character (except as rule 4 allows).
                - For each formula, state what every variable means and its unit, and show one short worked example.
 
-            7. FIGURES. Put the matching IMG_k id in "imageRefs" of the one section it belongs to. Explain what the figure shows and how it connects to the text. Never write "See image reference IMG_k". Skip purely decorative images.
+            7. VISUAL CONTENT & DIAGRAMS (PURE TEXT MODE). Never create a bullet titled "Figure 1", "Figure 2", or "Figure N", and never write "Figure 1 shows..." or "See image reference IMG_k". Instead, put the actual transcribed content from [FIGURE_TEXT ...] or [FIGURE_VISUAL ...] directly inside the concept it belongs to (as a fenced code block for code/JSON/schemas, a Markdown table for tabular data, or a clear bullet/arrow explanation for diagram flows and relationships). Always leave "imageRefs": []. Skip purely decorative images.
 
             8. EXCLUDE bibliography and "REFERENCES" sections, source URLs under figures, citations, course codes, page numbers, headers, and footers.
 
@@ -983,7 +985,7 @@ public sealed class ReviewerExportService
                   "topic": "Heading from the material (no leading number)",
                   "summary": "The core idea in plain words",
                   "keyPoints": [
-                    { "term": "Subtopic / Method / Operator / Formula / Figure / Table name", "detail": "Explanation, `inline code`, fenced code block, list, or Markdown table" }
+                    { "term": "Subtopic / Method / Operator / Formula / Table name", "detail": "Explanation, `inline code`, fenced code block, list, or Markdown table" }
                   ],
                   "imageRefs": [],
                   "takeaways": ["Short exam tip"]
@@ -999,9 +1001,13 @@ public sealed class ReviewerExportService
 
         var parsed = TryParseAiJson(res.Json);
         if (parsed is null || parsed.Sections.Count == 0)
+        {
+            if (parsed is not null && parsed.Sections.Count == 0)
+                Console.WriteLine($"[REVIEWER JSON FAIL] Parsed OK but sections.Count == 0 (len={res.Json.Length})");
             return (false, "", "", new(), isPh
                 ? "Hindi maayos ang format ng nabuong reviewer. Pakisubukan ulit."
                 : "The generated reviewer format was incomplete. Please try again.");
+        }
 
         var cleanTitle = string.IsNullOrWhiteSpace(parsed.Title)
             ? $"{subjectLabel} — Study Reviewer"
@@ -1020,11 +1026,14 @@ public sealed class ReviewerExportService
                 .Where(k => !IsGarbagePlaceholder(k.Detail) && !IsCitationBullet(k.Term, k.Detail))
                 .ToList();
 
-            var tips = (s.Takeaways ?? new())
-                .Where(t => !string.IsNullOrWhiteSpace(t))
-                .Select(CleanReviewerProse)
-                .Where(t => !string.IsNullOrWhiteSpace(t) && !IsGarbagePlaceholder(t))
-                .ToList();
+            var isKeyPtsSec = s.Topic.Trim().Equals("Key Points", StringComparison.OrdinalIgnoreCase);
+            var tips = isKeyPtsSec
+                ? new List<string>()
+                : (s.Takeaways ?? new())
+                    .Where(t => !string.IsNullOrWhiteSpace(t))
+                    .Select(CleanReviewerProse)
+                    .Where(t => !string.IsNullOrWhiteSpace(t) && !IsGarbagePlaceholder(t))
+                    .ToList();
 
             var summary = CleanReviewerProse(s.Summary);
             if (IsGarbagePlaceholder(summary)) summary = "";
@@ -1054,24 +1063,107 @@ public sealed class ReviewerExportService
 
     private static AiReviewerJson? TryParseAiJson(string json)
     {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            Console.WriteLine("[REVIEWER JSON FAIL] Empty JSON response.");
+            return null;
+        }
+
+        string? firstErr = null;
         try
         {
             return JsonSerializer.Deserialize<AiReviewerJson>(json, JsonOpts);
         }
-        catch
+        catch (Exception ex)
         {
-            var start = json.IndexOf('{');
-            var end = json.LastIndexOf('}');
-            if (start >= 0 && end > start)
-            {
-                try
-                {
-                    return JsonSerializer.Deserialize<AiReviewerJson>(json[start..(end + 1)], JsonOpts);
-                }
-                catch { }
-            }
+            firstErr = ex.Message;
+        }
+
+        var start = json.IndexOf('{');
+        var end = json.LastIndexOf('}');
+        var slice = (start >= 0 && end > start) ? json[start..(end + 1)] : json;
+
+        try
+        {
+            return JsonSerializer.Deserialize<AiReviewerJson>(slice, JsonOpts);
+        }
+        catch { }
+
+        try
+        {
+            var repaired = RepairJsonForDeserialize(slice);
+            var res = JsonSerializer.Deserialize<AiReviewerJson>(repaired, JsonOpts);
+            if (res is not null)
+                Console.WriteLine($"[REVIEWER JSON REPAIR OK] Recovered {res.Sections.Count} sections.");
+            return res;
+        }
+        catch (Exception ex2)
+        {
+            Console.WriteLine($"[REVIEWER JSON FAIL] len={json.Length} err1={firstErr} | err2={ex2.Message}");
+            var head = json[..Math.Min(220, json.Length)].Replace('\r', ' ').Replace('\n', ' ');
+            var tail = json[Math.Max(0, json.Length - 220)..].Replace('\r', ' ').Replace('\n', ' ');
+            Console.WriteLine($"[REVIEWER JSON HEAD] {head}");
+            Console.WriteLine($"[REVIEWER JSON TAIL] {tail}");
             return null;
         }
+    }
+
+    private static string RepairJsonForDeserialize(string s)
+    {
+        var sb = new StringBuilder(s.Length + 64);
+        var inString = false;
+        for (var i = 0; i < s.Length; i++)
+        {
+            var ch = s[i];
+            if (inString)
+            {
+                if (ch == '\\' && i + 1 < s.Length)
+                {
+                    var next = s[i + 1];
+                    if (next is '"' or '\\' or '/' or 'b' or 'f' or 'n' or 'r' or 't')
+                    {
+                        sb.Append('\\').Append(next);
+                        i++;
+                    }
+                    else if (next == 'u' && i + 5 < s.Length && IsHex4(s, i + 2))
+                    {
+                        sb.Append(s, i, 6);
+                        i += 5;
+                    }
+                    else
+                    {
+                        sb.Append("\\\\").Append(next);
+                        i++;
+                    }
+                }
+                else if (ch == '"')
+                {
+                    sb.Append(ch);
+                    inString = false;
+                }
+                else if (ch == '\n') sb.Append("\\n");
+                else if (ch == '\r') sb.Append("\\r");
+                else if (ch == '\t') sb.Append("\\t");
+                else if (ch >= ' ') sb.Append(ch);
+            }
+            else
+            {
+                sb.Append(ch);
+                if (ch == '"') inString = true;
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static bool IsHex4(string s, int start)
+    {
+        for (var k = 0; k < 4; k++)
+        {
+            var c = s[start + k];
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
+                return false;
+        }
+        return true;
     }
 
     // -----------------------------------------------------------------------
@@ -1362,23 +1454,27 @@ public sealed class ReviewerExportService
     {
         var t = (term ?? "").Trim().ToLowerInvariant();
         var d = (detail ?? "").Trim();
-        if (t is "citation" or "citations" or "reference" or "references" or "source citation" or "bibliography")
+        if (t is "citation" or "citations" or "source citation" or "bibliography")
             return true;
+        if (t is "reference" or "references")
+        {
+            return string.IsNullOrWhiteSpace(d)
+                || Regex.IsMatch(d, @"(?i)(?:retrieved\s+(?:on|from)|\(n\.d\.\)|https?://|doi:|isbn|\[web\s+article\]|\(\d{4}\)\.)");
+        }
         return string.IsNullOrWhiteSpace(t) && Regex.IsMatch(d, @"^\([A-Z][A-Za-z-]+,\s*\d{4}\)$");
     }
 
     private static bool IsReferencesTopic(string topic)
     {
         var t = StripLeadingSectionNum(topic).Trim().ToLowerInvariant();
-        return t is "references" or "reference" or "reference list" or "course references"
-            or "bibliography" or "works cited" or "mga sanggunian" or "sources"
+        return t is "reference list" or "course references"
+            or "bibliography" or "works cited" or "mga sanggunian"
             or "further reading" or "cited works" or "reference materials"
-            || t.StartsWith("references ", StringComparison.Ordinal)
             || t.StartsWith("bibliography ", StringComparison.Ordinal);
     }
 
     private static string StripLeadingSectionNum(string topic) =>
-        Regex.Replace(topic, @"^\s*\d+[\.\)]\s*", "").Trim();
+        Regex.Replace(topic, @"^\s*(?:\d+|[A-Za-z])[\.\)]\s+", "").Trim();
 
     private static string NormalizeTopicKey(string topic) =>
         Regex.Replace(StripLeadingSectionNum(topic).ToLowerInvariant(), @"[^a-z0-9]+", "");
@@ -1393,13 +1489,21 @@ public sealed class ReviewerExportService
 
     private static string StripTrailingReferencesBlock(string text)
     {
-        var match = Regex.Match(
+        var matches = Regex.Matches(
             text,
-            @"(?im)^\s*(?:REFERENCES?|REFERENCE\s+LIST|BIBLIOGRAPHY|WORKS\s+CITED|FURTHER\s+READING|MGA\s+SANGGUNIAN)\s*:?\s*$",
-            RegexOptions.Multiline);
-        if (!match.Success || match.Index < text.Length * 0.35)
-            return text;
-        return text[..match.Index].Trim();
+            @"(?im)^\s*(?:REFERENCES?|REFERENCE\s+LIST|BIBLIOGRAPHY|WORKS\s+CITED|FURTHER\s+READING|MGA\s+SANGGUNIAN)\s*:?\s*$");
+        for (var i = matches.Count - 1; i >= 0; i--)
+        {
+            var m = matches[i];
+            if (m.Index < text.Length * 0.45) continue;
+            var after = text[(m.Index + m.Length)..];
+            var looksLikeBib = Regex.IsMatch(after, @"(?i)(?:retrieved\s+from|\(n\.d\.\)|https?://|doi:|isbn|\(\d{4}\))");
+            var hasFigureAfter = after.Contains("[ImageRef:", StringComparison.OrdinalIgnoreCase)
+                                 || after.Contains("[FIGURE_", StringComparison.OrdinalIgnoreCase);
+            if (looksLikeBib && !hasFigureAfter)
+                return text[..m.Index].Trim();
+        }
+        return text;
     }
 
     // -----------------------------------------------------------------------
@@ -1588,7 +1692,7 @@ public sealed class ReviewerExportService
                     var kps = (s.KeyPoints ?? new())
                         .Where(k => !IsGarbagePlaceholder(k.Detail) && !IsCitationBullet(k.Term, k.Detail))
                         .ToList();
-                    return s with { KeyPoints = kps };
+                    return s with { Topic = StripLeadingSectionNum(s.Topic), KeyPoints = kps };
                 })
                 .ToList();
         }
@@ -2591,12 +2695,17 @@ public sealed class ReviewerExportService
             units += ch switch
             {
                 ' ' => 278,
-                'i' or 'l' or 'I' or '|' or '!' or '.' or ',' or ':' or ';' or '\'' => bold ? 280 : 240,
-                'f' or 'j' or 'r' or 't' or '(' or ')' or '[' or ']' or '-' => bold ? 360 : 320,
-                'm' or 'w' or 'M' or 'W' => bold ? 890 : 830,
-                >= 'A' and <= 'Z' => bold ? 700 : 660,
+                ':' or ';' => bold ? 333 : 278,
+                'i' or 'l' or 'I' or '|' or '!' or '.' or ',' or '\'' => bold ? 280 : 240,
+                'r' => bold ? 389 : 333,
+                'f' or 'j' or 't' or '(' or ')' or '[' or ']' or '-' => bold ? 360 : 320,
+                '&' => bold ? 722 : 667,
+                'm' or 'M' or 'W' => bold ? 890 : 833,
+                'w' => bold ? 778 : 722,
+                'b' or 'd' or 'g' or 'h' or 'n' or 'o' or 'p' or 'q' or 'u' => bold ? 611 : 556,
+                >= 'A' and <= 'Z' => bold ? 700 : 667,
                 >= '0' and <= '9' => 556,
-                _ => bold ? 570 : 530
+                _ => bold ? 556 : 520
             };
         }
         return units / 1000.0 * size;

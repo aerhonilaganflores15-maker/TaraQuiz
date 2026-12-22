@@ -1421,6 +1421,15 @@ html[data-theme="dark"] .rv-sec span,
 html[data-theme="dark"] .rv-takeaways li {
   color: #EFEFEF !important;
 }
+html[data-theme="dark"] .rv-reader-inner.hl-on strong,
+html[data-theme="dark"] .rv-reader-inner.hl-on .rv-sec > ul > li > b {
+  background: rgba(20, 184, 166, 0.24) !important;
+  color: #CCFBF1 !important;
+  padding: 1px 6px;
+  border-radius: 5px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
 html[data-theme="dark"] .rv-fig-card {
   background: #212121 !important;
   border-color: rgba(255, 255, 255, 0.09) !important;

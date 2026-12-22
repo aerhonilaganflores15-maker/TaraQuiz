@@ -247,10 +247,11 @@
     .rv-ed-btn:hover { background: var(--tz-surface-2); border-color: var(--tz-line); }
     .rv-ed-btn.on { background: var(--tz-mint-soft); color: var(--tz-main); border-color: var(--tz-line-strong); }
     .rv-reader-inner { max-width: 760px; margin: 0 auto; }
-    .rv-reader-inner.hl-on strong {
-        background: var(--tz-mint-soft);
-        color: var(--tz-ink);
-        padding: 1px 5px;
+    .rv-reader-inner.hl-on strong,
+    .rv-reader-inner.hl-on .rv-sec > ul > li > b {
+        background: rgba(20, 184, 166, 0.16);
+        color: #0F766E;
+        padding: 1px 6px;
         border-radius: 5px;
         box-decoration-break: clone;
         -webkit-box-decoration-break: clone;
@@ -604,13 +605,41 @@ else
                         <TaraIcon Name="sparkles" Size="14" />
                         <span>Highlights</span>
                     </button>
-                    <button type="button"
-                            class="rv-ed-btn @(_speaking ? "on" : "")"
-                            @onclick="ToggleReadAloudAsync"
-                            title="Read reviewer aloud">
-                        <TaraIcon Name="volume" Size="14" />
-                        <span>@(_speaking ? "Stop" : "Read Aloud")</span>
-                    </button>
+                    @if (!_speaking)
+                    {
+                        <button type="button"
+                                class="rv-ed-btn"
+                                @onclick="ToggleReadAloudAsync"
+                                title="Read reviewer aloud (or selected text)">
+                            <TaraIcon Name="volume" Size="14" />
+                            <span>Read Aloud</span>
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                class="rv-ed-btn on"
+                                @onclick="TogglePauseReadAloudAsync"
+                                title="@(_paused ? "Resume reading" : "Pause reading")">
+                            @if (_paused)
+                            {
+                                <TaraIcon Name="play" Size="14" />
+                                <span>Resume</span>
+                            }
+                            else
+                            {
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                                <span>Pause</span>
+                            }
+                        </button>
+                        <button type="button"
+                                class="rv-ed-btn"
+                                @onclick="StopReadAloudAsync"
+                                title="Stop reading"
+                                aria-label="Stop reading">
+                            <TaraIcon Name="x" Size="14" />
+                        </button>
+                    }
                     <button type="button"
                             class="rv-ed-btn"
                             disabled="@_startingQuiz"
@@ -672,7 +701,7 @@ else
                                         <li>
                                             @if (!string.IsNullOrWhiteSpace(kp.Term))
                                             {
-                                                <b>@((MarkupString)FormatInlineCode(kp.Term))@(string.IsNullOrWhiteSpace(kp.Detail) ? "" : ": ")</b>
+                                                <b>@((MarkupString)FormatInlineCode(kp.Term))</b>@(string.IsNullOrWhiteSpace(kp.Detail) ? "" : ": ")
                                             }
                                             @((MarkupString)FormatInlineCode(kp.Detail))
                                         </li>
@@ -838,6 +867,8 @@ else
 
     private bool _highlightsOn = true;
     private bool _speaking;
+    private bool _paused;
+    private DotNetObjectReference<ReviewerBrowser>? _ttsRef;
     private bool _isStreamingReveal;
     private int _visibleSections;
 
@@ -1030,10 +1061,43 @@ else
 
     private bool _startingQuiz;
 
+    [JSInvokable]
+    public void OnReadAloudEnded()
+    {
+        if (_disposed) return;
+        _speaking = false;
+        _paused = false;
+        StateHasChanged();
+    }
+
     private async Task StopReadAloudAsync()
     {
         _speaking = false;
-        try { await JS.InvokeVoidAsync("eval", "window.speechSynthesis && window.speechSynthesis.cancel()"); } catch { }
+        _paused = false;
+        try { await JS.InvokeVoidAsync("taraTts.stop"); } catch { }
+    }
+
+    private async Task TogglePauseReadAloudAsync()
+    {
+        if (!_speaking) return;
+        try
+        {
+            if (_paused)
+            {
+                _paused = false;
+                await JS.InvokeVoidAsync("taraTts.resume");
+            }
+            else
+            {
+                _paused = true;
+                await JS.InvokeVoidAsync("taraTts.pause");
+            }
+        }
+        catch
+        {
+            _speaking = false;
+            _paused = false;
+        }
     }
 
     private async Task ToggleReadAloudAsync()
@@ -1047,9 +1111,8 @@ else
             }
             if (_openReviewer is null) return;
 
-            // If user highlighted specific text, read ONLY the selected snippet!
             var selected = "";
-            try { selected = await JS.InvokeAsync<string>("eval", "(window.getSelection ? window.getSelection().toString() : '').trim()"); } catch { }
+            try { selected = await JS.InvokeAsync<string>("taraTts.getSelection"); } catch { }
 
             string speechText;
             if (!string.IsNullOrWhiteSpace(selected))
@@ -1071,14 +1134,20 @@ else
             }
 
             if (speechText.Length > 4500) speechText = speechText[..4500];
-            var jsArg = System.Text.Json.JsonSerializer.Serialize(speechText);
+            _ttsRef ??= DotNetObjectReference.Create(this);
             _speaking = true;
-            await JS.InvokeVoidAsync("eval",
-                $"(function(){{ if(!window.speechSynthesis) return; window.speechSynthesis.cancel(); if(!window.__tzTtsBound){{ window.__tzTtsBound=true; window.addEventListener('beforeunload',()=>window.speechSynthesis.cancel()); window.addEventListener('pagehide',()=>window.speechSynthesis.cancel()); }} var u = new SpeechSynthesisUtterance({jsArg}); u.rate = 1.02; window.speechSynthesis.speak(u); }})()");
+            _paused = false;
+            var started = await JS.InvokeAsync<bool>("taraTts.start", speechText, _ttsRef);
+            if (!started)
+            {
+                _speaking = false;
+                _paused = false;
+            }
         }
         catch
         {
             _speaking = false;
+            _paused = false;
         }
     }
 
@@ -1107,6 +1176,7 @@ else
                 sb.AppendLine(_openReviewer.Overview);
             foreach (var sec in _openReviewer.Sections)
             {
+                if (sec.Topic.Trim().Equals("Key Points", StringComparison.OrdinalIgnoreCase)) continue;
                 sb.AppendLine();
                 sb.AppendLine(sec.Topic);
                 if (!string.IsNullOrWhiteSpace(sec.Summary))
@@ -1688,6 +1758,8 @@ else
     {
         _disposed = true;
         _ = StopReadAloudAsync();
+        _ttsRef?.Dispose();
+        _ttsRef = null;
         _undoCts?.Cancel();
         _undoCts?.Dispose();
         _jobPollCts?.Cancel();
