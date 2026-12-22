@@ -192,7 +192,7 @@ else if (IsInlineStudioOpen)
                     <span class="hc-file-ico"><TaraIcon Name="@(_pasteMode ? "clipboard" : "file")" Size="16" /></span>
                     <div>
                         <b>@(_pasteMode ? "Pasted Notes" : _attachmentName)</b>
-                        <small>@(_extracting ? (IsPh ? "Sinusuri ang handout…" : "Extracting text…") : _attachmentMeta)</small>
+                        <small>@(_extracting ? (IsPh ? "Sinusuri ang handout…" : "Extracting text…") : (_liveJob?.TotalTopics > 0 ? $"{_liveJob.TotalTopics} topics" : _attachmentMeta))</small>
                     </div>
                 </div>
             </div>

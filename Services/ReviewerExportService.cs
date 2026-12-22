@@ -1108,7 +1108,7 @@ public sealed class ReviewerExportService
         }
     }
 
-    private static string RepairJsonForDeserialize(string s)
+    internal static string RepairJsonForDeserialize(string s)
     {
         var sb = new StringBuilder(s.Length + 64);
         var inString = false;
@@ -1487,8 +1487,9 @@ public sealed class ReviewerExportService
         return string.IsNullOrWhiteSpace(title) ? $"{fallbackSubject} — Study Reviewer" : title;
     }
 
-    private static string StripTrailingReferencesBlock(string text)
+    internal static string StripTrailingReferencesBlock(string text)
     {
+        if (string.IsNullOrWhiteSpace(text)) return text;
         var matches = Regex.Matches(
             text,
             @"(?im)^\s*(?:REFERENCES?|REFERENCE\s+LIST|BIBLIOGRAPHY|WORKS\s+CITED|FURTHER\s+READING|MGA\s+SANGGUNIAN)\s*:?\s*$");
@@ -1497,7 +1498,7 @@ public sealed class ReviewerExportService
             var m = matches[i];
             if (m.Index < text.Length * 0.45) continue;
             var after = text[(m.Index + m.Length)..];
-            var looksLikeBib = Regex.IsMatch(after, @"(?i)(?:retrieved\s+from|\(n\.d\.\)|https?://|doi:|isbn|\(\d{4}\))");
+            var looksLikeBib = Regex.IsMatch(after, @"(?i)(?:retrieved\s+(?:on|from)|\(n\.d\.\)|https?://|doi:|isbn|\[web\s+article\]|\(\d{4}\))");
             var hasFigureAfter = after.Contains("[ImageRef:", StringComparison.OrdinalIgnoreCase)
                                  || after.Contains("[FIGURE_", StringComparison.OrdinalIgnoreCase);
             if (looksLikeBib && !hasFigureAfter)

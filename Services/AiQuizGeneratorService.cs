@@ -1533,15 +1533,7 @@ public sealed class AiQuizGeneratorService
     }
 
     private static string StripTrailingReferencesBlock(string text)
-    {
-        var match = Regex.Match(
-            text,
-            @"(?im)^\s*(?:REFERENCES?|REFERENCE\s+LIST|BIBLIOGRAPHY|WORKS\s+CITED|FURTHER\s+READING|MGA\s+SANGGUNIAN)\s*:?\s*$",
-            RegexOptions.Multiline);
-        if (!match.Success || match.Index < text.Length * 0.35)
-            return text;
-        return text[..match.Index].Trim();
-    }
+        => ReviewerExportService.StripTrailingReferencesBlock(text);
 
     private static bool IsCourseCodeOrHeaderNoise(string line)
     {
