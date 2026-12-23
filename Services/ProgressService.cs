@@ -51,9 +51,10 @@ public sealed record XpBreakdown(
     int SmartReviewXp,
     int DuelsXp,
     int CreatorXp,
-    int BadgesXp)
+    int BadgesXp,
+    int TutorXp = 0)
 {
-    public int TotalXp => QuizzesXp + SmartReviewXp + DuelsXp + CreatorXp + BadgesXp;
+    public int TotalXp => QuizzesXp + SmartReviewXp + DuelsXp + CreatorXp + BadgesXp + TutorXp;
 }
 
 public sealed record ProgressSummary(
@@ -110,6 +111,87 @@ public class ProgressService
     private static volatile bool _badgesSeeded;
     private static volatile bool _feedTablesReady;
     private static volatile bool _streakTablesReady;
+    private static readonly SemaphoreSlim TutorXpTableLock = new(1, 1);
+    private static volatile bool _tutorXpTableReady;
+
+    public static int ComputeQuizAttemptXp(int correctCount, decimal scorePct, bool isRetry)
+    {
+        int baseXp = 25 + (correctCount * 3) + (scorePct >= 100m ? 30 : scorePct >= 80m ? 15 : 0);
+        return isRetry ? Math.Max(1, (int)Math.Round(baseXp * 0.25)) : baseXp;
+    }
+
+    public static int ComputeRetryXp(int baseXp) =>
+        Math.Max(1, (int)Math.Round(Math.Max(0, baseXp) * 0.25));
+
+    public static async Task EnsureTutorXpTableAsync(DbConnection conn)
+    {
+        if (_tutorXpTableReady) return;
+        await TutorXpTableLock.WaitAsync();
+        try
+        {
+            if (_tutorXpTableReady) return;
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE IF NOT EXISTS `TaraTutorXpEvents` (
+                    `Id` BIGINT NOT NULL AUTO_INCREMENT,
+                    `UserId` VARCHAR(255) NOT NULL,
+                    `SessionKey` VARCHAR(128) NOT NULL,
+                    `EventKey` VARCHAR(160) NOT NULL,
+                    `XpEarned` INT NOT NULL,
+                    `IsRetry` TINYINT(1) NOT NULL DEFAULT 0,
+                    `Title` VARCHAR(200) NOT NULL DEFAULT '',
+                    `CreatedAtUtc` DATETIME(6) NOT NULL,
+                    PRIMARY KEY (`Id`),
+                    UNIQUE KEY `UX_TaraTutorXp_User_Event` (`UserId`, `EventKey`),
+                    KEY `IX_TaraTutorXp_User` (`UserId`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+                """;
+            await cmd.ExecuteNonQueryAsync();
+            _tutorXpTableReady = true;
+        }
+        finally
+        {
+            TutorXpTableLock.Release();
+        }
+    }
+
+    public static async Task RecordTutorXpAsync(
+        ApplicationDbContext db,
+        string userId,
+        string sessionKey,
+        string eventKey,
+        int xpEarned,
+        bool isRetry,
+        string title)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || xpEarned <= 0) return;
+        var conn = db.Database.GetDbConnection();
+        bool openedHere = conn.State != ConnectionState.Open;
+        if (openedHere) await conn.OpenAsync();
+        try
+        {
+            await EnsureTutorXpTableAsync(conn);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT IGNORE INTO `TaraTutorXpEvents`
+                    (`UserId`, `SessionKey`, `EventKey`, `XpEarned`, `IsRetry`, `Title`, `CreatedAtUtc`)
+                VALUES
+                    (@uid, @sk, @ek, @xp, @retry, @title, @ts);
+                """;
+            AddParam(cmd, "@uid", userId);
+            AddParam(cmd, "@sk", sessionKey.Length > 128 ? sessionKey[..128] : sessionKey);
+            AddParam(cmd, "@ek", eventKey.Length > 160 ? eventKey[..160] : eventKey);
+            AddParam(cmd, "@xp", xpEarned);
+            AddParam(cmd, "@retry", isRetry ? 1 : 0);
+            AddParam(cmd, "@title", title.Length > 200 ? title[..200] : title);
+            AddParam(cmd, "@ts", DateTime.UtcNow);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        finally
+        {
+            if (openedHere) await conn.CloseAsync();
+        }
+    }
 
     private sealed record BadgeDef(
         string Id,
@@ -705,7 +787,8 @@ public class ProgressService
             SmartReviewXp: stats.SmartReviewCount * 8 + stats.MasteredCardsCount * 20,
             DuelsXp: stats.DuelsXp,
             CreatorXp: stats.CreatedQuizzesCount * 25,
-            BadgesXp: earnedIds.Count * 30);
+            BadgesXp: earnedIds.Count * 30,
+            TutorXp: stats.TutorXp);
 
         var (level, curXp, nextXp, pct) = ComputeLevel(breakdown.TotalXp);
 
@@ -915,9 +998,11 @@ public class ProgressService
             var attempts = await db.Attempts.AsNoTracking()
                 .Where(a => a.UserId == userId && a.IsCompleted && a.CompletedAt != null)
                 .OrderBy(a => a.CompletedAt)
+                .ThenBy(a => a.Id)
                 .Select(a => new
                 {
                     a.Id,
+                    a.QuestionSetId,
                     a.Score,
                     CompletedAt = a.CompletedAt!.Value,
                     QuizTitle = a.QuestionSet != null ? a.QuestionSet.Title : "Quiz",
@@ -925,14 +1010,17 @@ public class ProgressService
                 })
                 .ToListAsync();
 
+            var seenQuizIds = new HashSet<int>();
             int runningXp = 0;
             int runningLevel = 1;
             foreach (var a in attempts)
             {
-                int gained = 25 + (a.CorrectCount * 3) + (a.Score >= 100m ? 30 : a.Score >= 80m ? 15 : 0);
+                bool isRetry = a.QuestionSetId is int qid && !seenQuizIds.Add(qid);
+                int gained = ComputeQuizAttemptXp(a.CorrectCount, a.Score, isRetry);
                 runningXp += gained;
                 var scorePct = Math.Round(a.Score);
                 var completedUtc = DateTime.SpecifyKind(a.CompletedAt, DateTimeKind.Utc);
+                var retryTag = isRetry ? " · Retry 25%" : "";
 
                 candidates.Add(new FeedCandidate(
                     EventKey: $"quiz:{a.Id}",
@@ -940,8 +1028,8 @@ public class ProgressService
                     Icon: a.Score >= 100m ? "💯" : a.Score >= 80m ? "🎯" : "📘",
                     TitleEn: $"Finished \"{a.QuizTitle}\" with {scorePct}%",
                     TitlePh: $"Natapos ang \"{a.QuizTitle}\" ({scorePct}%)",
-                    DetailEn: $"{a.CorrectCount} correct answers · +{gained} XP earned",
-                    DetailPh: $"{a.CorrectCount} tamang sagot · +{gained} XP",
+                    DetailEn: $"{a.CorrectCount} correct answers · +{gained} XP earned{retryTag}",
+                    DetailPh: $"{a.CorrectCount} tamang sagot · +{gained} XP{retryTag}",
                     PillText: $"+{gained} XP",
                     AccentTone: a.Score >= 90m ? "emerald" : "teal",
                     TimestampUtc: completedUtc));
@@ -1287,6 +1375,7 @@ public class ProgressService
     // ------------------------------------------------------------------
     private sealed class RawStats
     {
+        public int TutorXp { get; set; }
         public int StreakDays { get; set; }
         public int QuizzesCompleted { get; set; }
         public double AverageScorePct { get; set; }
@@ -1337,13 +1426,17 @@ public class ProgressService
 
         var attempts = await db.Attempts.AsNoTracking()
             .Where(a => a.UserId == userId && a.IsCompleted)
+            .OrderBy(a => a.CompletedAt)
+            .ThenBy(a => a.Id)
             .Select(a => new
             {
+                a.QuestionSetId,
                 a.Score,
                 Correct = a.Answers.Count(x => x.IsCorrect)
             })
             .ToListAsync();
 
+        var seenQuizIds = new HashSet<int>();
         int quizXp = 0;
         int totalCorrect = 0;
         int high90 = 0;
@@ -1354,8 +1447,9 @@ public class ProgressService
             totalCorrect += a.Correct;
             if (a.Score >= 90m) high90++;
             if (a.Score >= 100m) perfect++;
-            quizXp += 25 + (a.Correct * 3) + (a.Score >= 100m ? 30 : a.Score >= 80m ? 15 : 0);
-        }
+            bool isRetry = a.QuestionSetId is int qid && !seenQuizIds.Add(qid);
+            quizXp += ComputeQuizAttemptXp(a.Correct, a.Score, isRetry);
+    }
 
         double avg = attempts.Count == 0 ? 0 : Math.Round(attempts.Average(a => (double)a.Score), 1);
 
@@ -1377,6 +1471,28 @@ public class ProgressService
         int createdCount = await db.QuestionSets.AsNoTracking()
             .CountAsync(q => q.CreatedByUserId == userId);
 
+        int tutorXp = 0;
+        try
+        {
+            var conn = db.Database.GetDbConnection();
+            bool openedHere = conn.State != ConnectionState.Open;
+            if (openedHere) await conn.OpenAsync();
+            try
+            {
+                await EnsureTutorXpTableAsync(conn);
+                using var txCmd = conn.CreateCommand();
+                txCmd.CommandText = "SELECT COALESCE(SUM(`XpEarned`), 0) FROM `TaraTutorXpEvents` WHERE `UserId` = @uid;";
+                AddParam(txCmd, "@uid", userId);
+                var scalar = await txCmd.ExecuteScalarAsync();
+                tutorXp = scalar is null or DBNull ? 0 : Convert.ToInt32(scalar);
+            }
+            finally
+            {
+                if (openedHere) await conn.CloseAsync();
+            }
+        }
+        catch { }
+
         return new RawStats
         {
             StreakDays = streak,
@@ -1391,7 +1507,8 @@ public class ProgressService
             DuelsPlayed = duels.Count,
             DuelWins = duelWins,
             DuelsXp = duelsXp,
-            CreatedQuizzesCount = createdCount
+            CreatedQuizzesCount = createdCount,
+            TutorXp = tutorXp
         };
     }
 

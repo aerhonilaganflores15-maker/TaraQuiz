@@ -12,27 +12,38 @@
 
 <style>
     .tt-shell {
-        min-height: calc(100vh - 20px);
-        max-width: 820px;
-        margin: 0 auto;
-        padding: 14px 16px 84px;
+        position: fixed;
+        inset: 0;
+        z-index: 960;
+        display: flex;
+        flex-direction: column;
+        background: var(--tz-bg);
         color: var(--tz-ink);
+        overflow: hidden;
+    }
+    .tt-scroll-body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        width: 100%;
+    }
+    .tt-inner {
+        width: 100%;
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 18px 20px 80px;
+        box-sizing: border-box;
     }
 
-    /* Sticky Top Bar */
+    /* Minimal Top Bar (matches .hc-studio-top) */
     .tt-top {
-        position: sticky;
-        top: 0;
-        z-index: 25;
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 10px 12px;
-        margin: -4px -4px 16px;
-        border-radius: 16px;
-        background: var(--tz-glass);
-        backdrop-filter: blur(14px);
-        border: 1px solid var(--tz-line);
+        gap: 12px;
+        padding: 12px 20px;
+        background: transparent;
+        border-bottom: 1px solid var(--tz-line);
+        flex-shrink: 0;
     }
     .tt-icon-btn {
         display: inline-flex;
@@ -77,11 +88,11 @@
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        padding: 6px 10px;
+        padding: 5px 11px;
         border-radius: 99px;
-        background: var(--tz-mint-soft);
-        border: 1px solid var(--tz-line);
-        color: var(--tz-mint, var(--tz-main));
+        background: var(--tz-surface-2);
+        border: 1px solid var(--tz-line-strong);
+        color: var(--tz-ink);
         font-size: 0.78rem;
         font-weight: 800;
         font-variant-numeric: tabular-nums;
@@ -132,6 +143,11 @@
         border-color: var(--tz-main);
         background: var(--tz-mint-soft);
     }
+    .tt-outline-item.locked {
+        opacity: 0.48;
+        cursor: not-allowed;
+    }
+    .tt-outline-item.locked:hover { border-color: var(--tz-line); }
     .tt-outline-num {
         width: 22px;
         height: 22px;
@@ -429,24 +445,20 @@
     .tt-diff-badge {
         display: inline-flex;
         align-items: center;
-        gap: 5px;
-        padding: 4px 10px;
-        border-radius: 99px;
-        font-size: 0.72rem;
-        font-weight: 800;
-        letter-spacing: .04em;
-        text-transform: uppercase;
-        background: var(--tz-mint-soft);
-        color: var(--tz-mint, var(--tz-main));
-        border: 1px solid var(--tz-line);
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        background: var(--tz-surface-2);
+        color: var(--tz-ink);
+        border: 1px solid var(--tz-line-strong);
     }
-    .tt-diff-badge.apply {
-        background: var(--tz-accent-soft, rgba(226,161,100,0.12));
-        color: var(--tz-accent, #e2a164);
-    }
+    .tt-diff-badge.apply,
     .tt-diff-badge.review {
-        background: var(--tz-accent-soft, rgba(226,161,100,0.12));
-        color: var(--tz-accent, #e2a164);
+        background: var(--tz-surface-2);
+        color: var(--tz-ink);
+        border-color: var(--tz-line-strong);
     }
     .tt-q-text {
         margin: 0;
@@ -581,22 +593,26 @@
 <div class="tt-shell">
     @if (_loadingSession)
     {
-        <div class="tt-state-card">
-            <TaraOwlMascot Pose="read" Anim="read" Size="64" />
-            <p class="tt-muted">@(IsPh ? "Kinukuha ang TaraTutor lesson mo..." : "Loading your TaraTutor lesson...")</p>
-        </div>
+        <div class="tt-scroll-body"><div class="tt-inner">
+            <div class="tt-state-card">
+                <TaraOwlMascot Pose="read" Anim="read" Size="64" />
+                <p class="tt-muted">@(IsPh ? "Kinukuha ang TaraTutor lesson mo..." : "Loading your TaraTutor lesson...")</p>
+            </div>
+        </div></div>
     }
     else if (_session is null)
     {
-        <div class="tt-state-card">
-            <TaraOwlMascot Pose="think" Anim="think" Size="64" />
-            <h1>@(IsPh ? "Hindi mahanap ang lesson" : "Lesson not found")</h1>
-            <p class="tt-muted">@(IsPh ? "Baka na-delete na ito o lumampas na sa 7 days na walang activity." : "This chat may have been deleted or expired after 7 days of inactivity.")</p>
-            <a class="tt-secondary-btn" href="/home">
-                <TaraIcon Name="chevron-left" Size="16" />
-                <span>@(IsPh ? "Balik sa Home" : "Back to Home")</span>
-            </a>
-        </div>
+        <div class="tt-scroll-body"><div class="tt-inner">
+            <div class="tt-state-card">
+                <TaraOwlMascot Pose="think" Anim="think" Size="64" />
+                <h1>@(IsPh ? "Hindi mahanap ang lesson" : "Lesson not found")</h1>
+                <p class="tt-muted">@(IsPh ? "Baka na-delete na ito o lumampas na sa 7 days na walang activity." : "This chat may have been deleted or expired after 7 days of inactivity.")</p>
+                <a class="tt-secondary-btn" href="/home">
+                    <TaraIcon Name="chevron-left" Size="16" />
+                    <span>@(IsPh ? "Balik sa Home" : "Back to Home")</span>
+                </a>
+            </div>
+        </div></div>
     }
     else
     {
@@ -629,6 +645,7 @@
             }
         </header>
 
+        <div class="tt-scroll-body"><div class="tt-inner">
         @if (_session.IsInitializing)
         {
             <div class="tt-state-card">
@@ -662,13 +679,20 @@
                         @foreach (var st in _session.Steps)
                         {
                             var isCur = !_session.LessonFinished && !_inMasteryReview && st.Index == _currentStep;
+                            var isLocked = st.Index > _session.HighestUnlockedStep;
                             <button type="button"
-                                    class="tt-outline-item @(isCur ? "active" : "") @(st.LessonCompleted ? "done" : "")"
+                                    class="tt-outline-item @(isCur ? "active" : "") @(st.LessonCompleted ? "done" : "") @(isLocked ? "locked" : "")"
+                                    disabled="@isLocked"
+                                    title="@(isLocked ? (IsPh ? "Tapusin muna ang naunang step" : "Complete earlier steps first") : st.Title)"
                                     @onclick="() => JumpToStepAsync(st.Index)">
                                 <span class="tt-outline-num">
                                     @if (st.LessonCompleted)
                                     {
                                         <TaraIcon Name="check" Size="12" />
+                                    }
+                                    else if (isLocked)
+                                    {
+                                        <TaraIcon Name="lock" Size="11" />
                                     }
                                     else
                                     {
@@ -682,10 +706,11 @@
                 </nav>
             }
 
-            @if (_session.LessonFinished)
+            @if (_session.LessonFinished && _session.Steps.All(s => s.LessonCompleted))
             {
                 var totalQ = _session.Steps.Sum(s => s.QuizTotal);
-                var totalOk = _session.Steps.Sum(s => s.QuizCorrect);
+                var doneSteps = _session.Steps.Count(s => s.LessonCompleted);
+                var uniqueOk = _session.AnsweredCorrectInRun.Count;
                 <section class="tt-state-card">
                     <TaraOwlMascot Pose="trophy" Anim="trophy" Size="82" />
                     <h1>@(IsPh ? "Mastered na ang lesson!" : "Lesson Complete!")</h1>
@@ -693,24 +718,37 @@
 
                     <div class="tt-stats-row">
                         <div class="tt-stat-box">
-                            <b>@_session.Steps.Count/@_session.Steps.Count</b>
-                            <small>@(IsPh ? "Steps" : "Steps")</small>
+                            <b>@doneSteps/@_session.Steps.Count</b>
+                            <small>Steps</small>
                         </div>
                         <div class="tt-stat-box">
-                            <b>@(totalQ > 0 ? $"{totalOk}/{totalQ}" : "—")</b>
-                            <small>@(IsPh ? "Checks" : "Checks")</small>
+                            <b>@(totalQ > 0 ? $"{uniqueOk}/{totalQ}" : "—")</b>
+                            <small>Checks</small>
                         </div>
                         <div class="tt-stat-box">
                             <b>+@_session.XpEarned</b>
-                            <small>XP</small>
+                            <small>@(_session.RunNumber > 1 ? "XP (Retry 25%)" : "XP")</small>
                         </div>
                     </div>
 
                     <div class="tt-summary-actions">
-                        <button type="button" class="tt-secondary-btn" @onclick="RestartLessonAsync">
-                            <TaraIcon Name="refresh" Size="15" />
-                            <span>@(IsPh ? "Ulitin ang Lesson" : "Restart Lesson")</span>
-                        </button>
+                        @if (_confirmRestart)
+                        {
+                            <button type="button" class="tt-secondary-btn" @onclick="RestartLessonAsync">
+                                <TaraIcon Name="refresh" Size="15" />
+                                <span>@(IsPh ? "Oo, I-restart" : "Yes, Restart")</span>
+                            </button>
+                            <button type="button" class="tt-secondary-btn" @onclick="() => _confirmRestart = false">
+                                <span>Cancel</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button" class="tt-secondary-btn" @onclick="() => _confirmRestart = true">
+                                <TaraIcon Name="refresh" Size="15" />
+                                <span>Restart Lesson</span>
+                            </button>
+                        }
                         <a class="tt-secondary-btn" href="/library">
                             <TaraIcon Name="library" Size="15" />
                             <span>@(IsPh ? "Open Library" : "Open Library")</span>
@@ -827,7 +865,7 @@
                             <p class="tt-prose">@((MarkupString)FormatInline(content.Body))</p>
                         }
 
-                        @if (!string.IsNullOrWhiteSpace(content.CodeExample))
+                        @if (!string.IsNullOrWhiteSpace(content.CodeExample) && !IsDuplicateCode(content.Callout?.Type, content.Callout?.Text, content.CodeExample))
                         {
                             <pre class="tt-code-block"><code>@content.CodeExample</code></pre>
                         }
@@ -980,6 +1018,7 @@
                 }
             }
         }
+        </div></div>
     }
 </div>
 
@@ -1014,6 +1053,8 @@
     private bool _showAskInput;
     private bool _qaLoading;
     private string _askText = "";
+    private bool _confirmRestart;
+    private string? _lastXpNotice;
 
     private bool IsPh => string.Equals(_session?.Lang, "ph", StringComparison.OrdinalIgnoreCase);
 
@@ -1124,7 +1165,7 @@
             <div class="tt-feedback @(_qGotRight ? "ok" : "warn")">
                 <div class="tt-feedback-row">
                     <TaraIcon Name="@(_qGotRight ? "check" : "info")" Size="13" />
-                    <span>@(_qGotRight ? (IsPh ? "Tama! Nice!" : "Correct!") : (IsPh ? "Tandaan natin ito" : "Let's remember this"))</span>
+                    <span>@(_qGotRight ? (IsPh ? "Tama! Nice!" : "Correct!") : (IsPh ? "Tandaan natin ito" : "Let's remember this"))@(_qGotRight && !string.IsNullOrWhiteSpace(_lastXpNotice) ? $" · {_lastXpNotice}" : "")</span>
                 </div>
                 @if (!_qGotRight && q.CorrectIndex >= 0 && q.CorrectIndex < q.Choices.Count)
                 {
@@ -1140,7 +1181,7 @@
 
     private async Task JumpToStepAsync(int index)
     {
-        if (_session is null || index < 0 || index >= _session.Steps.Count) return;
+        if (_session is null || index < 0 || index >= _session.Steps.Count || index > _session.HighestUnlockedStep) return;
         _showOutline = false;
         _inMasteryReview = false;
         _session.LessonFinished = false;
@@ -1230,17 +1271,21 @@
             _qResolved = true;
             _lastWhyWrong = null;
             _reteachText = null;
-            if (!isReview && _missCount == 0)
+            int qIdx = isReview && _reviewIndex >= 0 && _reviewIndex < _session.MissedQueue.Count
+                ? _session.MissedQueue[_reviewIndex].QuestionIndex
+                : _quizIndex;
+            int baseXp = !isReview && _missCount == 0 ? 25 : 15;
+            var (xpDelta, isRetry, alreadyCounted) = await TutorSvc.AwardCheckXpAsync(_session, step.Index, qIdx, baseXp);
+            if (!alreadyCounted)
             {
-                step.QuizCorrect++;
-                _session.XpEarned += 25;
+                if (!isReview && _missCount == 0) step.QuizCorrect++;
                 _session.StreakCount++;
+                _lastXpNotice = isRetry ? $"+{xpDelta} XP (Retry 25%)" : $"+{xpDelta} XP";
             }
             else
             {
-                _session.XpEarned += 15;
+                _lastXpNotice = IsPh ? "Na-count na (+0 XP)" : "Already counted (+0 XP)";
             }
-            await TutorSvc.TouchAndPersistAsync(_session);
             return;
         }
 
@@ -1323,8 +1368,15 @@
             if (_reviewIndex >= _session.MissedQueue.Count)
             {
                 _inMasteryReview = false;
-                _session.LessonFinished = true;
-                await TutorSvc.TouchAndPersistAsync(_session);
+                if (_session.Steps.All(s => s.LessonCompleted))
+                {
+                    _session.LessonFinished = true;
+                    await TutorSvc.AwardLessonCompleteBonusAsync(_session);
+                }
+                else
+                {
+                    await TutorSvc.TouchAndPersistAsync(_session);
+                }
             }
             return;
         }
@@ -1357,6 +1409,8 @@
         {
             _currentStep++;
             _session.CurrentStep = _currentStep;
+            if (_currentStep > _session.HighestUnlockedStep)
+                _session.HighestUnlockedStep = _currentStep;
             await TutorSvc.EnsureStepLoadedAsync(_session, _currentStep);
             if (_currentStep + 1 < _session.Steps.Count)
                 _ = TutorSvc.EnsureStepLoadedAsync(_session, _currentStep + 1);
@@ -1373,29 +1427,32 @@
             return;
         }
 
-        _session.LessonFinished = true;
-        await TutorSvc.TouchAndPersistAsync(_session);
+        if (_session.Steps.All(s => s.LessonCompleted))
+        {
+            _session.LessonFinished = true;
+            await TutorSvc.AwardLessonCompleteBonusAsync(_session);
+        }
+        else
+        {
+            var nextTodo = _session.Steps.FindIndex(s => !s.LessonCompleted);
+            if (nextTodo >= 0) _currentStep = nextTodo;
+            await TutorSvc.TouchAndPersistAsync(_session);
+        }
     }
 
     private async Task RestartLessonAsync()
     {
         if (_session is null) return;
-        _session.LessonFinished = false;
-        _session.CurrentStep = 0;
-        _session.MissedQueue.Clear();
-        foreach (var s in _session.Steps)
-        {
-            s.LessonCompleted = false;
-            s.QuizCompleted = false;
-            s.QuizCorrect = 0;
-        }
+        _confirmRestart = false;
+        await TutorSvc.RestartSessionAsync(_session);
         _currentStep = 0;
         _inQuizPhase = false;
         _inMasteryReview = false;
         _quizIndex = 0;
         _reviewIndex = 0;
+        _showAskInput = false;
+        _askText = "";
         ResetQuestionState();
-        await TutorSvc.TouchAndPersistAsync(_session);
     }
 
     private void ResetQuestionState()
@@ -1406,8 +1463,19 @@
         _missCount = 0;
         _wrongPicked.Clear();
         _lastWhyWrong = null;
+        _lastXpNotice = null;
         _reteachLoading = false;
         _reteachText = null;
+    }
+
+    private static bool IsDuplicateCode(string? calloutType, string? calloutText, string? codeExample)
+    {
+        if (string.IsNullOrWhiteSpace(calloutText) || string.IsNullOrWhiteSpace(codeExample)) return false;
+        if (!string.Equals(calloutType, "code", StringComparison.OrdinalIgnoreCase)) return false;
+        static string Norm(string s) => Regex.Replace(s.Replace("> ", " "), @"\s+", " ").Trim().TrimEnd(';').ToLowerInvariant();
+        var a = Norm(calloutText);
+        var b = Norm(codeExample);
+        return a == b || a.Contains(b) || b.Contains(a);
     }
 
     private string NextQuizCtaLabel()

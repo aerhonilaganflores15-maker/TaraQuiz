@@ -457,60 +457,67 @@ else if (IsInlineStudioOpen)
 }
 else
 {
-    <section class="tq-chat-stage" aria-label="@(Tr("chat.name"))">
-        <header class="tq-chat-top">
-            <div class="tq-chat-brand">
-                <TaraOwlMascot Pose="@OwlPose" Anim="@OwlAnim" Size="42" />
-                <div>
-                    <b>@Tr("chat.name")</b>
-                    <small>@Tr("chat.sub")</small>
-                </div>
-            </div>
-            <div class="tq-chat-top-right">
-                <span class="qz-tag tz-num">@F("chat.quota", _used, _limit)</span>
-                <button type="button" class="qz-btn ghost small" @onclick="ClearChat">@Tr("chat.clear")</button>
-                <button type="button" class="qz-btn small" @onclick="CloseExpanded">@Tr("chat.back")</button>
+    <section class="hc-studio" aria-label="@(Tr("chat.name"))">
+        <header class="hc-studio-top">
+            <button type="button" class="hc-back-btn" @onclick="CloseExpanded" aria-label="Back to Home">
+                <TaraIcon Name="chevron-left" Size="16" />
+                <span>Home</span>
+            </button>
+            <b class="hc-studio-title">@Tr("chat.name")</b>
+            <div class="hc-studio-actions">
+                <button type="button" class="hc-back-btn" @onclick="ClearChat">
+                    <TaraIcon Name="plus" Size="14" />
+                    <span>@Tr("chat.clear")</span>
+                </button>
+                <span class="hc-studio-quota tz-num @(IsExhausted ? "bad" : "")">
+                    @(IsExhausted ? $"0 left · {ResetText}" : $"{Remaining} left")
+                </span>
             </div>
         </header>
 
-        <div id="tq-chat-scroll" class="tq-chat-scroll">
-            <div class="tq-chat-list">
-                @foreach (var msg in Session.Messages)
+        <div id="tq-chat-scroll" class="hc-thread">
+            @foreach (var msg in Session.Messages)
+            {
+                @if (msg.Role == "user")
                 {
-                    <div class="tq-msg @msg.Role">
-                        @if (msg.Role == "assistant")
-                        {
-                            <TaraOwlMascot Pose="@MsgPose(msg)" Anim="none" Size="34" />
-                        }
-                        <div class="tq-bubble">
-                            <div>@msg.Text</div>
+                    <div class="hc-user-row">
+                        <div class="hc-user-bubble">@msg.Text</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="hc-owl-row">
+                        <TaraOwlMascot Pose="@MsgPose(msg)" Anim="none" Size="34" />
+                        <div class="hc-owl-col">
+                            <div class="hc-owl-name">@Tr("chat.name")</div>
+                            <div class="hc-owl-msg">@msg.Text</div>
                             @if (msg.AskQuizFormat)
                             {
-                                <div class="tq-choice-row">
-                                    <button type="button" class="tq-choice-btn" disabled="@_sending" @onclick="ChooseMcAsync">Multiple Choice</button>
-                                    <button type="button" class="tq-choice-btn" disabled="@_sending" @onclick="ChooseIdAsync">Identification</button>
-                                    <button type="button" class="tq-choice-btn" disabled="@_sending" @onclick="ChooseBothAsync">Mixed</button>
+                                <div class="hc-chat-choices">
+                                    <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseMcAsync">Multiple Choice</button>
+                                    <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseIdAsync">Identification</button>
+                                    <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseBothAsync">Mixed</button>
                                 </div>
                             }
                             @if (msg.AskReviewerDepth)
                             {
-                                <div class="tq-choice-row">
-                                    <button type="button" class="tq-choice-btn" disabled="@_sending" @onclick="ChooseConciseAsync">Concise Reviewer</button>
-                                    <button type="button" class="tq-choice-btn" disabled="@_sending" @onclick="ChooseDetailedAsync">Detailed Study Guide</button>
+                                <div class="hc-chat-choices">
+                                    <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseConciseAsync">Concise Reviewer</button>
+                                    <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseDetailedAsync">Detailed Study Guide</button>
                                 </div>
                             }
                             @if (msg.Shortcuts.Count > 0)
                             {
-                                <div class="tq-chat-links">
+                                <div class="hc-chat-choices">
                                     @foreach (var s in msg.Shortcuts)
                                     {
                                         if (s.IsDownload)
                                         {
-                                            <a class="tq-shortcut @s.Kind" href="@s.Href" download data-enhance-nav="false">@s.Label</a>
+                                            <a class="hc-chip" href="@s.Href" download data-enhance-nav="false">@s.Label</a>
                                         }
                                         else
                                         {
-                                            <a class="tq-shortcut @s.Kind" href="@s.Href">@s.Label</a>
+                                            <a class="hc-chip" href="@s.Href">@s.Label</a>
                                         }
                                     }
                                 </div>
@@ -518,27 +525,32 @@ else
                         </div>
                     </div>
                 }
-                @if (_sending)
-                {
-                    <div class="tq-msg assistant">
-                        <TaraOwlMascot Pose="think" Anim="think" Size="36" />
-                        <div class="tq-bubble">@Tr("chat.thinking")</div>
+            }
+            @if (_sending)
+            {
+                <div class="hc-owl-row">
+                    <TaraOwlMascot Pose="think" Anim="think" Size="34" />
+                    <div class="hc-owl-col">
+                        <div class="hc-owl-name">@Tr("chat.name")</div>
+                        <div class="hc-owl-msg">@Tr("chat.thinking")</div>
                     </div>
-                }
-            </div>
+                </div>
+            }
         </div>
 
-        <div class="tq-chat-bar">
-            <form class="tq-chat-form" @onsubmit="SubmitExpandedAsync">
-                <input @bind="_input" @bind:event="oninput" disabled="@_sending" placeholder="@(Tr("chat.ask"))" />
-                <button type="submit" class="qz-btn" disabled="@_sending">@Tr("chat.send")</button>
-            </form>
-            <div class="hc-quota-note @(IsExhausted ? "bad" : "")">
-                @(IsExhausted
-                    ? (IsPh ? $"AI calls exhausted ({_used}/{_limit}). Reset: {ResetText}." : $"AI calls exhausted ({_used}/{_limit}). Resets in {ResetText}.")
-                    : (IsPh ? $"{Remaining} AI calls natitira ngayong araw" : $"{Remaining} AI calls remaining today"))
-            </div>
-        </div>
+        <form class="hc-followup tz-glass" @onsubmit="SubmitExpandedAsync">
+            <label for="@_fileInputId" class="hc-plus-btn small" title="Attach file" aria-label="Attach file">
+                <TaraIcon Name="plus" Size="15" />
+            </label>
+            <input class="hc-input"
+                   @bind="_input"
+                   @bind:event="oninput"
+                   disabled="@_sending"
+                   placeholder="@(Tr("chat.ask"))" />
+            <button type="submit" class="hc-send-btn small" disabled="@_sending" aria-label="Send">
+                <TaraIcon Name="arrow-right" Size="15" />
+            </button>
+        </form>
     </section>
 }
 
@@ -723,6 +735,14 @@ else
     .hc-spin.light { border-color: rgba(255,255,255,0.3); border-top-color: var(--tz-main); }
     .hc-quota-note { margin-top: 6px; text-align: center; font-size: 0.76rem; font-weight: 600; color: var(--tz-muted); }
     .hc-quota-note.bad { color: var(--tz-danger); }
+    .hc-studio-actions { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .hc-studio-quota.bad { color: var(--tz-danger); border-color: var(--tz-danger-soft); }
+    .hc-user-bubble {
+        padding: 10px 14px; border-radius: 14px; max-width: min(76%, 520px);
+        background: var(--tz-surface-2); border: 1px solid var(--tz-line-strong);
+        color: var(--tz-ink); font-size: 0.94rem; line-height: 1.45; white-space: pre-wrap;
+    }
+    .hc-chat-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 
     @@keyframes hc-rot { to { transform: rotate(360deg); } }
     @@keyframes hc-pulse { 0% { transform: scale(0.68); opacity: 0.55; } 100% { transform: scale(1.22); opacity: 0; } }

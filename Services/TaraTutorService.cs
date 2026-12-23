@@ -82,9 +82,15 @@ public sealed class TaraTutorSession
     public string StatusText { get; set; } = "Scanning your handout...";
     public string? InitError { get; set; }
     public int CurrentStep { get; set; }
+    public int HighestUnlockedStep { get; set; }
+    public int RunNumber { get; set; } = 1;
     public int XpEarned { get; set; }
     public int StreakCount { get; set; }
     public bool LessonFinished { get; set; }
+    public bool EverCompleted { get; set; }
+    public bool CompletionBonusAwardedInRun { get; set; }
+    public HashSet<string> EverCorrectKeys { get; set; } = new();
+    public HashSet<string> AnsweredCorrectInRun { get; set; } = new();
     public List<TutorMissedItem> MissedQueue { get; set; } = new();
     public List<TutorStep> Steps { get; } = new();
     public bool IsReady => !IsInitializing && InitError is null && Steps.Count > 0;
@@ -253,9 +259,15 @@ public sealed class TaraTutorService
                     StatusText = row.Status == "failed" ? "Failed" : "Ready",
                     InitError = snap.InitError,
                     CurrentStep = snap.CurrentStep,
+                    HighestUnlockedStep = snap.HighestUnlockedStep,
+                    RunNumber = snap.RunNumber <= 0 ? 1 : snap.RunNumber,
                     XpEarned = snap.XpEarned,
                     StreakCount = snap.StreakCount,
                     LessonFinished = snap.LessonFinished,
+                    EverCompleted = snap.EverCompleted,
+                    CompletionBonusAwardedInRun = snap.CompletionBonusAwardedInRun,
+                    EverCorrectKeys = snap.EverCorrectKeys is { Count: > 0 } ? new HashSet<string>(snap.EverCorrectKeys) : new HashSet<string>(),
+                    AnsweredCorrectInRun = snap.AnsweredCorrectInRun is { Count: > 0 } ? new HashSet<string>(snap.AnsweredCorrectInRun) : new HashSet<string>(),
                     MissedQueue = snap.MissedQueue ?? new List<TutorMissedItem>()
                 };
 
@@ -267,6 +279,14 @@ public sealed class TaraTutorService
                         st.QaHistory ??= new List<TutorQaTurn>();
                         session.Steps.Add(st);
                     }
+                }
+
+                // Back-compat for older sessions saved before HighestUnlockedStep existed
+                if (session.Steps.Count > 0 && session.HighestUnlockedStep == 0)
+                {
+                    var firstTodo = session.Steps.FindIndex(s => !s.LessonCompleted);
+                    session.HighestUnlockedStep = firstTodo < 0 ? session.Steps.Count - 1 : firstTodo;
+                    session.CurrentStep = Math.Clamp(session.CurrentStep, 0, session.HighestUnlockedStep);
                 }
 
                 if (session.Steps.Count == 0 && string.IsNullOrWhiteSpace(session.InitError))
@@ -299,11 +319,16 @@ public sealed class TaraTutorService
                 SubjectTitle = session.SubjectTitle,
                 Lang = session.Lang,
                 CreatedUtc = session.CreatedUtc,
-                InitError = session.InitError,
                 CurrentStep = session.CurrentStep,
+                HighestUnlockedStep = session.HighestUnlockedStep,
+                RunNumber = session.RunNumber,
                 XpEarned = session.XpEarned,
                 StreakCount = session.StreakCount,
                 LessonFinished = session.LessonFinished,
+                EverCompleted = session.EverCompleted,
+                CompletionBonusAwardedInRun = session.CompletionBonusAwardedInRun,
+                EverCorrectKeys = session.EverCorrectKeys.ToList(),
+                AnsweredCorrectInRun = session.AnsweredCorrectInRun.ToList(),
                 MissedQueue = session.MissedQueue.ToList(),
                 Steps = session.Steps.ToList()
             };
@@ -708,6 +733,7 @@ public sealed class TaraTutorService
         var notInHandoutPhrase = isPh ? "Wala ito sa handout mo" : "Your handout does not cover this";
         var sys = $"You are TaraTutor. {langRule} {stylePrompt} " +
                   $"Use the lesson excerpt as your source. Do not repeat sentences from the lesson card or earlier answers. " +
+                  $"If the student sends only a brief casual reply or confirmation (like \"ok\", \"thanks\", \"got it\", or \"wala naman\"), reply warmly in 1 short sentence without saying \"{notInHandoutPhrase}\". " +
                   $"If the excerpt does not answer the question, say \"{notInHandoutPhrase}\", then you may add general knowledge in 1 or 2 sentences clearly starting with \"Outside your handout:\". If unsure, say so. " +
                   "Never write \"Figure 1\", \"Figure 2\", or \"IMG_k\". " +
                   "Respond ONLY with JSON: {\"answer\":\"...\"}";
@@ -1105,7 +1131,80 @@ public sealed class TaraTutorService
             return s[start..(end + 1)];
         return s;
     }
+    public async Task<(int XpDelta, bool IsRetry, bool AlreadyCounted)> AwardCheckXpAsync(
+        TaraTutorSession session, int stepIndex, int qIndex, int baseXp)
+    {
+        var qKey = $"{stepIndex}:{qIndex}";
+        if (!session.AnsweredCorrectInRun.Add(qKey))
+            return (0, true, true);
 
+        bool isRetry = !session.EverCorrectKeys.Add(qKey);
+        int xp = isRetry ? ProgressService.ComputeRetryXp(baseXp) : baseXp;
+        session.XpEarned += xp;
+
+        if (!string.IsNullOrWhiteSpace(session.UserId))
+        {
+            try
+            {
+                using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var eventKey = $"{session.Id}:r{session.RunNumber}:s{stepIndex}:q{qIndex}";
+                await ProgressService.RecordTutorXpAsync(db, session.UserId, session.Id, eventKey, xp, isRetry, session.SubjectTitle);
+            }
+            catch { }
+        }
+
+        await TouchAndPersistAsync(session);
+        return (xp, isRetry, false);
+    }
+
+    public async Task<(int XpDelta, bool IsRetry)> AwardLessonCompleteBonusAsync(TaraTutorSession session)
+    {
+        if (session.CompletionBonusAwardedInRun || session.Steps.Count == 0 || !session.Steps.All(s => s.LessonCompleted))
+            return (0, session.EverCompleted);
+
+        bool isRetry = session.EverCompleted;
+        session.EverCompleted = true;
+        session.CompletionBonusAwardedInRun = true;
+        int bonus = isRetry ? ProgressService.ComputeRetryXp(50) : 50;
+        session.XpEarned += bonus;
+
+        if (!string.IsNullOrWhiteSpace(session.UserId))
+        {
+            try
+            {
+                using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var eventKey = $"{session.Id}:r{session.RunNumber}:complete";
+                await ProgressService.RecordTutorXpAsync(db, session.UserId, session.Id, eventKey, bonus, isRetry, session.SubjectTitle);
+            }
+            catch { }
+        }
+
+        await TouchAndPersistAsync(session);
+        return (bonus, isRetry);
+    }
+
+    public async Task RestartSessionAsync(TaraTutorSession session)
+    {
+        session.RunNumber = Math.Max(1, session.RunNumber) + 1;
+        session.CurrentStep = 0;
+        session.HighestUnlockedStep = 0;
+        session.XpEarned = 0;
+        session.StreakCount = 0;
+        session.LessonFinished = false;
+        session.CompletionBonusAwardedInRun = false;
+        session.MissedQueue.Clear();
+        session.AnsweredCorrectInRun.Clear();
+        foreach (var s in session.Steps)
+        {
+            s.LessonCompleted = false;
+            s.QuizCompleted = false;
+            s.QuizCorrect = 0;
+            s.QaHistory.Clear(); // Reset ELI5 / More detail / Ask history; keep cached step.Content!
+        }
+        await TouchAndPersistAsync(session);
+    }
     // Internal serialization DTOs
     private sealed class PersistedTutorSnapshot
     {
@@ -1114,9 +1213,15 @@ public sealed class TaraTutorService
         public DateTime CreatedUtc { get; set; }
         public string? InitError { get; set; }
         public int CurrentStep { get; set; }
+        public int HighestUnlockedStep { get; set; }
+        public int RunNumber { get; set; } = 1;
         public int XpEarned { get; set; }
         public int StreakCount { get; set; }
         public bool LessonFinished { get; set; }
+        public bool EverCompleted { get; set; }
+        public bool CompletionBonusAwardedInRun { get; set; }
+        public List<string>? EverCorrectKeys { get; set; }
+        public List<string>? AnsweredCorrectInRun { get; set; }
         public List<TutorMissedItem>? MissedQueue { get; set; }
         public List<TutorStep>? Steps { get; set; }
     }

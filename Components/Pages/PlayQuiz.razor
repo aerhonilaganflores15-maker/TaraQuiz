@@ -704,7 +704,7 @@ else
                 }
                 else
                 {
-                    <span class="pq-xp">⚡ +@(25 + _results.Count(r => r.Correct) * 3) XP</span>
+                    <span class="pq-xp">⚡ +@ProgressService.ComputeQuizAttemptXp(_results.Count(r => r.Correct), 0m, _isQuizRetry) XP@(_isQuizRetry ? " · Retry 25%" : "")</span>
                 }
             </div>
 
@@ -1383,6 +1383,7 @@ else
     private ElementReference _input;
     private bool _focusPending;
     private int _earnedXp;
+    private bool _isQuizRetry;
     private List<BadgeItem> _newBadges = new();
     private DailyGoalSnapshot? _dailyGoal;
 
@@ -1540,6 +1541,8 @@ else
         _fcDeck = _items.ToList();
         _started = DateTime.UtcNow;
         _questionStarted = DateTime.UtcNow;
+        _isQuizRetry = !string.IsNullOrEmpty(UserId) && await Db.Attempts.AsNoTracking()
+            .AnyAsync(a => a.UserId == UserId && a.QuestionSetId == QuizId && a.IsCompleted);
         _phase = Phase.Playing;
 
         if (_directDrill)
@@ -2093,7 +2096,11 @@ else
             }
 
             var pct = _total == 0 ? 0 : (int)Math.Round(_correct * 100.0 / _total);
-            _earnedXp = 25 + (_correct * 3) + (pct >= 100 ? 30 : pct >= 80 ? 15 : 0);
+            var pct = _total == 0 ? 0 : (int)Math.Round(_correct * 100.0 / _total);
+            bool isRetry = !string.IsNullOrEmpty(UserId) && await Db.Attempts.AsNoTracking()
+                .CountAsync(a => a.UserId == UserId && a.QuestionSetId == QuizId && a.IsCompleted) > 1;
+            _isQuizRetry = isRetry;
+            _earnedXp = ProgressService.ComputeQuizAttemptXp(_correct, pct, isRetry);
 
             if (!string.IsNullOrEmpty(UserId))
             {
@@ -2145,6 +2152,7 @@ else
         StopTimer();
         _dailyGoal = null;
         _earnedXp = 0;
+        if (_saved) _isQuizRetry = true;
         _newBadges.Clear();
         _results.Clear();
         _smartQueue.Clear();
