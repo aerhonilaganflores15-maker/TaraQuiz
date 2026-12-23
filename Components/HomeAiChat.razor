@@ -93,8 +93,8 @@
             </div>
         }
         @{
-            var recentJobs = QuizEngine.GetRecentJobs(UserId, 6);
-            var recentTutors = TutorSvc.GetRecentSessions(UserId, 4);
+            var recentJobs = QuizEngine.GetRecentJobs(UserId, int.MaxValue);
+            var recentTutors = TutorSvc.GetRecentSessions(UserId);
         }
         @if (recentJobs.Count > 0 || recentTutors.Count > 0)
         {
@@ -132,15 +132,25 @@
                     }
                     @foreach (var rt in recentTutors)
                     {
-                        <a class="hc-recent-card tutor" href="/tutor/@rt.Id">
-                            <span class="hc-recent-ico tutor">
-                                <TaraIcon Name="target" Size="16" />
-                            </span>
-                            <div class="hc-recent-meta">
-                                <b>@rt.SubjectTitle</b>
-                                <small>TaraTutor · @RelTime(rt.CreatedUtc)</small>
-                            </div>
-                        </a>
+                        var tutorProg = rt.Steps.Count > 0 ? $"Step {Math.Min(rt.CurrentStep + 1, rt.Steps.Count)}/{rt.Steps.Count}" : "TaraTutor";
+                        <div class="hc-recent-item">
+                            <a class="hc-recent-card tutor" href="/tutor/@rt.Id">
+                                <span class="hc-recent-ico tutor">
+                                    <TaraIcon Name="target" Size="16" />
+                                </span>
+                                <div class="hc-recent-meta">
+                                    <b>@rt.SubjectTitle</b>
+                                    <small>@tutorProg · @RelTime(rt.LastActivityUtc)</small>
+                                </div>
+                            </a>
+                            <button type="button"
+                                    class="hc-recent-del"
+                                    title="Delete chat"
+                                    aria-label="Delete chat"
+                                    @onclick="() => DeleteRecentTutor(rt)">
+                                <TaraIcon Name="trash" Size="14" />
+                            </button>
+                        </div>
                     }
                 </div>
             </div>
@@ -788,6 +798,7 @@ else
     protected override async Task OnInitializedAsync()
     {   
         QuizEngine.OnJobChanged += OnEngineJobChanged;
+        TutorSvc.OnSessionChanged += OnEngineJobChanged;
         Session.OnChanged += OnSessionChanged;
         Session.OnPromptRequested += HandleExternalPromptAsync;
         Nav.LocationChanged += OnLocationChanged;
@@ -798,7 +809,8 @@ else
         }
         await RefreshUsageAsync();
         await LoadUserSubjectsAsync();
-        await QuizEngine.GetRecentJobsAsync(UserId, 12);
+        await QuizEngine.GetRecentJobsAsync(UserId, int.MaxValue);
+        await TutorSvc.GetRecentSessionsAsync(UserId);
     }
     
     private void OnEngineJobChanged(string uid)
@@ -1081,7 +1093,7 @@ else
 
         if (_selectedMode == "tutor")
         {
-            var sessionId = TutorSvc.StartSession(UserId, _subjectInput, _extractedText, Lang, _precomputedOutline);
+            var sessionId = TutorSvc.StartSession(UserId, _subjectInput, _extractedText, Lang, _pdfImages, _precomputedOutline);
             Nav.NavigateTo($"/tutor/{sessionId}");
             return;
         }
@@ -1155,8 +1167,24 @@ else
     private Task OpenRecentJobAsync(string jobId)
     {
         _lastJobParam = jobId;
+        _ = QuizEngine.TouchJobActivityAsync(UserId ?? "", jobId);
         Nav.NavigateTo($"/home?job={jobId}", replace: true);
         return AttachToJobAsync(jobId);
+    }
+
+    private void DeleteRecentTutor(TaraTutorSession session)
+    {
+        if (string.IsNullOrWhiteSpace(UserId)) return;
+        TutorSvc.RemoveSessionInMemory(session.Id, UserId);
+        UndoSvc.Queue(
+            UserId,
+            session.SubjectTitle,
+            commitAsync: () => TutorSvc.DeleteSessionAsync(UserId, session.Id),
+            onUndoAsync: () =>
+            {
+                TutorSvc.RestoreSessionInMemory(session);
+                return InvokeAsync(StateHasChanged);
+            });
     }
 
     private void DeleteRecentJob(UniversalQuizJob job)
@@ -1262,6 +1290,7 @@ else
     {
         StopPolling();
         QuizEngine.OnJobChanged -= OnEngineJobChanged;
+        TutorSvc.OnSessionChanged -= OnEngineJobChanged;
         Session.OnChanged -= OnSessionChanged;
         Session.OnPromptRequested -= HandleExternalPromptAsync;
         Nav.LocationChanged -= OnLocationChanged;

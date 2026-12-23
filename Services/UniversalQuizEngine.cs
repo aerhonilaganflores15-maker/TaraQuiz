@@ -40,7 +40,7 @@ public sealed class UniversalQuizJob
     public int CompletedTopics { get; set; }
     public int TotalQuestionsCreated { get; set; }
     public string? LatestQuestionPreview { get; set; }
-    public DateTime CreatedUtc { get; init; } = DateTime.UtcNow;
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 
     private readonly List<LiveTopicNode> _nodes = new();
 
@@ -87,6 +87,7 @@ public sealed class UniversalQuizEngine
     private readonly ConcurrentDictionary<string, UniversalQuizJob> _jobs = new();
 
     private const string RecentChatProvider = "taraquiz-chat";
+    private const int RecentChatMaxIdleDays = 7;
     // Balanced real-character target so topics have even study weight (qualitative, zero hardcoded counts)
     private const int MaxBalancedGroupChars = 1450;
     private const int SplitFourMinChars = 1500;
@@ -188,19 +189,39 @@ public sealed class UniversalQuizEngine
         SignalJob(userId);
     }
 
-    private async Task HydrateUserJobsAsync(string? userId)
+    public async Task TouchJobActivityAsync(string userId, string jobId)
     {
-        if (string.IsNullOrWhiteSpace(userId)) return;
-        if (!_hydratedUsers.TryAdd(userId, 1)) return;
-
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(jobId)) return;
+        var now = DateTime.UtcNow;
+        if (_jobs.TryGetValue(jobId, out var job) && string.Equals(job.UserId, userId, StringComparison.Ordinal))
+            job.CreatedUtc = now;
         try
         {
             using var scope = _scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.AiJobs
+                .Where(a => a.Provider == RecentChatProvider && a.Model == jobId && a.CreatedByUserId == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedAt, now));
+        }
+        catch { }
+        SignalJob(userId);
+    }
+
+    private async Task HydrateUserJobsAsync(string? userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return;
+        if (!_hydratedUsers.TryAdd(userId, 1)) return;
+        try
+        {
+            var cutoff = DateTime.UtcNow.AddDays(-RecentChatMaxIdleDays);
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.AiJobs
+                .Where(a => a.Provider == RecentChatProvider && a.CreatedByUserId == userId && a.CreatedAt < cutoff)
+                .ExecuteDeleteAsync();
             var rows = await db.AiJobs.AsNoTracking()
                 .Where(a => a.Provider == RecentChatProvider && a.CreatedByUserId == userId)
                 .OrderByDescending(a => a.CreatedAt)
-                .Take(30)
                 .ToListAsync();
 
             foreach (var row in rows)

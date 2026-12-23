@@ -30,12 +30,33 @@ public sealed class GuestCleanupService : BackgroundService
         }
 
         await PurgeExpiredGuestsAsync(stoppingToken);
-
+        await PurgeExpiredRecentChatsAsync(stoppingToken);
         using var timer = new PeriodicTimer(Interval);
         while (!stoppingToken.IsCancellationRequested &&
                await timer.WaitForNextTickAsync(stoppingToken))
         {
             await PurgeExpiredGuestsAsync(stoppingToken);
+            await PurgeExpiredRecentChatsAsync(stoppingToken);
+        }
+    }
+
+    private async Task PurgeExpiredRecentChatsAsync(CancellationToken ct)
+    {
+        try
+        {
+            var cutoff = DateTime.UtcNow.AddDays(-7);
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var removed = await db.AiJobs
+                .Where(j => (j.Provider == "taraquiz-chat" || j.Provider == "taraquiz-tutor") && j.CreatedAt < cutoff)
+                .ExecuteDeleteAsync(ct);
+            if (removed > 0)
+                _logger.LogInformation("GuestCleanupService removed {Count} expired recent chat(s) (>7d idle).", removed);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Recent chat cleanup cycle failed safely.");
         }
     }
 
