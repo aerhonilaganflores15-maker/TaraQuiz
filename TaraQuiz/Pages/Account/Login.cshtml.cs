@@ -30,7 +30,7 @@ public class LoginModel : PageModel
         [Required] public string? Password { get; set; }
     }
 
-    public async Task OnGetAsync(string? returnUrl = null)
+    public void OnGet(string? returnUrl = null)
     {
         ErrorMessage = null;
     }
@@ -38,11 +38,10 @@ public class LoginModel : PageModel
     public async Task<IActionResult> OnPostAsync(string? returnUrl = null)
     {
         ErrorMessage = null;
-
         if (!ModelState.IsValid) return Page();
 
         var result = await _signInManager.PasswordSignInAsync(
-            Input.Email, Input.Password,
+            Input.Email ?? "", Input.Password ?? "",
             isPersistent: false, lockoutOnFailure: true);
 
         if (result.Succeeded)

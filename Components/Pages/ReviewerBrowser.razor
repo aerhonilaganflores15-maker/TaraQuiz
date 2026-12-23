@@ -883,7 +883,6 @@ else
     private string? _selectedSubjectKey;
     private int? _menuOpenId;
     private int? _confirmDeleteId;
-    private bool _deleting;
     private bool _showAllInProfile;
     private string? _toastMsg;
     private bool _toastError;
@@ -1428,11 +1427,6 @@ else
 
     private void ToggleFullscreen() => _isFullscreen = !_isFullscreen;
 
-    private int? _pendingDeleteId;
-    private string _pendingDeleteTitle = "";
-    private string _pendingDeleteSubject = "";
-    private System.Threading.CancellationTokenSource? _undoCts;
-
     private void CloseReader()
     {
         var subj = _openReviewer?.SubjectName;
@@ -1713,7 +1707,7 @@ else
                     {
                         <div class="rv-del-confirm" @onclick:stopPropagation="true">
                             <span>@Tr("rev.delete.ask")</span>
-                            <button type="button" class="qz-btn danger small" disabled="@_deleting" @onclick="() => ConfirmDeleteAsync(item.Id)">
+                            <button type="button" class="qz-btn danger small" @onclick="() => ConfirmDeleteAsync(item.Id)">
                                 @Tr("library.delete.yes")
                             </button>
                             <button type="button" class="qz-btn ghost small" @onclick="() => _confirmDeleteId = null">
@@ -1760,8 +1754,6 @@ else
         _ = StopReadAloudAsync();
         _ttsRef?.Dispose();
         _ttsRef = null;
-        _undoCts?.Cancel();
-        _undoCts?.Dispose();
         _jobPollCts?.Cancel();
         _jobPollCts?.Dispose();
         StopStudyTimer();

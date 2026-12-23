@@ -23,7 +23,8 @@
     .pq-muted { color: #64748b; }
     .pq-save-warn { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 12px; font-weight: 700; font-size: 0.9rem; margin-top: 12px; }
     .pq-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-    .pq-topic { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--tz-main, #0f766e); max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.95rem; }
+    .pq-topic { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--tz-main, #0f766e); max-width: 45%; min-width: 0; font-size: 0.95rem; }
+    .pq-topic > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pq-bar { flex: 1; height: 10px; background: #e6f4f1; border-radius: 99px; overflow: hidden; }
     .pq-fill { height: 100%; background: var(--tz-main, #0f766e); border-radius: 99px; transition: width 0.25s ease; }
     .pq-xp { font-weight: 800; font-size: 0.82rem; background: #f0fdfa; color: var(--tz-main, #0f766e); border: 1px solid #ccfbf1; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }

@@ -1499,10 +1499,18 @@ public sealed class ReviewerExportService
             if (m.Index < text.Length * 0.45) continue;
             var after = text[(m.Index + m.Length)..];
             var looksLikeBib = Regex.IsMatch(after, @"(?i)(?:retrieved\s+(?:on|from)|\(n\.d\.\)|https?://|doi:|isbn|\[web\s+article\]|\(\d{4}\))");
-            var hasFigureAfter = after.Contains("[ImageRef:", StringComparison.OrdinalIgnoreCase)
-                                 || after.Contains("[FIGURE_", StringComparison.OrdinalIgnoreCase);
-            if (looksLikeBib && !hasFigureAfter)
-                return text[..m.Index].Trim();
+            if (looksLikeBib)
+            {
+                var before = text[..m.Index].Trim();
+                var keptFigures = Regex.Matches(
+                        after,
+                        @"(?is)(?:\[ImageRef:[^\]]*\]\s*)?\[FIGURE_TEXT[^\]]*\].*?\[/FIGURE\]")
+                    .Select(fm => fm.Value.Trim())
+                    .ToList();
+                return keptFigures.Count > 0
+                    ? before + "\n\n" + string.Join("\n\n", keptFigures)
+                    : before;
+            }
         }
         return text;
     }

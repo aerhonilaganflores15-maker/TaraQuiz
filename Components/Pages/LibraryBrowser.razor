@@ -701,7 +701,6 @@ else
     }
     private int? _menuOpenId;
     private int? _confirmDeleteId;
-    private bool _deleting;
     private bool _duplicating;
     private bool _showAllInProfile;
     private string? _toastMsg;
@@ -1074,7 +1073,7 @@ else
                     {
                         <div class="lb-del-confirm" @onclick:stopPropagation="true">
                             <span>@Tr("library.delete.ask")</span>
-                            <button type="button" class="qz-btn danger small" disabled="@_deleting" @onclick="() => ConfirmDeleteAsync(item.Id)">
+                            <button type="button" class="qz-btn danger small" @onclick="() => ConfirmDeleteAsync(item.Id)">
                                 @Tr("library.delete.yes")
                             </button>
                             <button type="button" class="qz-btn ghost small" @onclick="() => _confirmDeleteId = null">

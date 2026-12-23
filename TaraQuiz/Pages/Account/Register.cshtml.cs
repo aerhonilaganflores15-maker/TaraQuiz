@@ -41,7 +41,7 @@ public class RegisterModel : PageModel
             FullName = Input.FullName
         };
 
-        var result = await _userManager.CreateAsync(user, Input.Password);
+        var result = await _userManager.CreateAsync(user, Input.Password ?? "");
         if (result.Succeeded)
         {
             await _signInManager.SignInAsync(user, isPersistent: false);
