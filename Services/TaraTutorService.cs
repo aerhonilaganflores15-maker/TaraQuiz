@@ -319,6 +319,7 @@ public sealed class TaraTutorService
                 SubjectTitle = session.SubjectTitle,
                 Lang = session.Lang,
                 CreatedUtc = session.CreatedUtc,
+                InitError = session.InitError,
                 CurrentStep = session.CurrentStep,
                 HighestUnlockedStep = session.HighestUnlockedStep,
                 RunNumber = session.RunNumber,

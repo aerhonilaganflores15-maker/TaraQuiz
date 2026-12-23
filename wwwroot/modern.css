@@ -877,3 +877,122 @@ html[data-theme="dark"] .hm-rank-pill {
     scroll-behavior: auto !important;
   }
 }
+/* ---------- Horizontal Swipe Carousels (Recent Chats + Discovery) ---------- */
+.tc-wrap {
+  position: relative;
+  width: 100%;
+}
+.tc-track {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 2px 2px 4px;
+}
+.tc-track::-webkit-scrollbar {
+  display: none;
+}
+.tc-track > * {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+.tc-track .hc-recent-item {
+  width: clamp(232px, 31.5%, 290px);
+}
+.tc-track .hm-disc-card {
+  width: clamp(248px, 32%, 310px);
+  min-width: 248px;
+}
+.tc-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%) scale(0.92);
+  z-index: 6;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--tz-line-strong);
+  background: color-mix(in srgb, var(--tz-surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--tz-ink);
+  box-shadow: var(--tz-shadow-md);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
+}
+.tc-nav.prev { left: 6px; }
+.tc-nav.next { right: 6px; }
+.tc-nav:hover {
+  border-color: var(--tz-main);
+  color: var(--tz-main);
+}
+.tc-wrap[data-can-left="1"]:hover .tc-nav.prev,
+.tc-wrap[data-can-right="1"]:hover .tc-nav.next,
+.tc-wrap[data-can-left="1"]:focus-within .tc-nav.prev,
+.tc-wrap[data-can-right="1"]:focus-within .tc-nav.next {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(-50%) scale(1);
+}
+.tc-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+.tc-fade.prev {
+  left: 0;
+  background: linear-gradient(to right, var(--tz-bg), transparent);
+}
+.tc-fade.next {
+  right: 0;
+  background: linear-gradient(to left, var(--tz-bg), transparent);
+}
+.tc-wrap[data-can-left="1"] .tc-fade.prev,
+.tc-wrap[data-can-right="1"] .tc-fade.next {
+  opacity: 1;
+}
+.hc-recent-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hc-recent-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--tz-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.hc-recent-toggle:hover {
+  color: var(--tz-ink);
+  background: var(--tz-surface-2);
+}
+.hc-recent-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hc-recent-stack .hc-recent-item {
+  width: 100%;
+}

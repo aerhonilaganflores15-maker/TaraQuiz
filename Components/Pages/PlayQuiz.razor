@@ -2096,7 +2096,6 @@ else
             }
 
             var pct = _total == 0 ? 0 : (int)Math.Round(_correct * 100.0 / _total);
-            var pct = _total == 0 ? 0 : (int)Math.Round(_correct * 100.0 / _total);
             bool isRetry = !string.IsNullOrEmpty(UserId) && await Db.Attempts.AsNoTracking()
                 .CountAsync(a => a.UserId == UserId && a.QuestionSetId == QuizId && a.IsCompleted) > 1;
             _isQuizRetry = isRetry;

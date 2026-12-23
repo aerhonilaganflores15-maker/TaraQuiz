@@ -93,66 +93,59 @@
             </div>
         }
         @{
-            var recentJobs = QuizEngine.GetRecentJobs(UserId, int.MaxValue);
-            var recentTutors = TutorSvc.GetRecentSessions(UserId);
+            var mergedRecent = QuizEngine.GetRecentJobs(UserId, int.MaxValue)
+                .Select(j => new RecentChatEntry(j.CreatedUtc, j, null))
+                .Concat(TutorSvc.GetRecentSessions(UserId)
+                    .Select(t => new RecentChatEntry(t.LastActivityUtc, null, t)))
+                .OrderByDescending(x => x.ActivityUtc)
+                .ToList();
         }
-        @if (recentJobs.Count > 0 || recentTutors.Count > 0)
+        @if (mergedRecent.Count > 0)
         {
             <div class="hc-recent-wrap">
-                <div class="hc-recent-head">
-                    <b>@(IsPh ? "Recent chats" : "Recent chats")</b>
-                </div>
-                <div class="hc-recent-row">
-                    @foreach (var rj in recentJobs)
+                <div class="hc-recent-head-row">
+                    <b>Recent chats</b>
+                    @if (mergedRecent.Count > 2)
                     {
-                        var isRun = rj.Status == "running";
-                        <div class="hc-recent-item">
-                            <button type="button" class="hc-recent-card @(isRun ? "running" : "")" @onclick="() => OpenRecentJobAsync(rj.JobId)">
-                                <span class="hc-recent-ico">
-                                    @if (isRun) { <span class="hc-spin light"></span> }
-                                    else { <TaraIcon Name="chat" Size="16" /> }
-                                </span>
-                                <div class="hc-recent-meta">
-                                    <b>@rj.SubjectName</b>
-                                    <small>
-                                        @(isRun
-                                            ? $"Generating {rj.CompletedTopics}/{(rj.TotalTopics > 0 ? rj.TotalTopics : rj.CompletedTopics)}…"
-                                            : $"{rj.CompletedTopics} topics · {rj.TotalQuestionsCreated} Qs · {RelTime(rj.CreatedUtc)}")
-                                    </small>
-                                </div>
-                            </button>
-                            <button type="button"
-                                    class="hc-recent-del"
-                                    title="Delete chat"
-                                    aria-label="Delete chat"
-                                    @onclick="() => DeleteRecentJob(rj)">
-                                <TaraIcon Name="trash" Size="14" />
-                            </button>
-                        </div>
-                    }
-                    @foreach (var rt in recentTutors)
-                    {
-                        var tutorProg = rt.Steps.Count > 0 ? $"Step {Math.Min(rt.CurrentStep + 1, rt.Steps.Count)}/{rt.Steps.Count}" : "TaraTutor";
-                        <div class="hc-recent-item">
-                            <a class="hc-recent-card tutor" href="/tutor/@rt.Id">
-                                <span class="hc-recent-ico tutor">
-                                    <TaraIcon Name="target" Size="16" />
-                                </span>
-                                <div class="hc-recent-meta">
-                                    <b>@rt.SubjectTitle</b>
-                                    <small>@tutorProg · @RelTime(rt.LastActivityUtc)</small>
-                                </div>
-                            </a>
-                            <button type="button"
-                                    class="hc-recent-del"
-                                    title="Delete chat"
-                                    aria-label="Delete chat"
-                                    @onclick="() => DeleteRecentTutor(rt)">
-                                <TaraIcon Name="trash" Size="14" />
-                            </button>
-                        </div>
+                        <button type="button" class="hc-recent-toggle" @onclick="() => _showAllRecent = !_showAllRecent">
+                            @(_showAllRecent ? "Show less" : "View all")
+                        </button>
                     }
                 </div>
+
+                @if (_showAllRecent)
+                {
+                    <div class="hc-recent-stack">
+                        @foreach (var entry in mergedRecent)
+                        {
+                            @RenderRecentItem(entry)
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="tc-wrap"
+                         onmouseenter="window.taraCarousel && window.taraCarousel.update(this)"
+                         onfocusin="window.taraCarousel && window.taraCarousel.update(this)">
+                        <span class="tc-fade prev" aria-hidden="true"></span>
+                        <button type="button" class="tc-nav prev" aria-label="Scroll left"
+                                onclick="window.taraCarousel && window.taraCarousel.scroll(this, -1)">
+                            <TaraIcon Name="chevron-left" Size="16" />
+                        </button>
+                        <div class="tc-track"
+                             onscroll="window.taraCarousel && window.taraCarousel.update(this.closest('.tc-wrap'))">
+                            @foreach (var entry in mergedRecent)
+                            {
+                                @RenderRecentItem(entry)
+                            }
+                        </div>
+                        <button type="button" class="tc-nav next" aria-label="Scroll right"
+                                onclick="window.taraCarousel && window.taraCarousel.scroll(this, 1)">
+                            <TaraIcon Name="chevron-right" Size="16" />
+                        </button>
+                        <span class="tc-fade next" aria-hidden="true"></span>
+                    </div>
+                }
             </div>
         }
     </div>
@@ -771,6 +764,7 @@ else
 
     private string? _pendingJsAction;
     private string _lastHandledUri = "";
+    private bool _showAllRecent;
 
     private readonly string _fileInputId = $"tq-file-{Guid.NewGuid():N}";
     private string _input = "";
@@ -1182,6 +1176,68 @@ else
         _liveNodes.Clear();
         _liveJob = null;
         _generating = false;
+    }
+
+    private sealed record RecentChatEntry(DateTime ActivityUtc, UniversalQuizJob? Job, TaraTutorSession? Tutor);
+
+    private RenderFragment RenderRecentItem(RecentChatEntry entry) => __builder =>
+    {
+        if (entry.Job is { } rj)
+        {
+            var isRun = rj.Status == "running";
+            <div class="hc-recent-item">
+                <button type="button" class="hc-recent-card @(isRun ? "running" : "")" @onclick="() => OpenRecentJobAsync(rj.JobId)">
+                    <span class="hc-recent-ico">
+                        @if (isRun) { <span class="hc-spin light"></span> }
+                        else { <TaraIcon Name="chat" Size="16" /> }
+                    </span>
+                    <div class="hc-recent-meta">
+                        <b>@rj.SubjectName</b>
+                        <small>
+                            @(isRun
+                                ? $"Generating {rj.CompletedTopics}/{(rj.TotalTopics > 0 ? rj.TotalTopics : rj.CompletedTopics)}…"
+                                : $"{rj.CompletedTopics} topics · {rj.TotalQuestionsCreated} Qs · {RelTime(rj.CreatedUtc)}")
+                        </small>
+                    </div>
+                </button>
+                <button type="button"
+                        class="hc-recent-del"
+                        title="Delete chat"
+                        aria-label="Delete chat"
+                        @onclick="() => DeleteRecentJob(rj)">
+                    <TaraIcon Name="trash" Size="14" />
+                </button>
+            </div>
+        }
+        else if (entry.Tutor is { } rt)
+        {
+            var tutorProg = rt.Steps.Count > 0 ? $"Step {Math.Min(rt.CurrentStep + 1, rt.Steps.Count)}/{rt.Steps.Count}" : "TaraTutor";
+            <div class="hc-recent-item">
+                <button type="button" class="hc-recent-card tutor" @onclick="() => OpenRecentTutorAsync(rt)">
+                    <span class="hc-recent-ico tutor">
+                        <TaraIcon Name="target" Size="16" />
+                    </span>
+                    <div class="hc-recent-meta">
+                        <b>@rt.SubjectTitle</b>
+                        <small>@tutorProg · @RelTime(rt.LastActivityUtc)</small>
+                    </div>
+                </button>
+                <button type="button"
+                        class="hc-recent-del"
+                        title="Delete chat"
+                        aria-label="Delete chat"
+                        @onclick="() => DeleteRecentTutor(rt)">
+                    <TaraIcon Name="trash" Size="14" />
+                </button>
+            </div>
+        }
+    };
+
+    private async Task OpenRecentTutorAsync(TaraTutorSession rt)
+    {
+        rt.LastActivityUtc = DateTime.UtcNow;
+        await TutorSvc.TouchAndPersistAsync(rt);
+        Nav.NavigateTo($"/tutor/{rt.Id}");
     }
 
     private Task OpenRecentJobAsync(string jobId)

@@ -866,8 +866,8 @@ public class SocialService
                         string.IsNullOrWhiteSpace(x.SubjectColor) ? "#0f766e" : x.SubjectColor!,
                         x.TopicName, x.QuestionCount, owner.Id, handle, disp, emoji, bg, frame)).ToList());
             })
-            .OrderByDescending(r => r.StudiedCount > 0)
-            .ThenByDescending(r => r.LastStudiedUtc)
+            .OrderByDescending(r => r.LastStudiedUtc)
+            .ThenByDescending(r => r.StudiedCount)
             .ThenByDescending(r => r.QuizCount)
             .Take(take)
             .ToList();
@@ -956,9 +956,9 @@ public class SocialService
                         string.IsNullOrWhiteSpace(x.SubjectColor) ? "#0f766e" : x.SubjectColor!,
                         x.TopicName, x.QuestionCount, owner.Id, handle, disp, emoji, bg, frame)).ToList());
             })
-            .OrderByDescending(r => r.StudiedCount)
+            .OrderByDescending(r => r.LastStudiedUtc)
+            .ThenByDescending(r => r.StudiedCount)
             .ThenByDescending(r => r.QuizCount)
-            .ThenByDescending(r => r.QuestionCount)
             .Take(take)
             .ToList();
     }

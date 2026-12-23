@@ -626,26 +626,41 @@
                     }
                     else
                     {
-                        <div class="hm-disc-grid">
-                            @foreach (var d in _friendDiscovery.Take(3))
-                            {
-                                <button type="button"
-                                        class="hm-disc-card"
-                                        style="--spine-color:@d.SubjectColor"
-                                        @onclick="() => _activeDiscovery = d">
-                                    <div>
-                                        <div class="hm-disc-title">@d.SubjectName</div>
-                                        <div class="hm-disc-meta">@d.QuizCount @(d.QuizCount == 1 ? "quiz" : "quizzes") · @d.QuestionCount Qs</div>
-                                    </div>
-                                    <div class="hm-disc-owner">
-                                        <span class="hm-disc-owner-left">
-                                            <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
-                                            <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
-                                        </span>
-                                        <span style="color:#0f766e;flex-shrink:0;">Play →</span>
-                                    </div>
-                                </button>
-                            }
+                        <div class="tc-wrap"
+                             onmouseenter="window.taraCarousel && window.taraCarousel.update(this)"
+                             onfocusin="window.taraCarousel && window.taraCarousel.update(this)">
+                            <span class="tc-fade prev" aria-hidden="true"></span>
+                            <button type="button" class="tc-nav prev" aria-label="Scroll left"
+                                    onclick="window.taraCarousel && window.taraCarousel.scroll(this, -1)">
+                                <TaraIcon Name="chevron-left" Size="16" />
+                            </button>
+                            <div class="tc-track"
+                                 onscroll="window.taraCarousel && window.taraCarousel.update(this.closest('.tc-wrap'))">
+                                @foreach (var d in _friendDiscovery)
+                                {
+                                    <button type="button"
+                                            class="hm-disc-card"
+                                            style="--spine-color:@d.SubjectColor"
+                                            @onclick="() => _activeDiscovery = d">
+                                        <div>
+                                            <div class="hm-disc-title">@d.SubjectName</div>
+                                            <div class="hm-disc-meta">@d.QuizCount @(d.QuizCount == 1 ? "quiz" : "quizzes") · @d.QuestionCount Qs</div>
+                                        </div>
+                                        <div class="hm-disc-owner">
+                                            <span class="hm-disc-owner-left">
+                                                <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
+                                                <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
+                                            </span>
+                                            <span style="color:#0f766e;flex-shrink:0;">Play →</span>
+                                        </div>
+                                    </button>
+                                }
+                            </div>
+                            <button type="button" class="tc-nav next" aria-label="Scroll right"
+                                    onclick="window.taraCarousel && window.taraCarousel.scroll(this, 1)">
+                                <TaraIcon Name="chevron-right" Size="16" />
+                            </button>
+                            <span class="tc-fade next" aria-hidden="true"></span>
                         </div>
                     }
                 </div>
@@ -683,28 +698,43 @@
                 }
                 else
                 {
-                    <div class="hm-disc-grid">
-                        @foreach (var d in _popularDiscovery.Take(3))
-                        {
-                            <button type="button"
-                                    class="hm-disc-card"
-                                    style="--spine-color:@d.SubjectColor"
-                                    @onclick="() => _activeDiscovery = d">
-                                <div>
-                                    <div class="hm-disc-title">@d.SubjectName</div>
-                                    <div class="hm-disc-meta">
-                                        @d.QuizCount @(d.QuizCount == 1 ? "quiz" : "quizzes") · @d.QuestionCount Qs@(d.StudiedCount > 0 ? $" · 🔥 {d.StudiedCount} plays" : "")
+                    <div class="tc-wrap"
+                         onmouseenter="window.taraCarousel && window.taraCarousel.update(this)"
+                         onfocusin="window.taraCarousel && window.taraCarousel.update(this)">
+                        <span class="tc-fade prev" aria-hidden="true"></span>
+                        <button type="button" class="tc-nav prev" aria-label="Scroll left"
+                                onclick="window.taraCarousel && window.taraCarousel.scroll(this, -1)">
+                            <TaraIcon Name="chevron-left" Size="16" />
+                        </button>
+                        <div class="tc-track"
+                             onscroll="window.taraCarousel && window.taraCarousel.update(this.closest('.tc-wrap'))">
+                            @foreach (var d in _popularDiscovery)
+                            {
+                                <button type="button"
+                                        class="hm-disc-card"
+                                        style="--spine-color:@d.SubjectColor"
+                                        @onclick="() => _activeDiscovery = d">
+                                    <div>
+                                        <div class="hm-disc-title">@d.SubjectName</div>
+                                        <div class="hm-disc-meta">
+                                            @d.QuizCount @(d.QuizCount == 1 ? "quiz" : "quizzes") · @d.QuestionCount Qs@(d.StudiedCount > 0 ? $" · 🔥 {d.StudiedCount} plays" : "")
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="hm-disc-owner">
-                                    <span class="hm-disc-owner-left">
-                                        <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
-                                        <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
-                                    </span>
-                                    <span style="color:#0f766e;flex-shrink:0;">Browse →</span>
-                                </div>
-                            </button>
-                        }
+                                    <div class="hm-disc-owner">
+                                        <span class="hm-disc-owner-left">
+                                            <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
+                                            <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
+                                        </span>
+                                        <span style="color:#0f766e;flex-shrink:0;">Browse →</span>
+                                    </div>
+                                </button>
+                            }
+                        </div>
+                        <button type="button" class="tc-nav next" aria-label="Scroll right"
+                                onclick="window.taraCarousel && window.taraCarousel.scroll(this, 1)">
+                            <TaraIcon Name="chevron-right" Size="16" />
+                        </button>
+                        <span class="tc-fade next" aria-hidden="true"></span>
                     </div>
                 }
             </div>
