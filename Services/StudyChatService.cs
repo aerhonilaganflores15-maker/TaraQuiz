@@ -846,7 +846,7 @@ public sealed class StudyChatService
                     list.Add(new($"📖 {r.Title}", href, "quiz"));
             }
             if (reviewers.Count == 0)
-                list.Add(new(Strings.Get("rev.new", lang), "/create-reviewer", "quiz"));
+                list.Add(new(Strings.Get("rev.new", lang), "/home?focus=1", "quiz"));
             else
                 list.Add(new($"📚 {Strings.Get("layout.reviewers", lang)}", "/reviewers", "subject"));
         }

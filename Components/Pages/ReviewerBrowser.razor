@@ -366,7 +366,7 @@ else if (_items.Count == 0)
 {
     <div class="tz-empty">
         <p>@Tr("rev.empty")</p>
-        <a href="/create-reviewer">@Tr("rev.empty.link")</a>
+        <a href="/home?focus=1">@Tr("rev.empty.link")</a>
     </div>
 }
 else
@@ -375,7 +375,7 @@ else
     {
         <div class="rv-prof-head">
             <h2>@Tr("rev.my")</h2>
-            <a class="rv-plus-btn" href="/create-reviewer" title="@Tr("rev.new")" aria-label="@Tr("rev.new")">＋</a>
+            <a class="rv-plus-btn" href="/home?focus=1" title="@Tr("rev.new")" aria-label="@Tr("rev.new")">＋</a>
         </div>
     }
     else

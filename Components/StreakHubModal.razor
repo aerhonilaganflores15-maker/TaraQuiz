@@ -582,7 +582,7 @@
                     <div class="shm-empty">
                         <TaraOwlMascot Pose="think" Anim="idle" Size="56" />
                         <p>@(IsPh ? "Wala ka pang quiz sa library." : "You don't have any quizzes in your library yet.")</p>
-                        <button type="button" class="shm-cta-big" disabled="@_isBusy" @onclick='() => NavigateSmoothAsync("/create")'>
+                        <button type="button" class="shm-cta-big" disabled="@_isBusy" @onclick='() => NavigateSmoothAsync("/home?focus=1")'>
                             + @(IsPh ? "Gumawa ng Quiz" : "Create Quiz")
                         </button>
                     </div>
@@ -670,9 +670,8 @@
                 </form>
 
                 <div class="shm-quick-sources">
-                    <button type="button" class="shm-chip-btn" @onclick='() => NavigateSmoothAsync("/create?mode=file")'>📄 Upload</button>
-                    <button type="button" class="shm-chip-btn" @onclick='() => NavigateSmoothAsync("/create?mode=paste")'>📝 Paste notes</button>
-                    <button type="button" class="shm-chip-btn" @onclick='() => NavigateSmoothAsync("/create?mode=manual")'>✏️ Manual</button>
+                    <button type="button" class="shm-chip-btn" @onclick='() => NavigateSmoothAsync("/home?focus=1")'>📄 Upload</button>
+                    <button type="button" class="shm-chip-btn" @onclick='() => NavigateSmoothAsync("/home?action=paste")'>📝 Paste notes</button>
                     <button type="button" class="shm-chip-btn accent" @onclick='() => OpenTutorWithPromptAsync(IsPh ? "Turuan mo ako step by step!" : "Help me study step by step!")'>🦉 Chat TaraOwl</button>
                 </div>
 
@@ -857,7 +856,7 @@
                 if (revCount > 0)
                     await GoWithLoadingAsync("/reviewers", IsPh ? "Binubuksan ang mga Reviewer..." : "Opening Reviewers...");
                 else
-                    await GoWithLoadingAsync("/create-reviewer", IsPh ? "Gumawa muna ng Reviewer..." : "Opening Create Reviewer...");
+                    await GoWithLoadingAsync("/home?focus=1", IsPh ? "Gumawa muna ng Reviewer..." : "Opening TaraOwl Studio...");
                 break;
             }
         }

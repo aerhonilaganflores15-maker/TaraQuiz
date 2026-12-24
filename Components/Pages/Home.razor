@@ -509,29 +509,6 @@
                         ActionParam="@ActionParam"
                         JobParam="@JobParam" />
 
-            <h2>@L["home.quick"]</h2>
-            <div class="tz-cards">
-                <a class="tz-card" href="create">
-                    <span class="hm-q-ico"><TaraIcon Name="sparkles" Size="20" /></span>
-                    <b>@L["home.card1.t"]</b>
-                    <small>@L["home.card1.d"]</small>
-                </a>
-                <a class="tz-card" href="review">
-                    <span class="hm-q-ico mint"><TaraIcon Name="refresh" Size="20" /></span>
-                    <b>@L["home.card2.t"]</b>
-                    <small>@L["home.card2.d"]</small>
-                    @if (_smartReview != null && _smartReview.DueCount > 0)
-                    {
-                        <span class="tz-due-badge tz-num">@_smartReview.DueCount due</span>
-                    }
-                </a>
-                <a class="tz-card" href="duel">
-                    <span class="hm-q-ico ember"><TaraIcon Name="swords" Size="20" /></span>
-                    <b>@L["home.card3.t"]</b>
-                    <small>@L["home.card3.d"]</small>
-                </a>
-            </div>
-
             <div class="tz-head">
                 <h2>@L["home.subjects"]</h2>
                 <a href="library">@L["home.viewall"]</a>
@@ -541,7 +518,7 @@
             {
                 <div class="tz-empty">
                     @L["home.empty"]
-                    <a href="create">@L["home.empty.link"]</a>
+                    <a href="/home?focus=1">@L["home.empty.link"]</a>
                 </div>
             }
             else
@@ -1235,7 +1212,7 @@
 
     private static DateTime LocalToday => DateTime.UtcNow.AddHours(8).Date;
 
-    private sealed record HomeSubject(int? Id, string Name, string Color, int TopicCount, int QuizCount, int QuestionCount, int Pct, bool AllDone, int? ExamDays, bool IsReviewFinished);
+    private sealed record HomeSubject(int? Id, string Name, string Color, int TopicCount, int QuizCount, int QuestionCount, int Pct, bool AllDone, int? ExamDays, bool IsReviewFinished, int LatestQuizId = 0);
     private sealed record ModalSubjectItem(int Id, string Name, string Color);
     private sealed record PersistedHomeState(
         ProfileInfo Profile,
@@ -1443,10 +1420,12 @@
                     && statusMap.TryGetValue(subjId.Value, out var st)
                     && st.IsFinished;
 
-                return new HomeSubject(subjId, g.Key, color, topicCount, quizCount, qCount, pct, allDone, examDays, isReviewFinished);
+                var latestQuizId = g.Max(q => q.Id);
+                return new HomeSubject(subjId, g.Key, color, topicCount, quizCount, qCount, pct, allDone, examDays, isReviewFinished, latestQuizId);
             })
-            .OrderBy(s => s.ExamDays ?? 9999)
+            .OrderByDescending(s => s.LatestQuizId)
             .ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Take(3)
             .ToList();
     }
 

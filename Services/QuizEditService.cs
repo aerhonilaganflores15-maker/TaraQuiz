@@ -208,6 +208,53 @@ public sealed class QuizEditService
         return null;
     }
 
+    public async Task<string?> UpdateMetadataAsync(
+        string userId, int quizId, string title, string? description, string subjectName, string topicName)
+    {
+        var cleanTitle = (title ?? "").Trim();
+        var cleanSubj = (subjectName ?? "").Trim();
+        var cleanTopic = (topicName ?? "").Trim();
+
+        if (cleanTitle.Length == 0) return "Title is required.";
+        if (cleanTitle.Length > 140) return "Title is too long (max 140 chars).";
+        if (cleanSubj.Length == 0) return "Subject is required.";
+        if (cleanTopic.Length == 0) cleanTopic = cleanTitle;
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var set = await db.QuestionSets
+            .Include(s => s.Topic)
+            .FirstOrDefaultAsync(s => s.Id == quizId && s.CreatedByUserId == userId);
+
+        if (set is null) return "Quiz not found.";
+
+        var subject = await db.Subjects.FirstOrDefaultAsync(s => s.Name == cleanSubj);
+        if (subject is null)
+        {
+            var count = await db.Subjects.CountAsync();
+            subject = new Subject { Name = cleanSubj, Color = Palette[count % Palette.Length] };
+            db.Subjects.Add(subject);
+        }
+
+        Topic? topic = null;
+        if (subject.Id != 0)
+            topic = await db.Topics.FirstOrDefaultAsync(t => t.SubjectId == subject.Id && t.Name == cleanTopic);
+
+        if (topic is null)
+        {
+            topic = new Topic { Name = cleanTopic, Subject = subject };
+            db.Topics.Add(topic);
+        }
+
+        set.Title = cleanTitle;
+        set.Description = Clean(description);
+        set.Topic = topic;
+
+        await db.SaveChangesAsync();
+        return null;
+    }
+
     public async Task<(bool Ok, int NewQuizId, string? ErrorKey)> DuplicateAsync(string userId, int quizId)
     {
         using var scope = _scopes.CreateScope();

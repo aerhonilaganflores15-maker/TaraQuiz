@@ -242,7 +242,7 @@ else
         {
             <div class="lb-prof-head">
                 <h2>@Tr("library.my")</h2>
-                <a class="lb-plus-btn" href="/create" title="@Tr("library.new")" aria-label="@Tr("library.new")">＋</a>
+                <a class="lb-plus-btn" href="/home?focus=1" title="@Tr("library.new")" aria-label="@Tr("library.new")">＋</a>
             </div>
         }
         else
@@ -549,6 +549,41 @@ else
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
                 <button type="button" class="qz-btn ghost small" @onclick="CloseSubjectModals">@Tr("library.cancel")</button>
                 <button type="button" class="qz-btn primary small" disabled="@_subjBusy" @onclick="ConfirmRenameSubjectAsync">Save</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_editQuizTarget is not null)
+{
+    <div class="lb-modal-bg" @onclick="CloseSubjectModals">
+        <div class="lb-modal-card" @onclick:stopPropagation="true">
+            <h3 style="margin:0 0 12px;">Edit details</h3>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+                <div>
+                    <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--tz-muted);margin-bottom:4px;">Title</label>
+                    <input class="qz-input" maxlength="140" @bind="_editTitle" @bind:event="oninput" placeholder="Quiz title" />
+                </div>
+                <div>
+                    <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--tz-muted);margin-bottom:4px;">Subject</label>
+                    <input class="qz-input" maxlength="100" @bind="_editSubject" @bind:event="oninput" placeholder="Subject name" />
+                </div>
+                <div>
+                    <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--tz-muted);margin-bottom:4px;">Topic</label>
+                    <input class="qz-input" maxlength="120" @bind="_editTopic" @bind:event="oninput" placeholder="Topic name" />
+                </div>
+                <div>
+                    <label style="display:block;font-size:0.78rem;font-weight:700;color:var(--tz-muted);margin-bottom:4px;">Description (optional)</label>
+                    <textarea class="qz-input" rows="2" maxlength="400" @bind="_editDescription" @bind:event="oninput" placeholder="Short description"></textarea>
+                </div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_editErr))
+            {
+                <p style="margin:8px 0 0;font-size:0.84rem;color:var(--tz-danger);font-weight:600;">@_editErr</p>
+            }
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+                <button type="button" class="qz-btn ghost small" @onclick="CloseSubjectModals">@Tr("library.cancel")</button>
+                <button type="button" class="qz-btn primary small" disabled="@_editBusy" @onclick="SaveEditDetailsAsync">@(_editBusy ? "Saving..." : "Save")</button>
             </div>
         </div>
     </div>
@@ -1093,9 +1128,9 @@ else
                             @if (isMenuOpen)
                             {
                                 <div class="lb-popover">
-                                    <a class="lb-pop-item" href="/create?edit=@item.Id">
-                                        @(item.IsAiGenerated ? Tr("library.edit.meta") : Tr("library.edit"))
-                                    </a>
+                                    <button type="button" class="lb-pop-item" @onclick="() => OpenEditDetails(item)">
+                                        Edit details
+                                    </button>
                                     <button type="button" class="lb-pop-item" disabled="@_duplicating" @onclick="() => DuplicateQuizAsync(item.Id)">
                                         @Tr("library.duplicate")
                                     </button>
@@ -1111,6 +1146,13 @@ else
         </article>
     };
     private string? _subjMenuKey;
+    private LibraryItem? _editQuizTarget;
+    private string _editTitle = "";
+    private string _editSubject = "";
+    private string _editTopic = "";
+    private string _editDescription = "";
+    private string? _editErr;
+    private bool _editBusy;
     private string? _renameSubjTarget;
     private string _renameSubjInput = "";
     private string? _deleteSubjTarget;
@@ -1181,8 +1223,51 @@ else
         finally { _shareFriendsLoading = false; }
     }
 
+    private void OpenEditDetails(LibraryItem item)
+    {
+        _menuOpenId = null;
+        _editQuizTarget = item;
+        _editTitle = item.Title;
+        _editSubject = item.SubjectName ?? "";
+        _editTopic = item.TopicName ?? "";
+        _editDescription = item.Description ?? "";
+        _editErr = null;
+    }
+
+    private async Task SaveEditDetailsAsync()
+    {
+        if (_editBusy || _editQuizTarget is null || string.IsNullOrWhiteSpace(UserId)) return;
+        _editBusy = true;
+        _editErr = null;
+        try
+        {
+            var err = await QuizEditor.UpdateMetadataAsync(
+                UserId, _editQuizTarget.Id, _editTitle, _editDescription, _editSubject, _editTopic);
+            if (err is not null)
+            {
+                _editErr = err;
+                return;
+            }
+            _items = await Quizzes.GetLibraryAsync(UserId);
+            RefreshSvc.Notify(UserId);
+            _editQuizTarget = null;
+            _toastError = false;
+            _toastMsg = "Details updated.";
+        }
+        catch
+        {
+            _editErr = "Could not save changes right now.";
+        }
+        finally
+        {
+            _editBusy = false;
+        }
+    }
+
     private void CloseSubjectModals()
     {
+        _editQuizTarget = null;
+        _editErr = null;
         _renameSubjTarget = null;
         _deleteSubjTarget = null;
         _shareSubjTarget = null;
