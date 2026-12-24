@@ -484,6 +484,25 @@ else if (IsInlineStudioOpen)
                                         }
                                     </div>
                                 }
+                                @if (msg.InlineQuiz is { Questions.Count: > 0 } qzInline)
+                                {
+                                    @RenderInlineQuiz(qzInline)
+                                }
+                                @if (msg.AskQuizFormat)
+                                {
+                                    <div class="hc-chat-choices">
+                                        <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseMcAsync">Multiple Choice</button>
+                                        <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseIdAsync">Identification</button>
+                                        <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseBothAsync">70/30 Mixed</button>
+                                    </div>
+                                }
+                                @if (msg.AskReviewerDepth)
+                                {
+                                    <div class="hc-chat-choices">
+                                        <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseConciseAsync">Concise Reviewer</button>
+                                        <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseDetailedAsync">Detailed Study Guide</button>
+                                    </div>
+                                }
                                 @if (msg.Shortcuts.Count > 0)
                                 {
                                     <div class="hc-chat-choices">

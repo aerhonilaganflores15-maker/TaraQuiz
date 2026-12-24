@@ -41,6 +41,55 @@ public sealed class InlineQuizData
     public int AnsweredCount => Questions.Count(q => q.IsAnswered);
     public int CorrectCount => Questions.Count(q => q.IsAnswered && q.IsCorrect);
 
+    public void ShuffleChoicesBalanced()
+    {
+        var rng = Random.Shared;
+        var lastSlot = -1;
+        var pool = new List<int>();
+
+        foreach (var q in Questions)
+        {
+            if (q.Type != "mc" || q.Choices.Count != 4) continue;
+            var correctText = q.Choices[Math.Clamp(q.CorrectIndex, 0, 3)];
+            var distractors = q.Choices
+                .Where((_, idx) => idx != Math.Clamp(q.CorrectIndex, 0, 3))
+                .ToList();
+
+            // Shuffle distractors
+            for (var i = distractors.Count - 1; i > 0; i--)
+            {
+                var j = rng.Next(i + 1);
+                (distractors[i], distractors[j]) = (distractors[j], distractors[i]);
+            }
+
+            // Pick balanced target slot (A/B/C/D) avoiding back-to-back repeats
+            if (pool.Count == 0)
+            {
+                pool.AddRange(new[] { 0, 1, 2, 3 });
+                for (var i = pool.Count - 1; i > 0; i--)
+                {
+                    var j = rng.Next(i + 1);
+                    (pool[i], pool[j]) = (pool[j], pool[i]);
+                }
+            }
+
+            var pickIdx = pool.FindIndex(s => s != lastSlot);
+            if (pickIdx < 0) pickIdx = 0;
+            var targetSlot = pool[pickIdx];
+            pool.RemoveAt(pickIdx);
+            lastSlot = targetSlot;
+
+            var reordered = new List<string>(4);
+            var dIdx = 0;
+            for (var slot = 0; slot < 4; slot++)
+                reordered.Add(slot == targetSlot ? correctText : distractors[dIdx++]);
+
+            q.Choices = reordered;
+            q.CorrectIndex = targetSlot;
+            q.Answer = correctText;
+        }
+    }
+
     public void Reset()
     {
         CurrentIndex = 0;
@@ -53,6 +102,15 @@ public sealed class InlineQuizData
             q.IsCorrect = false;
             q.HintLevel = 0;
         }
+
+        // Re-shuffle question order + A/B/C/D on Retry
+        var rng = Random.Shared;
+        for (var i = Questions.Count - 1; i > 0; i--)
+        {
+            var j = rng.Next(i + 1);
+            (Questions[i], Questions[j]) = (Questions[j], Questions[i]);
+        }
+        ShuffleChoicesBalanced();
     }
 }
 
@@ -1577,12 +1635,14 @@ public sealed class StudyChatService
         }
 
         if (valid.Count == 0) return null;
-        return new InlineQuizData
+        var built = new InlineQuizData
         {
             Title = string.IsNullOrWhiteSpace(parsed.Title) ? Clamp(fallbackTopic, 52) : Clamp(parsed.Title, 64),
             Mode = mode,
             Questions = valid
         };
+        built.ShuffleChoicesBalanced();
+        return built;
     }
 
     private sealed class InlineQuizJson
