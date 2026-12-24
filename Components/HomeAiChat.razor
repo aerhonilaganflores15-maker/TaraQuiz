@@ -1,3 +1,6 @@
+@using System.Net
+@using System.Text
+@using System.Text.RegularExpressions
 @using Microsoft.EntityFrameworkCore
 @using Microsoft.Extensions.DependencyInjection
 @using global::TaraQuiz.Data
@@ -90,9 +93,18 @@
         }
         @{
             var mergedRecent = QuizEngine.GetRecentJobs(UserId, int.MaxValue)
-                .Select(j => new RecentChatEntry(j.CreatedUtc, j, null))
+                .Select(j =>
+                {
+                    var linked = _recentChats.FirstOrDefault(c => c.ChatId == $"job-{j.JobId}");
+                    var latest = linked is not null && linked.LastActivityUtc > j.CreatedUtc ? linked.LastActivityUtc : j.CreatedUtc;
+                    return new RecentChatEntry(latest, j, null, null);
+                })
                 .Concat(TutorSvc.GetRecentSessions(UserId)
-                    .Select(t => new RecentChatEntry(t.LastActivityUtc, null, t)))
+                    .Select(t => new RecentChatEntry(t.LastActivityUtc, null, t, null)))
+                .Concat(_recentChats
+                    .Where(c => !_pendingDeletedChatIds.Contains(c.ChatId) &&
+                                !c.ChatId.StartsWith("job-", StringComparison.Ordinal))
+                    .Select(c => new RecentChatEntry(c.LastActivityUtc, null, null, c)))
                 .OrderByDescending(x => x.ActivityUtc)
                 .ToList();
         }
@@ -426,6 +438,82 @@ else if (IsInlineStudioOpen)
                         }
                     </div>
                 </div>
+           }
+
+            @if (_liveJob is not null && string.Equals(Session.LinkedJobId, _liveJob.JobId, StringComparison.Ordinal) && (Session.Messages.Count > 0 || _sending))
+            {
+                <div class="hc-inline-chat-divider">
+                    <span>@(IsPh ? "Follow-up Chat sa TaraOwl" : "Follow-up Chat with TaraOwl")</span>
+                </div>
+                @foreach (var msg in Session.Messages)
+                {
+                    @if (msg.Role == "user")
+                    {
+                        <div class="hc-user-row">
+                            <div class="hc-user-bubble">@msg.Text</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="hc-owl-row">
+                            <TaraOwlMascot Pose="@MsgPose(msg)" Anim="none" Size="34" />
+                            <div class="hc-owl-col">
+                                <div class="hc-owl-name">@Tr("chat.name")</div>
+                                <div class="hc-owl-msg hc-md">@((MarkupString)FormatChatMarkdown(msg.Text))</div>
+                                @if (msg.Sources.Count > 0)
+                                {
+                                    <div class="hc-sources">
+                                        <span class="hc-sources-lbl">Sources:</span>
+                                        @foreach (var src in msg.Sources)
+                                        {
+                                            if (IsSafeHttpUrl(src.Url))
+                                            {
+                                                <a class="hc-source-link" href="@src.Url" target="_blank" rel="noopener noreferrer" title="@src.Title">@src.Domain</a>
+                                            }
+                                        }
+                                    </div>
+                                }
+                                @if (msg.Actions.Count > 0)
+                                {
+                                    <div class="hc-chat-choices">
+                                        @foreach (var act in msg.Actions)
+                                        {
+                                            <button type="button" class="hc-chip hc-action-chip" disabled="@_sending" @onclick="() => SendTextAsync(act.Prompt)">
+                                                @act.Label
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                @if (msg.Shortcuts.Count > 0)
+                                {
+                                    <div class="hc-chat-choices">
+                                        @foreach (var s in msg.Shortcuts)
+                                        {
+                                            if (s.IsDownload)
+                                            {
+                                                <a class="hc-chip" href="@s.Href" download data-enhance-nav="false">@s.Label</a>
+                                            }
+                                            else
+                                            {
+                                                <a class="hc-chip" href="@s.Href">@s.Label</a>
+                                            }
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+                @if (_sending)
+                {
+                    <div class="hc-owl-row">
+                        <TaraOwlMascot Pose="think" Anim="think" Size="34" />
+                        <div class="hc-owl-col">
+                            <div class="hc-owl-name">@Tr("chat.name")</div>
+                            <div class="hc-owl-msg">@Tr("chat.thinking")</div>
+                        </div>
+                    </div>
+                }
             }
         </div>
 
@@ -452,8 +540,15 @@ else
                 <TaraIcon Name="chevron-left" Size="16" />
                 <span>Home</span>
             </button>
-            <b class="hc-studio-title">@Tr("chat.name")</b>
+            <b class="hc-studio-title">@(string.IsNullOrWhiteSpace(Session.SubjectContext) ? Tr("chat.name") : $"{Tr("chat.name")} · {Session.SubjectContext}")</b>
             <div class="hc-studio-actions">
+                @if (!string.IsNullOrWhiteSpace(Session.LinkedJobId))
+                {
+                    <button type="button" class="hc-back-btn" @onclick="BackToLinkedJobAsync">
+                        <TaraIcon Name="list" Size="14" />
+                        <span>@(IsPh ? "Quiz Path" : "Quiz Path")</span>
+                    </button>
+                }
                 <button type="button" class="hc-back-btn" @onclick="ClearChat">
                     <TaraIcon Name="plus" Size="14" />
                     <span>@Tr("chat.clear")</span>
@@ -479,13 +574,41 @@ else
                         <TaraOwlMascot Pose="@MsgPose(msg)" Anim="none" Size="34" />
                         <div class="hc-owl-col">
                             <div class="hc-owl-name">@Tr("chat.name")</div>
-                            <div class="hc-owl-msg">@msg.Text</div>
+                            <div class="hc-owl-msg hc-md">@((MarkupString)FormatChatMarkdown(msg.Text))</div>
+                            @if (msg.Sources.Count > 0)
+                            {
+                                <div class="hc-sources">
+                                    <span class="hc-sources-lbl">@(IsPh ? "Sources:" : "Sources:")</span>
+                                    @foreach (var src in msg.Sources)
+                                    {
+                                        if (IsSafeHttpUrl(src.Url))
+                                        {
+                                            <a class="hc-source-link" href="@src.Url" target="_blank" rel="noopener noreferrer" title="@src.Title">@src.Domain</a>
+                                        }
+                                    }
+                                </div>
+                            }
+                            @if (msg.Actions.Count > 0)
+                            {
+                                <div class="hc-chat-choices">
+                                    @foreach (var act in msg.Actions)
+                                    {
+                                        <button type="button" class="hc-chip hc-action-chip" disabled="@_sending" @onclick="() => SendTextAsync(act.Prompt)">
+                                            @act.Label
+                                        </button>
+                                    }
+                                </div>
+                            }
+                            @if (msg.InlineQuiz is { Questions.Count: > 0 } qzMain)
+                            {
+                                @RenderInlineQuiz(qzMain)
+                            }
                             @if (msg.AskQuizFormat)
                             {
                                 <div class="hc-chat-choices">
                                     <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseMcAsync">Multiple Choice</button>
                                     <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseIdAsync">Identification</button>
-                                    <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseBothAsync">Mixed</button>
+                                    <button type="button" class="hc-chip" disabled="@_sending" @onclick="ChooseBothAsync">70/30 Mixed</button>
                                 </div>
                             }
                             @if (msg.AskReviewerDepth)
@@ -496,8 +619,8 @@ else
                                 </div>
                             }
                             @if (msg.Shortcuts.Count > 0)
-                            {
-                                <div class="hc-chat-choices">
+                                {
+                                    <div class="hc-chat-choices">
                                     @foreach (var s in msg.Shortcuts)
                                     {
                                         if (s.IsDownload)
@@ -659,6 +782,54 @@ else
         display: grid; place-items: center;
     }
     .hc-recent-ico.tutor { background: var(--tz-ok-soft); color: var(--tz-ok); }
+    .hc-recent-ico.owl { background: color-mix(in srgb, #E2A164 16%, transparent); color: #E2A164; }
+    .hc-md { display: flex; flex-direction: column; gap: 8px; }
+    .hc-md p { margin: 0; line-height: 1.55; }
+    .hc-md h4 { margin: 4px 0 0; font-size: 0.94rem; font-weight: 800; color: var(--tz-ink); }
+    .hc-md ul, .hc-md ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+    .hc-md li { line-height: 1.48; }
+    .hc-inline-code { padding: 1px 6px; border-radius: 6px; background: var(--tz-surface-2); border: 1px solid var(--tz-line); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.85em; }
+    .hc-md-code { margin: 2px 0; padding: 12px 14px; border-radius: 12px; background: #141414; border: 1px solid var(--tz-line-strong); overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.84rem; line-height: 1.48; color: #f1f5f9; }
+    .hc-md-code code { font-family: inherit; }
+    .hc-md-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--tz-line-strong); border-radius: 12px; background: var(--tz-surface); }
+    .hc-md-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    .hc-md-table th, .hc-md-table td { padding: 8px 11px; border-bottom: 1px solid var(--tz-line); text-align: left; vertical-align: top; line-height: 1.4; }
+    .hc-md-table th { background: var(--tz-surface-2); font-weight: 800; color: var(--tz-ink); }
+    .hc-md-table tr:last-child td { border-bottom: 0; }
+    .hc-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: -2px; }
+    .hc-sources-lbl { font-size: 0.74rem; font-weight: 700; color: var(--tz-muted); }
+    .hc-source-link { font-size: 0.74rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--tz-line-strong); background: var(--tz-surface); color: var(--tz-main) !important; text-decoration: none; }
+    .hc-source-link:hover { border-color: var(--tz-main); }
+    .hc-action-chip { background: var(--tz-surface-2); border-color: var(--tz-line-strong); }
+    .hc-inline-chat-divider { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; color: var(--tz-muted); font-size: 0.76rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+    .hc-inline-chat-divider::before, .hc-inline-chat-divider::after { content: ""; flex: 1; height: 1px; background: var(--tz-line); }
+    .hc-iq { width: 100%; max-width: 600px; border: 1px solid var(--tz-line-strong); border-radius: 16px; background: var(--tz-surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+    .hc-iq-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .hc-iq-title { font-size: 0.92rem; font-weight: 800; color: var(--tz-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hc-iq-meta { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; font-size: 0.74rem; font-weight: 700; color: var(--tz-muted); }
+    .hc-iq-badge { padding: 2px 8px; border-radius: 99px; background: var(--tz-mint-soft); color: var(--tz-main); font-size: 0.72rem; font-weight: 800; }
+    .hc-iq-bar { height: 5px; border-radius: 99px; background: var(--tz-surface-2); overflow: hidden; }
+    .hc-iq-fill { height: 100%; background: var(--tz-main); transition: width 0.22s ease; }
+    .hc-iq-stem { font-size: 0.96rem; font-weight: 700; line-height: 1.45; color: var(--tz-ink); }
+    .hc-iq-opts { display: flex; flex-direction: column; gap: 7px; }
+    .hc-iq-opt { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; font-size: 0.9rem; font-weight: 600; color: var(--tz-ink); background: var(--tz-surface-2); border: 1px solid var(--tz-line-strong); border-radius: 11px; padding: 9px 12px; cursor: pointer; transition: border-color 0.14s, background-color 0.14s; }
+    .hc-iq-opt:hover:not(:disabled) { border-color: var(--tz-main); }
+    .hc-iq-opt.ok { border-color: var(--tz-ok); background: var(--tz-ok-soft); color: var(--tz-ink); }
+    .hc-iq-opt.bad { border-color: var(--tz-danger); background: var(--tz-danger-soft); color: var(--tz-ink); }
+    .hc-iq-letter { width: 22px; height: 22px; border-radius: 7px; background: var(--tz-surface); border: 1px solid var(--tz-line-strong); display: grid; place-items: center; font-size: 0.76rem; font-weight: 800; flex-shrink: 0; }
+    .hc-iq-id-form { display: flex; gap: 8px; }
+    .hc-iq-id-input { flex: 1; min-width: 0; height: 38px; border-radius: 10px; border: 1px solid var(--tz-line-strong); background: var(--tz-surface-2); color: var(--tz-ink); padding: 0 12px; font: inherit; font-size: 0.9rem; outline: 0; }
+    .hc-iq-id-input:focus { border-color: var(--tz-main); }
+    .hc-iq-clue { padding: 8px 11px; border-radius: 10px; border: 1px dashed var(--tz-line-strong); background: var(--tz-surface-2); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.88rem; letter-spacing: 0.08em; color: var(--tz-main); font-weight: 700; }
+    .hc-iq-exp { padding: 9px 12px; border-radius: 10px; font-size: 0.84rem; line-height: 1.45; border: 1px solid var(--tz-line); background: var(--tz-surface-2); color: var(--tz-ink); }
+    .hc-iq-exp.ok { border-color: var(--tz-ok); }
+    .hc-iq-exp.bad { border-color: var(--tz-danger); }
+    .hc-iq-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .hc-iq-btn { height: 34px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--tz-line-strong); background: var(--tz-surface-2); color: var(--tz-ink); font: inherit; font-size: 0.82rem; font-weight: 800; cursor: pointer; }
+    .hc-iq-btn.primary { background: var(--tz-main); border-color: var(--tz-main); color: #F4FBFA; }
+    .hc-iq-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .hc-iq-done { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0; }
+    .hc-iq-score { font-size: 1.7rem; font-weight: 900; color: var(--tz-main); }
     .hc-recent-meta { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
     .hc-recent-meta b { font-size: 0.86rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .hc-recent-meta small { font-size: 0.74rem; color: var(--tz-muted); font-weight: 600; }
@@ -761,6 +932,9 @@ else
     private string? _pendingJsAction;
     private string _lastHandledUri = "";
     private bool _showAllRecent;
+    private List<StudyChatThreadSummary> _recentChats = new();
+    private readonly HashSet<string> _pendingDeletedChatIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _inlineIdDrafts = new(StringComparer.Ordinal);
 
     private readonly string _fileInputId = $"tq-file-{Guid.NewGuid():N}";
     private string _input = "";
@@ -821,6 +995,12 @@ else
         await LoadUserSubjectsAsync();
         await QuizEngine.GetRecentJobsAsync(UserId, int.MaxValue);
         await TutorSvc.GetRecentSessionsAsync(UserId);
+        await RefreshRecentChatsAsync();
+    }
+
+    private async Task RefreshRecentChatsAsync()
+    {
+        _recentChats = await Chat.GetRecentThreadsAsync(UserId);
     }
     
     private void OnEngineJobChanged(string uid)
@@ -897,10 +1077,18 @@ else
                 Nav.NavigateTo("/home", replace: true);
             }
         }
-        if (Session.IsHomeExpanded && (_shouldScroll || firstRender))
+        if (_shouldScroll || firstRender)
         {
-            _shouldScroll = false;
-            try { await JS.InvokeVoidAsync("tqScrollChat", "tq-chat-scroll"); } catch { }
+            if (Session.IsHomeExpanded)
+            {
+                _shouldScroll = false;
+                try { await JS.InvokeVoidAsync("tqScrollChat", "tq-chat-scroll"); } catch { }
+            }
+            else if (IsInlineStudioOpen && _liveJob is not null && Session.Messages.Count > 0)
+            {
+                _shouldScroll = false;
+                try { await JS.InvokeVoidAsync("tqScrollChat", "hc-studio-scroll"); } catch { }
+            }
         }
     }
 
@@ -1034,6 +1222,8 @@ else
         _attachmentMeta = job.TotalTopics > 0 ? $"{job.TotalTopics} topics" : "Generating…";
         _generating = job.Status == "running";
         _inlineError = job.Status == "failed" ? job.Error : null;
+        await Chat.OpenOrCreateThreadForJobAsync(UserId, jobId, job.SubjectName);
+        if (Session.Messages.Count > 0) _shouldScroll = true;
         StateHasChanged();
 
         if (!_generating) return;
@@ -1154,9 +1344,27 @@ else
     {
         var q = _followUp.Trim();
         if (string.IsNullOrEmpty(q)) return;
+        var studioCtx = StudioTitle;
+        var activeJobId = _liveJob?.JobId;
         _followUp = "";
+        if (!string.IsNullOrWhiteSpace(activeJobId))
+        {
+            if (!string.Equals(Session.LinkedJobId, activeJobId, StringComparison.Ordinal))
+                await Chat.OpenOrCreateThreadForJobAsync(UserId, activeJobId, studioCtx);
+            await SendTextAsync(q);
+            return;
+        }
+        Chat.StartNewThread(subjectContext: studioCtx);
         CloseInlineStudio();
-        await SendTextAsync($"Regarding {StudioTitle}: {q}");
+        await SendTextAsync(q);
+    }
+
+    private async Task BackToLinkedJobAsync()
+    {
+        var jid = Session.LinkedJobId;
+        if (string.IsNullOrWhiteSpace(jid)) return;
+        Session.SetHomeExpanded(false);
+        await OpenRecentJobAsync(jid);
     }
 
     private void ClearAttachment()
@@ -1174,7 +1382,11 @@ else
         _generating = false;
     }
 
-    private sealed record RecentChatEntry(DateTime ActivityUtc, UniversalQuizJob? Job, TaraTutorSession? Tutor);
+    private sealed record RecentChatEntry(
+        DateTime ActivityUtc,
+        UniversalQuizJob? Job,
+        TaraTutorSession? Tutor,
+        StudyChatThreadSummary? OwlChat);
 
     private RenderFragment RenderRecentItem(RecentChatEntry entry) => __builder =>
     {
@@ -1189,10 +1401,14 @@ else
                     </span>
                     <div class="hc-recent-meta">
                         <b>@rj.SubjectName</b>
+                        @{
+                            var linkedChat = _recentChats.FirstOrDefault(c => c.ChatId == $"job-{rj.JobId}");
+                            var msgBadge = linkedChat is { MessageCount: > 0 } ? $" · {linkedChat.MessageCount} msgs" : "";
+                        }
                         <small>
-                            @(isRun
-                                ? $"Generating {rj.CompletedTopics}/{(rj.TotalTopics > 0 ? rj.TotalTopics : rj.CompletedTopics)}…"
-                                : $"{rj.CompletedTopics} topics · {rj.TotalQuestionsCreated} Qs · {RelTime(rj.CreatedUtc)}")
+                            @(isRun 
+                                ? $"Generating {rj.CompletedTopics}/{(rj.TotalTopics > 0 ? rj.TotalTopics : rj.CompletedTopics)}…" 
+                                : $"{rj.CompletedTopics} topics · {rj.TotalQuestionsCreated} Qs{msgBadge} · {RelTime(entry.ActivityUtc)}")
                         </small>
                     </div>
                 </button>
@@ -1227,7 +1443,62 @@ else
                 </button>
             </div>
         }
+        else if (entry.OwlChat is { } rc)
+        {
+            <div class="hc-recent-item">
+                <button type="button" class="hc-recent-card owl" @onclick="() => OpenRecentOwlChatAsync(rc)">
+                    <span class="hc-recent-ico owl">
+                        <TaraIcon Name="sparkles" Size="16" />
+                    </span>
+                    <div class="hc-recent-meta">
+                        <b>@rc.Title</b>
+                        <small>@rc.MessageCount msgs · @RelTime(rc.LastActivityUtc)</small>
+                    </div>
+                </button>
+                <button type="button"
+                        class="hc-recent-del"
+                        title="Delete chat"
+                        aria-label="Delete chat"
+                        @onclick="() => DeleteRecentOwlChat(rc)">
+                    <TaraIcon Name="trash" Size="14" />
+                </button>
+            </div>
+        }
     };
+
+    private async Task OpenRecentOwlChatAsync(StudyChatThreadSummary rc)
+    {
+        var opened = await Chat.OpenThreadAsync(UserId, rc.ChatId);
+        if (!opened) return;
+        Session.SetHomeExpanded(true);
+        _shouldScroll = true;
+        await RefreshRecentChatsAsync();
+        StateHasChanged();
+    }
+
+    private void DeleteRecentOwlChat(StudyChatThreadSummary rc)
+    {
+        if (string.IsNullOrWhiteSpace(UserId)) return;
+        _pendingDeletedChatIds.Add(rc.ChatId);
+        UndoSvc.Queue(
+            UserId,
+            rc.Title,
+            commitAsync: async () =>
+            {
+                await Chat.DeleteThreadAsync(UserId, rc.ChatId);
+                _pendingDeletedChatIds.Remove(rc.ChatId);
+                await InvokeAsync(async () =>
+                {
+                    await RefreshRecentChatsAsync();
+                    StateHasChanged();
+                });
+            },
+            onUndoAsync: () =>
+            {
+                _pendingDeletedChatIds.Remove(rc.ChatId);
+                return InvokeAsync(StateHasChanged);
+            });
+    }
 
     private async Task OpenRecentTutorAsync(TaraTutorSession rt)
     {
@@ -1266,7 +1537,11 @@ else
         UndoSvc.Queue(
             UserId,
             job.SubjectName,
-            commitAsync: () => QuizEngine.DeleteJobAsync(UserId, job.JobId),
+            commitAsync: async () =>
+            {
+                await QuizEngine.DeleteJobAsync(UserId, job.JobId);
+                await Chat.DeleteThreadAsync(UserId, $"job-{job.JobId}");
+            },
             onUndoAsync: () =>
             {
                 QuizEngine.RestoreJobInMemory(job);
@@ -1278,7 +1553,10 @@ else
     {
         _pasteMode = false;
         _lastJobParam = null;
+        if (!string.IsNullOrWhiteSpace(Session.LinkedJobId))
+            Chat.StartNewThread();
         ClearAttachment();
+        _ = RefreshRecentChatsAsync();
         if (Nav.Uri.Contains("job=", StringComparison.OrdinalIgnoreCase))
             Nav.NavigateTo("/home", replace: true);
     }
@@ -1311,12 +1589,13 @@ else
     private Task ChooseBothAsync() => ChooseFormatAsync("both");
     private Task ChooseConciseAsync() => ChooseReviewerDepthAsync("concise");
     private Task ChooseDetailedAsync() => ChooseReviewerDepthAsync("detailed");
-    private void ClearChat() { Session.Clear(); _shouldScroll = true; }
+    private void ClearChat() { Chat.StartNewThread(); _shouldScroll = true; }
 
     private async Task SendTextAsync(string prompt)
     {
         var q = prompt.Trim();
-        Session.SetHomeExpanded(true);
+        if (!IsInlineStudioOpen)
+            Session.SetHomeExpanded(true);
         if (string.IsNullOrEmpty(q) || _sending) return;
         _input = "";
         _sending = true;
@@ -1326,6 +1605,7 @@ else
         {
             await Chat.SendMessageAsync(UserId, IsAuthenticated, Lang, q);
             await RefreshUsageAsync();
+            await RefreshRecentChatsAsync();
         }
         finally
         {
@@ -1335,13 +1615,332 @@ else
         }
     }
 
+    private static bool IsSafeHttpUrl(string? url) =>
+        !string.IsNullOrWhiteSpace(url) &&
+        Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u) &&
+        (u.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) ||
+         u.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase));
+
+    private static string FormatInlineMd(string text)
+    {
+        var enc = WebUtility.HtmlEncode(text ?? "");
+        enc = Regex.Replace(enc, @"&lt;br\s*/?&gt;", "<br/>", RegexOptions.IgnoreCase);
+        enc = Regex.Replace(enc, @"`([^`\r\n]+)`", "<code class=\"hc-inline-code\">$1</code>");
+        enc = Regex.Replace(enc, @"\*\*([^*\r\n]+?)\*\*", "<strong>$1</strong>");
+        enc = Regex.Replace(enc, @"(?<!\*)\*([^*\r\n]+?)\*(?!\*)", "<em>$1</em>");
+        return enc;
+    }
+
+    private static string FormatChatMarkdown(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+
+        var codeBlocks = new List<string>();
+        var text = Regex.Replace(raw.Replace("\r\n", "\n"), @"```[a-zA-Z0-9_+-]*\n([\s\S]*?)```", m =>
+        {
+            var idx = codeBlocks.Count;
+            var body = WebUtility.HtmlEncode(m.Groups[1].Value.TrimEnd('\n'));
+            codeBlocks.Add($"<pre class=\"hc-md-code\"><code>{body}</code></pre>");
+            return $"\n@@CODEBLOCK_{idx}@@\n";
+        });
+
+        var lines = text.Split('\n');
+        var sb = new StringBuilder();
+        var i = 0;
+
+        static bool IsTableSep(string s)
+        {
+            var t = s.Trim().Trim('|').Trim();
+            return t.Length > 0 && Regex.IsMatch(t, @"^[\s|:-]+$") && t.Contains('-');
+        }
+
+        static string[] SplitTableRow(string s) =>
+            s.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray();
+
+        while (i < lines.Length)
+        {
+            var line = lines[i].Trim();
+            if (line.Length == 0) { i++; continue; }
+
+            var cbMatch = Regex.Match(line, @"^@@CODEBLOCK_(\d+)@@$");
+            if (cbMatch.Success && int.TryParse(cbMatch.Groups[1].Value, out var cbIdx) && cbIdx < codeBlocks.Count)
+            {
+                sb.Append(codeBlocks[cbIdx]);
+                i++;
+                continue;
+            }
+
+            // Markdown table
+            if (line.Contains('|') && i + 1 < lines.Length && IsTableSep(lines[i + 1]))
+            {
+                var headers = SplitTableRow(line);
+                sb.Append("<div class=\"hc-md-table-wrap\"><table class=\"hc-md-table\"><thead><tr>");
+                foreach (var h in headers) sb.Append($"<th>{FormatInlineMd(h)}</th>");
+                sb.Append("</tr></thead><tbody>");
+                i += 2;
+                while (i < lines.Length && lines[i].Trim().Contains('|') && !lines[i].Trim().StartsWith("@@CODEBLOCK_"))
+                {
+                    var cells = SplitTableRow(lines[i]);
+                    sb.Append("<tr>");
+                    for (var c = 0; c < headers.Length; c++)
+                        sb.Append($"<td>{FormatInlineMd(c < cells.Length ? cells[c] : "")}</td>");
+                    sb.Append("</tr>");
+                    i++;
+                }
+                sb.Append("</tbody></table></div>");
+                continue;
+            }
+
+            // Heading
+            var hMatch = Regex.Match(line, @"^#{1,4}\s+(.+)$");
+            if (hMatch.Success)
+            {
+                sb.Append($"<h4>{FormatInlineMd(hMatch.Groups[1].Value)}</h4>");
+                i++;
+                continue;
+            }
+
+            // Unordered list
+            if (Regex.IsMatch(line, @"^[-*]\s+"))
+            {
+                sb.Append("<ul>");
+                while (i < lines.Length && Regex.IsMatch(lines[i].Trim(), @"^[-*]\s+"))
+                {
+                    sb.Append($"<li>{FormatInlineMd(Regex.Replace(lines[i].Trim(), @"^[-*]\s+", ""))}</li>");
+                    i++;
+                }
+                sb.Append("</ul>");
+                continue;
+            }
+
+            // Ordered list
+            if (Regex.IsMatch(line, @"^\d+[.)]\s+"))
+            {
+                sb.Append("<ol>");
+                while (i < lines.Length && Regex.IsMatch(lines[i].Trim(), @"^\d+[.)]\s+"))
+                {
+                    sb.Append($"<li>{FormatInlineMd(Regex.Replace(lines[i].Trim(), @"^\d+[.)]\s+", ""))}</li>");
+                    i++;
+                }
+                sb.Append("</ol>");
+                continue;
+            }
+
+            // Paragraph
+            var pLines = new List<string>();
+            while (i < lines.Length)
+            {
+                var pl = lines[i].Trim();
+                if (pl.Length == 0 || pl.StartsWith("@@CODEBLOCK_") || Regex.IsMatch(pl, @"^#{1,4}\s+") ||
+                    Regex.IsMatch(pl, @"^[-*]\s+") || Regex.IsMatch(pl, @"^\d+[.)]\s+") ||
+                    (pl.Contains('|') && i + 1 < lines.Length && IsTableSep(lines[i + 1])))
+                    break;
+                pLines.Add(FormatInlineMd(pl));
+                i++;
+            }
+            sb.Append($"<p>{string.Join("<br/>", pLines)}</p>");
+        }
+
+        return sb.ToString();
+    }
+
     private async Task ChooseFormatAsync(string mode)
     {
         if (_sending) return;
         _sending = true; _shouldScroll = true; StateHasChanged();
-        try { await Chat.SelectQuizFormatAsync(UserId, IsAuthenticated, Lang, mode); await RefreshUsageAsync(); }
+        try
+        {
+            await Chat.SelectQuizFormatAsync(UserId, IsAuthenticated, Lang, mode);
+            await RefreshUsageAsync();
+            await RefreshRecentChatsAsync();
+        }
         finally { _sending = false; _shouldScroll = true; StateHasChanged(); }
     }
+
+    private string GetInlineDraft(string quizId) =>
+        _inlineIdDrafts.TryGetValue(quizId, out var v) ? v : "";
+
+    private void SetInlineDraft(string quizId, string val) =>
+        _inlineIdDrafts[quizId] = val;
+
+    private async Task SelectInlineMcAsync(InlineQuizData qz, int choiceIndex)
+    {
+        if (qz.CurrentIndex >= qz.Questions.Count) return;
+        var q = qz.Questions[qz.CurrentIndex];
+        if (q.IsAnswered || q.Type != "mc") return;
+        q.SelectedIndex = choiceIndex;
+        q.IsAnswered = true;
+        q.IsCorrect = choiceIndex == q.CorrectIndex;
+        StateHasChanged();
+        await Chat.PersistActiveSessionAsync(UserId);
+    }
+
+    private async Task SubmitInlineIdAsync(InlineQuizData qz)
+    {
+        if (qz.CurrentIndex >= qz.Questions.Count) return;
+        var q = qz.Questions[qz.CurrentIndex];
+        if (q.IsAnswered || q.Type != "id") return;
+        var raw = GetInlineDraft(qz.Id).Trim();
+        if (raw.Length == 0) return;
+
+        static string Norm(string s) =>
+            Regex.Replace((s ?? "").Trim().ToLowerInvariant(), @"[\.\!\?,""'`]+$", "").Trim();
+
+        var nUser = Norm(raw);
+        var ok = nUser == Norm(q.Answer) || q.Alternatives.Any(a => Norm(a) == nUser);
+        q.TypedAnswer = raw;
+        q.IsAnswered = true;
+        q.IsCorrect = ok;
+        _inlineIdDrafts[qz.Id] = "";
+        StateHasChanged();
+        await Chat.PersistActiveSessionAsync(UserId);
+    }
+
+    private void RevealInlineHint(InlineQuizData qz)
+    {
+        if (qz.CurrentIndex >= qz.Questions.Count) return;
+        var q = qz.Questions[qz.CurrentIndex];
+        if (q.IsAnswered || q.Type != "id") return;
+        q.HintLevel = Math.Min(2, q.HintLevel + 1);
+    }
+
+    private static string BuildInlineClue(string answer, int level)
+    {
+        var words = (answer ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return string.Join("   ", words.Select(w =>
+        {
+            if (w.Length <= 1) return w;
+            var keep = level >= 2 ? Math.Max(1, (int)Math.Ceiling(w.Length / 2.0)) : 1;
+            return w[..keep] + new string('_', Math.Max(1, w.Length - keep));
+        }));
+    }
+
+    private async Task NextInlineQuestionAsync(InlineQuizData qz)
+    {
+        if (qz.CurrentIndex + 1 < qz.Questions.Count)
+            qz.CurrentIndex++;
+        else
+            qz.ShowResults = true;
+        _inlineIdDrafts[qz.Id] = "";
+        StateHasChanged();
+        await Chat.PersistActiveSessionAsync(UserId);
+    }
+
+    private async Task RetryInlineQuizAsync(InlineQuizData qz)
+    {
+        qz.Reset();
+        _inlineIdDrafts[qz.Id] = "";
+        StateHasChanged();
+        await Chat.PersistActiveSessionAsync(UserId);
+    }
+
+    private RenderFragment RenderInlineQuiz(InlineQuizData qz) => __builder =>
+    {
+        var total = qz.Questions.Count;
+        var modeLbl = qz.Mode switch
+        {
+            "multiple_choice" => "MC",
+            "identification" => "ID",
+            _ => "70/30"
+        };
+        var pct = qz.ShowResults ? 100 : (int)Math.Round(((qz.CurrentIndex + (qz.Questions[qz.CurrentIndex].IsAnswered ? 1 : 0)) * 100.0) / Math.Max(1, total));
+        <div class="hc-iq">
+            <div class="hc-iq-head">
+                <span class="hc-iq-title">@qz.Title</span>
+                <div class="hc-iq-meta">
+                    <span class="hc-iq-badge">@modeLbl</span>
+                    <span class="tz-num">@qz.CorrectCount/@qz.AnsweredCount</span>
+                </div>
+            </div>
+            <div class="hc-iq-bar"><div class="hc-iq-fill" style="width:@(pct)%"></div></div>
+
+            @if (qz.ShowResults)
+            {
+                var scorePct = (int)Math.Round((qz.CorrectCount * 100.0) / Math.Max(1, total));
+                <div class="hc-iq-done">
+                    <div class="hc-iq-score tz-num">@qz.CorrectCount / @total</div>
+                    <small style="color:var(--tz-muted);font-weight:700;">@scorePct% accuracy</small>
+                    <button type="button" class="hc-iq-btn primary" @onclick="() => RetryInlineQuizAsync(qz)">
+                        @(IsPh ? "Ulitin ang Quiz" : "Retry Quiz")
+                    </button>
+                </div>
+            }
+            else
+            {
+                var q = qz.Questions[Math.Clamp(qz.CurrentIndex, 0, total - 1)];
+                <div class="hc-iq-meta" style="justify-content:space-between;">
+                    <span class="tz-num">@($"Question {qz.CurrentIndex + 1} of {total}")</span>
+                    <span>@(q.Type == "id" ? "Identification" : "Multiple Choice")</span>
+                </div>
+                <div class="hc-iq-stem">@q.Question</div>
+
+                @if (q.Type == "mc")
+                {
+                    <div class="hc-iq-opts">
+                        @for (var i = 0; i < q.Choices.Count; i++)
+                        {
+                            var oi = i;
+                            var cls = "hc-iq-opt";
+                            if (q.IsAnswered)
+                            {
+                                if (oi == q.CorrectIndex) cls += " ok";
+                                else if (oi == q.SelectedIndex) cls += " bad";
+                            }
+                            <button type="button" class="@cls" disabled="@q.IsAnswered" @onclick="() => SelectInlineMcAsync(qz, oi)">
+                                <span class="hc-iq-letter">@((char)('A' + oi))</span>
+                                <span>@q.Choices[oi]</span>
+                            </button>
+                        }
+                    </div>
+                }
+                else
+                {
+                    if (q.HintLevel > 0 && !q.IsAnswered)
+                    {
+                        <div class="hc-iq-clue">@BuildInlineClue(q.Answer, q.HintLevel)</div>
+                    }
+                    if (!q.IsAnswered)
+                    {
+                        <form class="hc-iq-id-form" @onsubmit="() => SubmitInlineIdAsync(qz)">
+                            <input class="hc-iq-id-input"
+                                   value="@GetInlineDraft(qz.Id)"
+                                   @oninput="e => SetInlineDraft(qz.Id, e.Value?.ToString() ?? string.Empty)"
+                                   placeholder="@(IsPh ? "I-type ang sagot (1-2 words)..." : "Type your answer (1-2 words)...")" />
+                            <button type="submit" class="hc-iq-btn primary">@(IsPh ? "Check" : "Check")</button>
+                        </form>
+                    }
+                }
+
+                @if (q.IsAnswered)
+                {
+                    <div class="hc-iq-exp @(q.IsCorrect ? "ok" : "bad")">
+                        <b>@(q.IsCorrect ? (IsPh ? "Tama!" : "Correct!") : (IsPh ? $"Mali — tamang sagot: {q.Answer}" : $"Not quite — answer: {q.Answer}"))</b>
+                        @if (!string.IsNullOrWhiteSpace(q.Explanation))
+                        {
+                            <div>@q.Explanation</div>
+                        }
+                    </div>
+                }
+
+                <div class="hc-iq-foot">
+                    <div>
+                        @if (q.Type == "id" && !q.IsAnswered)
+                        {
+                            <button type="button" class="hc-iq-btn" disabled="@(q.HintLevel >= 2)" @onclick="() => RevealInlineHint(qz)">
+                                @(q.HintLevel == 0 ? "Hint (1)" : "Hint (2)")
+                            </button>
+                        }
+                    </div>
+                    @if (q.IsAnswered)
+                    {
+                        <button type="button" class="hc-iq-btn primary" @onclick="() => NextInlineQuestionAsync(qz)">
+                            @(qz.CurrentIndex + 1 < total ? (IsPh ? "Next →" : "Next →") : (IsPh ? "See Score" : "See Score"))
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    };
 
     private async Task ChooseReviewerDepthAsync(string depth)
     {
@@ -1351,9 +1950,10 @@ else
         finally { _sending = false; _shouldScroll = true; StateHasChanged(); }
     }
 
-    private void CloseExpanded()
+    private async Task CloseExpanded()
     {
         Session.SetHomeExpanded(false);
+        await RefreshRecentChatsAsync();
         if (Nav.Uri.Contains("chat=1", StringComparison.OrdinalIgnoreCase))
             Nav.NavigateTo("/home", replace: true);
     }

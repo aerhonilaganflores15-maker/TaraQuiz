@@ -48,7 +48,7 @@ public sealed class GuestCleanupService : BackgroundService
             using var scope = _scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var removed = await db.AiJobs
-                .Where(j => (j.Provider == "taraquiz-chat" || j.Provider == "taraquiz-tutor") && j.CreatedAt < cutoff)
+                .Where(j => (j.Provider == "taraquiz-chat" || j.Provider == "taraquiz-tutor" || j.Provider == "taraquiz-owlchat") && j.CreatedAt < cutoff)
                 .ExecuteDeleteAsync(ct);
             if (removed > 0)
                 _logger.LogInformation("GuestCleanupService removed {Count} expired recent chat(s) (>7d idle).", removed);

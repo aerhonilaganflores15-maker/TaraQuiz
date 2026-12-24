@@ -61,7 +61,9 @@ builder.Services.AddScoped<ProgressService>();
 // AI quiz generation & multi-provider fallback (Batch 4A)
 builder.Services.Configure<AiSettings>(builder.Configuration.GetSection("Ai"));
 builder.Services.AddHttpClient("AiProvider", c => c.Timeout = TimeSpan.FromSeconds(45));
+builder.Services.AddHttpClient("WebSearch", c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<AiProviderRouter>();
+builder.Services.AddSingleton<WebSearchService>();
 builder.Services.AddScoped<AiQuizGeneratorService>();
 builder.Services.AddScoped<StudyChatSession>();
 builder.Services.AddScoped<StudyChatService>();

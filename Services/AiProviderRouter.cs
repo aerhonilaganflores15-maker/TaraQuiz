@@ -24,6 +24,7 @@ public sealed class AiSettings
     public int MinQuestionsPerBatch { get; set; } = 10;
     public int MaxQuestionsPerBatch { get; set; } = 20;
     public int CooldownMinutes { get; set; } = 5;
+    public string WebSearchApiKey { get; set; } = "";
     public List<AiProviderConfig> Providers { get; set; } = new();
 }
 
