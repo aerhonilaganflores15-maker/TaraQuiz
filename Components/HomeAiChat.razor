@@ -1072,7 +1072,7 @@ else
             OpenPasteStudio();
         else if (string.Equals(action, "upload", StringComparison.OrdinalIgnoreCase))
             _pendingJsAction = "upload";
-        else if (string.Equals(focus, "command", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(focus, "command", StringComparison.OrdinalIgnoreCase) || string.Equals(focus, "1", StringComparison.OrdinalIgnoreCase))
             _pendingJsAction = "focus";
     }
 
@@ -1862,7 +1862,8 @@ else
             "identification" => "ID",
             _ => "70/30"
         };
-        var pct = qz.ShowResults ? 100 : (int)Math.Round(((qz.CurrentIndex + (qz.Questions[qz.CurrentIndex].IsAnswered ? 1 : 0)) * 100.0) / Math.Max(1, total));
+        var safeIdx = Math.Clamp(qz.CurrentIndex, 0, Math.Max(0, total - 1));
+        var pct = qz.ShowResults ? 100 : (int)Math.Round(((safeIdx + (total > 0 && qz.Questions[safeIdx].IsAnswered ? 1 : 0)) * 100.0) / Math.Max(1, total));
         <div class="hc-iq">
             <div class="hc-iq-head">
                 <span class="hc-iq-title">@qz.Title</span>

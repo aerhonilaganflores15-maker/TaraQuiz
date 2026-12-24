@@ -73,6 +73,8 @@ public sealed class StudyReminderService : BackgroundService
                     u.TimeZone,
                     u.LastReminderSentUtc
                 })
+                .OrderBy(u => u.LastReminderSentUtc)
+                .ThenBy(u => u.Id)
                 .Take(100)
                 .ToListAsync(ct);
 

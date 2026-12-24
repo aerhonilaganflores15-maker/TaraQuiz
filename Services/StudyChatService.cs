@@ -232,7 +232,6 @@ public sealed class StudyChatService
     };
 
     private readonly AiProviderRouter _router;
-    private readonly AiQuizGeneratorService _generator;
     private readonly QuizService _quizzes;
     private readonly ReviewerExportService _reviewers;
     private readonly IOptionsMonitor<AiSettings> _options;
@@ -242,7 +241,6 @@ public sealed class StudyChatService
 
     public StudyChatService(
         AiProviderRouter router,
-        AiQuizGeneratorService generator,
         QuizService quizzes,
         ReviewerExportService reviewers,
         IOptionsMonitor<AiSettings> options,
@@ -251,7 +249,6 @@ public sealed class StudyChatService
         WebSearchService webSearch)
     {
         _router = router;
-        _generator = generator;
         _quizzes = quizzes;
         _reviewers = reviewers;
         _options = options;
@@ -1450,6 +1447,7 @@ public sealed class StudyChatService
             return;
         }
 
+        var targetChatId = _session.ChatId;
         var safeCount = Math.Clamp(count, 6, 12);
         var normMode = questionMode switch
         {
@@ -1478,6 +1476,8 @@ public sealed class StudyChatService
                 webSources = ToSourceRefs(web);
             }
         }
+
+        if (ct.IsCancellationRequested || _session.ChatId != targetChatId) return;
 
         var sys = $$"""
             You are TaraQuiz's strict exam-quality quiz writer. Generate an in-conversation study quiz.
@@ -1529,6 +1529,8 @@ public sealed class StudyChatService
 
         var res = await _router.CompleteChatJsonAsync(
             userId, sys, Array.Empty<ChatTurn>(), $"Create a {safeCount}-question quiz on: {topic}", "[chat-quiz] ", ct);
+
+        if (ct.IsCancellationRequested || _session.ChatId != targetChatId) return;
 
         if (!res.Ok)
         {
@@ -1660,96 +1662,6 @@ public sealed class StudyChatService
         public string? Answer { get; set; }
         public List<string>? Alternatives { get; set; }
         public string? Explanation { get; set; }
-    }
-
-    private async Task CreateQuizIntoChatAsync(
-        string? userId,
-        bool isAuthenticated,
-        string lang,
-        string topic,
-        string? subject,
-        string questionMode,
-        int count,
-        CancellationToken ct)
-    {
-        _session.PendingQuizTopic = null;
-        _session.PendingQuizSubject = null;
-
-        if (string.IsNullOrEmpty(userId))
-        {
-            AppendNeedLoginReply(lang, isReviewer: false);
-            return;
-        }
-
-        var (used, limit, isGuest, untilReset) = await GetDailyUsageStatusAsync(userId, isAuthenticated);
-        if (used >= limit)
-        {
-            AppendExhaustedReply(lang, used, limit, isGuest, untilReset);
-            return;
-        }
-
-        var (qCount, qLimit) = await _quizzes.GetQuizQuotaAsync(userId);
-        if (qLimit is int gl && qCount >= gl)
-        {
-            _session.Messages.Add(new StudyChatMessage
-            {
-                Role = "assistant",
-                Text = string.Format(Strings.Get("chat.guest.quizlimit", lang), gl),
-                Shortcuts = new List<ChatShortcut>
-                {
-                    new(Strings.Get("layout.signup", lang), "/auth?mode=signup", "quiz"),
-                    new(Strings.Get("layout.login", lang), "/auth?mode=signin", "subject")
-                }
-            });
-            _session.Notify();
-            return;
-        }
-
-        var result = await _generator.GenerateTopicQuizFromChatAsync(
-            userId, topic, subject, questionMode, count, lang, ct);
-
-        if (!result.Ok)
-        {
-            var errMsg = result.Error == "GUEST_QUIZ_LIMIT"
-                ? string.Format(Strings.Get("chat.guest.quizlimit", lang), QuizService.GuestMaxQuizzes)
-                : (result.Error ?? Strings.Get("chat.err.ai", lang));
-            var errShortcuts = result.Error == "GUEST_QUIZ_LIMIT"
-                ? new List<ChatShortcut>
-                {
-                    new(Strings.Get("layout.signup", lang), "/auth?mode=signup", "quiz"),
-                    new(Strings.Get("layout.login", lang), "/auth?mode=signin", "subject")
-                }
-                : new List<ChatShortcut>();
-
-            _session.Messages.Add(new StudyChatMessage
-            {
-                Role = "assistant",
-                Text = errMsg,
-                Shortcuts = errShortcuts
-            });
-            _session.Notify();
-            return;
-        }
-
-        var msg = string.Format(
-            Strings.Get("chat.quiz.created", lang),
-            result.Title ?? topic,
-            result.QuestionCount,
-            result.SubjectName ?? "Library");
-
-        var shortcuts = new List<ChatShortcut>
-        {
-            new($"▶ {Strings.Get("chat.quiz.playnow", lang)}", $"/play/{result.QuizId}", "quiz"),
-            new(result.SubjectName ?? "", $"/library?subject={Uri.EscapeDataString(result.SubjectName ?? "")}", "subject")
-        };
-
-        _session.Messages.Add(new StudyChatMessage
-        {
-            Role = "assistant",
-            Text = msg,
-            Shortcuts = shortcuts
-        });
-        _session.Notify();
     }
 
     private void AppendExhaustedReply(string lang, int used, int limit, bool isGuest, TimeSpan untilReset)

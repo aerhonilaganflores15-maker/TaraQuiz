@@ -74,7 +74,15 @@
                                     <button type="button" class="tq-choice-btn" disabled="@_sending"
                                             @onclick="ChooseIdAsync">@Tr("ai.qmode.id")</button>
                                     <button type="button" class="tq-choice-btn" disabled="@_sending"
-                                            @onclick="ChooseBothAsync">@Tr("ai.qmode.both")</button>
+                                            @onclick="ChooseBothAsync">70/30 Mixed</button>
+                                </div>
+                            }
+                            @if (msg.InlineQuiz is { Questions.Count: > 0 } wq)
+                            {
+                                <div class="tq-choice-row">
+                                    <button type="button" class="tq-choice-btn" @onclick="ExpandToHome">
+                                        @(IsPh ? $"▶ Buksan ang Quiz ({wq.Questions.Count} items) sa Full Chat" : $"▶ Open Quiz ({wq.Questions.Count} items) in Full Chat")
+                                    </button>
                                 </div>
                             }
                             @if (msg.AskReviewerDepth)

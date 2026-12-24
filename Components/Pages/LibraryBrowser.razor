@@ -231,7 +231,7 @@ else if (_items.Count == 0 && _reviewerSubjects.Count == 0)
 {
     <div class="tz-empty">
         <p>@Tr("library.empty")</p>
-        <a href="create">@Tr("library.empty.link")</a>
+        <a href="/home?focus=1">@Tr("library.empty.link")</a>
     </div>
 }
 else
@@ -728,6 +728,7 @@ else
                 .Where(q => q.QuestionSetId != null && quizIds.Contains(q.QuestionSetId.Value) && !string.IsNullOrWhiteSpace(q.SourcePassage))
                 .Select(q => new SourceSnippetRow(q.SourcePageNumber, q.SourcePassage!))
                 .Distinct()
+                .OrderBy(s => s.Page)
                 .Take(20)
                 .ToListAsync();
         }
