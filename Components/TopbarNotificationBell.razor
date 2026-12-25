@@ -64,7 +64,7 @@
         border: 1px solid var(--tz-line-strong);
         color: var(--tz-ink);
         border-radius: 18px;
-        box-shadow: 0 16px 38px rgba(16, 42, 42, 0.16);
+        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.16);
         z-index: 50;
         overflow: hidden;
         animation: tzNotifIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -87,13 +87,13 @@
     .tz-notif-head b {
         font-size: 0.94rem;
         font-weight: 900;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
     }
 
     .tz-notif-markall {
         border: none;
         background: transparent;
-        color: #0f766e;
+        color: var(--tz-main);
         font: inherit;
         font-size: 0.78rem;
         font-weight: 800;
@@ -102,7 +102,7 @@
         border-radius: 8px;
     }
 
-    .tz-notif-markall:hover { background: #f0fdfa; }
+    .tz-notif-markall:hover { background: var(--tz-main-soft); }
 
     .tz-notif-list {
         max-height: 340px;
@@ -128,13 +128,13 @@
     }
 
     .tz-notif-item:hover { background: #f4faf8; }
-    .tz-notif-item.unread { background: #f0fdfa; }
+    .tz-notif-item.unread { background: var(--tz-main-soft); }
 
     .tz-notif-copy { flex: 1; min-width: 0; }
     .tz-notif-text {
         font-size: 0.84rem;
         line-height: 1.35;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
         overflow-wrap: anywhere;
     }
 

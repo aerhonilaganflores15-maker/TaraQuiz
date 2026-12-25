@@ -320,7 +320,7 @@
         if (!string.IsNullOrWhiteSpace(c) && c.StartsWith('#') && (c.Length == 4 || c.Length == 7))
         {
             var upper = c.ToUpperInvariant();
-            if (upper is not "#0F766E" and not "#102A2A" and not "#000000" and not "#000" and not "#111827")
+            if (upper is not "var(--tz-main)" and not "var(--tz-ink)" and not "#000000" and not "#000" and not "#111827")
                 return c;
         }
         var hash = Math.Abs(StringComparer.OrdinalIgnoreCase.GetHashCode(name ?? ""));

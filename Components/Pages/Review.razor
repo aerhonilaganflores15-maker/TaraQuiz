@@ -19,11 +19,11 @@
     /* Organized Header & Subject Filter Card */
     .rev-header-card {
         background: #fff;
-        border: 1px solid var(--tz-line, #dcebe7);
+        border: 1px solid var(--tz-line);
         border-radius: 22px;
         padding: 18px 20px;
         margin-bottom: 18px;
-        box-shadow: 0 6px 18px rgba(16, 42, 42, 0.04);
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
         display: flex;
         flex-direction: column;
         gap: 14px;
@@ -45,9 +45,9 @@
         text-decoration: none !important;
         font-weight: 700;
         font-size: 0.85rem;
-        color: var(--tz-main, #0f766e) !important;
-        background: #f0fdfa;
-        border: 1px solid #ccfbf1;
+        color: var(--tz-main) !important;
+        background: var(--tz-main-soft);
+        border: 1px solid color-mix(in srgb, var(--tz-main) 28%, transparent);
         padding: 5px 12px;
         border-radius: 99px;
         transition: transform 0.15s ease, background-color 0.15s ease;
@@ -55,14 +55,14 @@
     .tz-shell a.rev-back:hover,
     .rev-back:hover {
         text-decoration: none !important;
-        background: #ccfbf1;
+        background: color-mix(in srgb, var(--tz-main) 28%, transparent);
         transform: translateY(-1px);
     }
     .rev-heading h1 {
         margin: 0;
         font-size: 1.35rem;
         font-weight: 800;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
         line-height: 1.25;
     }
     .rev-heading p {
@@ -98,14 +98,14 @@
         flex-wrap: wrap;
         gap: 8px;
         padding-top: 12px;
-        border-top: 1px solid var(--tz-line, #dcebe7);
+        border-top: 1px solid var(--tz-line);
     }
     .rev-chip {
         display: inline-flex;
         align-items: center;
         gap: 7px;
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
+        border: 1.5px solid var(--tz-line);
         border-radius: 14px;
         padding: 7px 12px;
         font: inherit;
@@ -116,17 +116,17 @@
         transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
     }
     .rev-chip:hover {
-        border-color: var(--tz-main, #0f766e);
-        background: #f0fdfa;
-        color: var(--tz-ink, #102a2a);
+        border-color: var(--tz-main);
+        background: var(--tz-main-soft);
+        color: var(--tz-ink);
         transform: translateY(-2px);
-        box-shadow: 0 6px 14px rgba(15, 118, 110, 0.1);
+        box-shadow: 0 6px 14px rgba(9, 105, 218, 0.1);
     }
     .rev-chip.active {
-        background: var(--tz-main, #0f766e);
+        background: var(--tz-main);
         color: #fff;
-        border-color: var(--tz-main, #0f766e);
-        box-shadow: 0 6px 14px rgba(15, 118, 110, 0.18);
+        border-color: var(--tz-main);
+        box-shadow: 0 6px 14px rgba(9, 105, 218, 0.18);
     }
     .rev-chip.active:hover { color: #fff; }
     .rev-chip-dot {
@@ -183,8 +183,8 @@
         background: #fff;
         border-radius: 24px;
         padding: 28px;
-        box-shadow: 0 10px 28px rgba(16,42,42,0.06);
-        border: 1px solid var(--tz-line, #dcebe7);
+        box-shadow: 0 10px 28px rgba(15, 23, 42,0.06);
+        border: 1px solid var(--tz-line);
         position: relative;
         transition: opacity 0.16s ease, transform 0.18s ease;
     }
@@ -193,7 +193,7 @@
         pointer-events: none;
     }
     .rev-center { text-align: center; }
-    .rev-title { font-size: 1.55rem; font-weight: 800; color: var(--tz-ink, #102a2a); margin: 0 0 8px; }
+    .rev-title { font-size: 1.55rem; font-weight: 800; color: var(--tz-ink); margin: 0 0 8px; }
     .rev-sub { font-size: 0.95rem; color: #64748b; margin: 0 auto; line-height: 1.55; max-width: 520px; }
     .rev-stat-pill {
         display: inline-block;
@@ -231,13 +231,13 @@
     .rev-topic-sep { color: #cbd5e1; }
     .rev-top-right { display: flex; align-items: center; gap: 8px; }
     .rev-practice-tag {
-        background: #f0fdfa;
-        color: var(--tz-main, #0f766e);
+        background: var(--tz-main-soft);
+        color: var(--tz-main);
         font-weight: 800;
         font-size: 0.74rem;
         padding: 3px 10px;
         border-radius: 99px;
-        border: 1px solid #ccfbf1;
+        border: 1px solid color-mix(in srgb, var(--tz-main) 28%, transparent);
     }
     .rev-box-tag {
         background: #fef3c7;
@@ -250,20 +250,20 @@
     }
 
     .rev-progress-bar { height: 8px; background: #e2ece9; border-radius: 99px; overflow: hidden; margin-bottom: 4px; }
-    .rev-progress-fill { height: 100%; background: var(--tz-main, #0f766e); transition: width 0.3s ease; }
+    .rev-progress-fill { height: 100%; background: var(--tz-main); transition: width 0.3s ease; }
     .rev-progress-label { font-size: 0.78rem; font-weight: 700; color: #64748b; text-align: right; margin-bottom: 18px; }
 
-    .rev-qtext { font-size: 1.25rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.45; margin: 0 0 22px; overflow-wrap: anywhere; }
+    .rev-qtext { font-size: 1.25rem; font-weight: 800; color: var(--tz-ink); line-height: 1.45; margin: 0 0 22px; overflow-wrap: anywhere; }
 
     .rev-choices { display: flex; flex-direction: column; gap: 10px; }
     .rev-choice {
         display: flex; align-items: center; gap: 14px; padding: 14px 18px;
-        border: 2px solid var(--tz-line, #dcebe7); border-radius: 16px; background: #fff;
-        font-size: 0.98rem; font-weight: 600; color: var(--tz-ink, #102a2a);
+        border: 2px solid var(--tz-line); border-radius: 16px; background: #fff;
+        font-size: 0.98rem; font-weight: 600; color: var(--tz-ink);
         cursor: pointer; text-align: left; transition: all 0.15s ease; width: 100%;
     }
-    .rev-choice:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); background: #f0fdfa; transform: translateY(-1px); }
-    .rev-choice.selected { border-color: var(--tz-main, #0f766e); background: #f0fdfa; }
+    .rev-choice:hover:not(:disabled) { border-color: var(--tz-main); background: var(--tz-main-soft); transform: translateY(-1px); }
+    .rev-choice.selected { border-color: var(--tz-main); background: var(--tz-main-soft); }
     .rev-choice.correct { border-color: #059669; background: #ecfdf5; color: #065f46; font-weight: 700; }
     .rev-choice.incorrect { border-color: #dc2626; background: #fef2f2; color: #991b1b; }
     .rev-choice.eliminated { opacity: 0.38; text-decoration: line-through; cursor: not-allowed; }
@@ -272,12 +272,12 @@
     .rev-text { flex: 1; line-height: 1.35; overflow-wrap: anywhere; }
 
     .rev-id-wrap { display: flex; flex-direction: column; gap: 12px; }
-    .rev-clue { background: #f0fdfa; border: 1.5px dashed #99f6e4; padding: 12px 16px; border-radius: 14px; color: var(--tz-ink, #102a2a); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-    .rev-clue-label { background: var(--tz-main, #0f766e); color: #fff; font-weight: 800; text-transform: uppercase; font-size: 0.72rem; padding: 3px 9px; border-radius: 8px; letter-spacing: 0.04em; }
-    .rev-clue-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.14em; font-weight: 800; font-size: 1.15rem; color: var(--tz-ink, #102a2a); }
+    .rev-clue { background: var(--tz-main-soft); border: 1.5px dashed #99f6e4; padding: 12px 16px; border-radius: 14px; color: var(--tz-ink); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .rev-clue-label { background: var(--tz-main); color: #fff; font-weight: 800; text-transform: uppercase; font-size: 0.72rem; padding: 3px 9px; border-radius: 8px; letter-spacing: 0.04em; }
+    .rev-clue-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.14em; font-weight: 800; font-size: 1.15rem; color: var(--tz-ink); }
     .rev-id-input-row { display: flex; }
-    .rev-input { width: 100%; padding: 14px 18px; border: 2px solid var(--tz-line, #dcebe7); border-radius: 14px; font-size: 1.05rem; font-weight: 600; color: var(--tz-ink, #102a2a); box-sizing: border-box; outline: none; }
-    .rev-input:focus { border-color: var(--tz-main, #0f766e); }
+    .rev-input { width: 100%; padding: 14px 18px; border: 2px solid var(--tz-line); border-radius: 14px; font-size: 1.05rem; font-weight: 600; color: var(--tz-ink); box-sizing: border-box; outline: none; }
+    .rev-input:focus { border-color: var(--tz-main); }
     .rev-input.wrong { border-color: #dc2626; background: #fef2f2; }
     .rev-submit-btn { width: 100%; }
 
@@ -297,17 +297,17 @@
 
     .rev-action {
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
+        border: 1.5px solid var(--tz-line);
         border-radius: 14px;
         padding: 12px 16px;
         font: inherit;
         font-weight: 700;
         font-size: 0.92rem;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
         cursor: pointer;
         transition: all 0.15s ease;
     }
-    .rev-action:hover:not(:disabled) { border-color: var(--tz-main, #0f766e); background: #f0fdfa; transform: translateY(-1px); }
+    .rev-action:hover:not(:disabled) { border-color: var(--tz-main); background: var(--tz-main-soft); transform: translateY(-1px); }
     .rev-action:disabled { opacity: 0.45; cursor: not-allowed; }
     .rev-action.shake { animation: rev-shake 0.4s ease; border-color: #f97316; background: #fff7ed; }
 
@@ -321,7 +321,7 @@
 
     .tz-shell a.rev-primary,
     .rev-primary {
-        background: var(--tz-main, #0f766e); color: #fff !important; border: none; border-radius: 14px;
+        background: var(--tz-main); color: #fff !important; border: none; border-radius: 14px;
         padding: 12px 24px; font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
         text-decoration: none !important; display: inline-block; transition: transform 0.15s ease, background 0.15s ease;
     }
@@ -331,14 +331,14 @@
     .rev-ghost-btn,
     .tz-shell a.rev-ghost,
     .rev-ghost {
-        border: 2px solid var(--tz-main, #0f766e); border-radius: 14px; padding: 11px 20px;
-        color: var(--tz-main, #0f766e) !important; background: #fff; font: inherit; font-weight: 700;
+        border: 2px solid var(--tz-main); border-radius: 14px; padding: 11px 20px;
+        color: var(--tz-main) !important; background: #fff; font: inherit; font-weight: 700;
         font-size: 0.95rem; text-decoration: none !important; display: inline-block; cursor: pointer;
         transition: transform 0.15s ease, background 0.15s ease;
     }
     .rev-ghost-btn:hover,
     .tz-shell a.rev-ghost:hover,
-    .rev-ghost:hover { background: #f0fdfa; transform: translateY(-2px); text-decoration: none !important; }
+    .rev-ghost:hover { background: var(--tz-main-soft); transform: translateY(-2px); text-decoration: none !important; }
 
     /* Leitner Box 1-5 Mastery Breakdown */
     .rev-leitner {
@@ -516,7 +516,7 @@
                     <div class="rev-leitner-boxes">
                         <span class="rev-box-chip" style="border-color:#fed7aa;color:#c2410c;">Box 1: @_leitner.Box1Count</span>
                         <span class="rev-box-chip" style="border-color:#fde68a;color:#b45309;">Box 2: @_leitner.Box2Count</span>
-                        <span class="rev-box-chip" style="border-color:#99f6e4;color:#0f766e;">Box 3: @_leitner.Box3Count</span>
+                        <span class="rev-box-chip" style="border-color:#99f6e4;color:var(--tz-main);">Box 3: @_leitner.Box3Count</span>
                         <span class="rev-box-chip" style="border-color:#bae6fd;color:#0369a1;">Box 4: @_leitner.Box4Count</span>
                         <span class="rev-box-chip" style="border-color:#a7f3d0;color:#047857;">Box 5 ★: @_leitner.Box5Count</span>
                     </div>
@@ -629,7 +629,7 @@
             <div class="rev-top">
                 <div class="rev-topic-badge">
                     <TaraOwlMascot Pose="@OwlPose" Anim="none" Size="32" />
-                    <span class="rev-subj-dot" style="background:@(current.SubjectColor ?? "#0f766e")"></span>
+                    <span class="rev-subj-dot" style="background:@(current.SubjectColor ?? "var(--tz-main)")"></span>
                     <b>@(current.SubjectName ?? "General")</b>
                     <span class="rev-topic-sep">·</span>
                     <span>@(current.TopicName ?? "Topic")</span>

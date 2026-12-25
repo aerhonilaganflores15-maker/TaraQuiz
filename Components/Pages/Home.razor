@@ -24,19 +24,19 @@
     .hm-q-ico.mint { background: var(--tz-ok-soft); color: var(--tz-ok); }
     .hm-q-ico.ember { background: var(--tz-accent-soft); color: var(--tz-accent); }
     .tz-shell a.hm-subj-card {
-        display: flex; align-items: stretch; text-decoration: none !important; color: var(--tz-ink, #102a2a) !important;
-        background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 20px;
-        box-shadow: 0 6px 18px rgba(16, 42, 42, 0.04);
+        display: flex; align-items: stretch; text-decoration: none !important; color: var(--tz-ink) !important;
+        background: #fff; border: 1px solid var(--tz-line); border-radius: 20px;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
         transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
     }
     .tz-shell a.hm-subj-card:hover {
         transform: translateY(-2px);
-        border-color: var(--tz-main, #0f766e);
-        box-shadow: 0 12px 26px rgba(16, 42, 42, 0.09);
+        border-color: var(--tz-main);
+        box-shadow: 0 12px 26px rgba(15, 23, 42, 0.09);
     }
     .hm-spine {
         width: 12px; flex-shrink: 0; border-radius: 19px 0 0 19px;
-        background: var(--spine-color, #0f766e);
+        background: var(--spine-color, var(--tz-main));
     }
     .hm-body {
         flex: 1; min-width: 0; display: flex; align-items: center;
@@ -46,7 +46,7 @@
     .hm-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
     .hm-title {
         margin: 0; font-size: 1.08rem; font-weight: 800;
-        color: var(--tz-ink, #102a2a); line-height: 1.3; overflow-wrap: anywhere;
+        color: var(--tz-ink); line-height: 1.3; overflow-wrap: anywhere;
     }
     .hm-sub { margin: 0; color: #64748b; font-size: 0.88rem; font-weight: 600; }
     .hm-exam-badge {
@@ -62,11 +62,11 @@
     }
     .hm-ring {
         width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
-        background: conic-gradient(var(--tz-main, #0f766e) calc(var(--pct, 0) * 1%), #e2ece9 0);
-        border: 1px solid var(--tz-line, #dcebe7);
+        background: conic-gradient(var(--tz-main) calc(var(--pct, 0) * 1%), #e2ece9 0);
+        border: 1px solid var(--tz-line);
     }
     .hm-ring-inner { width: 24px; height: 24px; border-radius: 50%; background: #ffffff; }
-    .hm-ring.done { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }
+    .hm-ring.done { background: var(--tz-main); border-color: var(--tz-main); color: #fff; }
 
     /* Ask TaraOwl button hover float */
     .tz-ask button {
@@ -74,8 +74,8 @@
     }
     .tz-ask button:hover:not(:disabled) {
         transform: translateY(-2px);
-        background: #115e59;
-        box-shadow: 0 8px 18px rgba(15, 118, 110, 0.24);
+        background: var(--tz-main-hover);
+        box-shadow: 0 8px 18px rgba(9, 105, 218, 0.24);
     }
     .tz-ask button:active:not(:disabled) {
         transform: translateY(0);
@@ -94,8 +94,8 @@
     .tz-exam-kicker { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; opacity: 0.9; text-transform: uppercase; }
     .tz-exam-tag-countdown {
         display: inline-block; font-size: 0.78rem; font-weight: 800;
-        background: #f0fdfa; color: var(--tz-main, #0f766e);
-        padding: 3px 10px; border-radius: 99px; border: 1px solid #ccfbf1; width: fit-content;
+        background: var(--tz-main-soft); color: var(--tz-main);
+        padding: 3px 10px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--tz-main) 28%, transparent); width: fit-content;
     }
     .tz-exam-urgent {
         display: inline-block; font-size: 0.78rem; font-weight: 800;
@@ -110,7 +110,7 @@
     .tz-shell .tz-exam a.tz-exam-cta-btn,
     .tz-exam .tz-exam-cta-btn {
         display: block; width: 100%; box-sizing: border-box; text-align: center;
-        background: #ffffff !important; color: var(--tz-main, #0f766e) !important;
+        background: #ffffff !important; color: var(--tz-main) !important;
         font-size: 0.92rem; font-weight: 800; padding: 10px 16px; border-radius: 12px;
         text-decoration: none !important; border: none; cursor: pointer;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
@@ -118,7 +118,7 @@
     }
     .tz-shell .tz-exam a.tz-exam-cta-btn:hover,
     .tz-exam .tz-exam-cta-btn:hover {
-        background: #f0fdfa !important; color: #115e59 !important;
+        background: var(--tz-main-soft) !important; color: var(--tz-main-hover) !important;
         text-decoration: none !important; transform: translateY(-2px);
         box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
     }
@@ -132,11 +132,11 @@
     /* Weak Topics Widget */
     .tz-weak-list { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
     .tz-weak-item {
-        background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7);
+        background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line);
         border-radius: 14px; padding: 11px 12px; display: flex; flex-direction: column; gap: 7px;
     }
     .tz-weak-top { display: flex; flex-direction: column; gap: 3px; }
-    .tz-weak-topic { font-size: 0.9rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.28; overflow-wrap: anywhere; }
+    .tz-weak-topic { font-size: 0.9rem; font-weight: 800; color: var(--tz-ink); line-height: 1.28; overflow-wrap: anywhere; }
     .tz-weak-subj-row { display: flex; align-items: center; gap: 6px; }
     .tz-weak-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
     .tz-weak-subj { font-size: 0.76rem; font-weight: 700; color: #64748b; }
@@ -146,11 +146,11 @@
     .tz-weak-acc { font-size: 0.78rem; font-weight: 800; color: #d97706; min-width: 34px; text-align: right; }
     .tz-weak-btn {
         display: inline-block; font-size: 0.75rem; font-weight: 800;
-        background: #fff; border: 1px solid var(--tz-line, #dcebe7);
-        color: var(--tz-ink, #102a2a) !important; padding: 4px 10px; border-radius: 8px;
+        background: #fff; border: 1px solid var(--tz-line);
+        color: var(--tz-ink) !important; padding: 4px 10px; border-radius: 8px;
         text-decoration: none !important; transition: all 0.15s; white-space: nowrap;
     }
-    .tz-weak-btn:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e) !important; transform: translateY(-1px); }
+    .tz-weak-btn:hover { background: var(--tz-main-soft); border-color: var(--tz-main); color: var(--tz-main) !important; transform: translateY(-1px); }
     .tz-weak-ai-btn {
         display: inline-flex; align-items: center; gap: 4px; font-family: inherit;
         font-size: 0.74rem; font-weight: 800; padding: 4px 9px; border-radius: 8px;
@@ -160,12 +160,12 @@
     .tz-weak-ai-btn:hover:not(:disabled) { background: #f97316; border-color: #f97316; color: #fff; transform: translateY(-1px); }
     .tz-weak-ai-btn:disabled { opacity: 0.6; cursor: wait; }
     .hm-weak-viewall {
-        margin-top: 10px; width: 100%; border: 1.5px dashed var(--tz-line, #dcebe7);
-        background: #fff; color: var(--tz-main, #0f766e); border-radius: 12px;
+        margin-top: 10px; width: 100%; border: 1.5px dashed var(--tz-line);
+        background: #fff; color: var(--tz-main); border-radius: 12px;
         padding: 8px 12px; font: inherit; font-size: 0.82rem; font-weight: 800;
         cursor: pointer; text-align: center; transition: background-color 0.15s ease, border-color 0.15s ease;
     }
-    .hm-weak-viewall:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); }
+    .hm-weak-viewall:hover { background: var(--tz-main-soft); border-color: var(--tz-main); }
     .hm-ai-left {
         font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 99px;
         background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;
@@ -186,14 +186,14 @@
 
     /* Modal Styling + GPU 3D Morph */
     .tz-modal-backdrop {
-        position: fixed; inset: 0; z-index: 1000; background: rgba(16,42,42,0.45);
+        position: fixed; inset: 0; z-index: 1000; background: rgba(15, 23, 42,0.45);
         backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 16px;
         perspective: 1100px;
         animation: hmFadeIn .18s ease-out;
     }
     .tz-modal-card {
-        background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 24px;
-        box-shadow: 0 20px 50px rgba(16,42,42,0.22); width: 100%; max-width: 540px;
+        background: #fff; border: 1px solid var(--tz-line); border-radius: 24px;
+        box-shadow: 0 20px 50px rgba(15, 23, 42,0.22); width: 100%; max-width: 540px;
         padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px;
         max-height: 90vh; overflow-y: auto;
         will-change: transform, opacity;
@@ -203,30 +203,30 @@
     .tz-modal-close { background: none; border: none; font-size: 1.25rem; color: #94a3b8; cursor: pointer; }
     .tz-modal-close:hover { color: #475569; }
     .tz-modal-row {
-        background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line, #dcebe7);
+        background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line);
         border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
     }
     .tz-modal-row-head { display: flex; align-items: center; justify-content: space-between; }
-    .tz-modal-subj-name { font-weight: 800; font-size: 0.95rem; color: var(--tz-ink, #102a2a); display: flex; align-items: center; gap: 6px; }
+    .tz-modal-subj-name { font-weight: 800; font-size: 0.95rem; color: var(--tz-ink); display: flex; align-items: center; gap: 6px; }
     .tz-modal-color-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
     .tz-modal-input-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .tz-modal-date-input {
-        padding: 6px 12px; border: 1.5px solid var(--tz-line, #dcebe7); border-radius: 10px;
+        padding: 6px 12px; border: 1.5px solid var(--tz-line); border-radius: 10px;
         font-size: 0.88rem; font-family: inherit; outline: none; background: #fff;
     }
-    .tz-modal-date-input:focus { border-color: var(--tz-main, #0f766e); }
+    .tz-modal-date-input:focus { border-color: var(--tz-main); }
     .tz-preset-chip {
-        background: #fff; border: 1px solid var(--tz-line, #dcebe7); font-size: 0.75rem;
+        background: #fff; border: 1px solid var(--tz-line); font-size: 0.75rem;
         font-weight: 700; color: #475569; padding: 5px 8px; border-radius: 8px; cursor: pointer;
     }
-    .tz-preset-chip:hover { border-color: var(--tz-main, #0f766e); background: #f0fdfa; color: var(--tz-main, #0f766e); }
+    .tz-preset-chip:hover { border-color: var(--tz-main); background: var(--tz-main-soft); color: var(--tz-main); }
     .tz-modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
     .tz-modal-btn-primary {
-        background: var(--tz-main, #0f766e); color: #fff; font-weight: 700; font-size: 0.9rem;
+        background: var(--tz-main); color: #fff; font-weight: 700; font-size: 0.9rem;
         padding: 10px 20px; border-radius: 12px; border: none; cursor: pointer;
     }
     .tz-modal-btn-ghost {
-        background: none; border: 1.5px solid var(--tz-line, #dcebe7); color: #475569;
+        background: none; border: 1.5px solid var(--tz-line); color: #475569;
         font-weight: 700; font-size: 0.9rem; padding: 10px 18px; border-radius: 12px; cursor: pointer;
     }
 
@@ -235,7 +235,7 @@
         position: fixed;
         inset: 0;
         z-index: 9400;
-        background: rgba(16, 42, 42, 0.52);
+        background: rgba(15, 23, 42, 0.52);
         backdrop-filter: blur(4px);
         display: flex;
         align-items: center;
@@ -248,10 +248,10 @@
         width: 100%;
         max-width: 450px;
         background: #fff;
-        border: 1px solid #dcebe7;
+        border: 1px solid var(--tz-line);
         border-radius: 26px;
         padding: 34px 28px;
-        box-shadow: 0 24px 60px rgba(16, 42, 42, 0.25);
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -261,23 +261,23 @@
         animation: hmMorphIn .34s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .hm-fly-runner { animation: hmOwlFlight 2s ease-in-out infinite; }
-    .hm-fly-bar { width: 240px; height: 10px; border-radius: 99px; background: #dcebe7; overflow: hidden; }
+    .hm-fly-bar { width: 240px; height: 10px; border-radius: 99px; background: var(--tz-line); overflow: hidden; }
     .hm-fly-fill {
         width: 45%;
         height: 100%;
         border-radius: 99px;
-        background: linear-gradient(90deg, #0f766e, #f97316, #0f766e);
+        background: linear-gradient(90deg, var(--tz-main), #f97316, var(--tz-main));
         background-size: 200% 100%;
         animation: hmBarSlide 1.3s ease-in-out infinite;
     }
-    .hm-fly-title { margin: 0; font-size: 1.22rem; font-weight: 900; color: #102a2a; }
+    .hm-fly-title { margin: 0; font-size: 1.22rem; font-weight: 900; color: var(--tz-ink); }
     .hm-fly-sub { margin: 0; font-size: 0.92rem; font-weight: 600; color: #64748b; line-height: 1.45; }
     .hm-fly-pill {
         padding: 6px 14px;
         border-radius: 99px;
-        background: #f0fdfa;
+        background: var(--tz-main-soft);
         border: 1px solid #99f6e4;
-        color: #0f766e;
+        color: var(--tz-main);
         font-size: 0.82rem;
         font-weight: 800;
     }
@@ -312,12 +312,12 @@
         margin: 0;
         font-size: 1.16rem;
         font-weight: 900;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
     }
     .hm-disc-more {
         font-size: 0.84rem;
         font-weight: 800;
-        color: var(--tz-main, #0f766e) !important;
+        color: var(--tz-main) !important;
         text-decoration: none !important;
     }
     .hm-disc-grid {
@@ -332,23 +332,23 @@
         justify-content: space-between;
         gap: 10px;
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
-        border-left: 6px solid var(--spine-color, #0f766e);
+        border: 1.5px solid var(--tz-line);
+        border-left: 6px solid var(--spine-color, var(--tz-main));
         border-radius: 18px;
         padding: 15px 16px;
         cursor: pointer;
-        box-shadow: 0 5px 14px rgba(16, 42, 42, 0.04);
+        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.04);
         transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .hm-disc-card:hover {
         transform: translateY(-2px);
-        border-color: var(--tz-main, #0f766e);
-        box-shadow: 0 12px 24px rgba(15, 118, 110, 0.12);
+        border-color: var(--tz-main);
+        box-shadow: 0 12px 24px rgba(9, 105, 218, 0.12);
     }
     .hm-disc-title {
         font-size: 1.02rem;
         font-weight: 900;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
         line-height: 1.28;
     }
     .hm-disc-meta {
@@ -399,16 +399,16 @@
         justify-content: space-between;
         gap: 12px;
         padding: 12px 14px;
-        border: 1.5px solid #dcebe7;
+        border: 1.5px solid var(--tz-line);
         border-radius: 14px;
         background: #f9fcfb;
         text-decoration: none !important;
-        color: var(--tz-ink, #102a2a) !important;
+        color: var(--tz-ink) !important;
         transition: all 0.14s ease;
     }
     .hm-disc-quiz-item:hover {
-        border-color: #0f766e;
-        background: #f0fdfa;
+        border-color: var(--tz-main);
+        background: var(--tz-main-soft);
     }
     .hm-disc-actions {
         display: flex;
@@ -418,8 +418,8 @@
     }
     .hm-disc-viewall-btn {
         border: 1.5px solid #99f6e4;
-        background: #f0fdfa;
-        color: #0f766e;
+        background: var(--tz-main-soft);
+        color: var(--tz-main);
         border-radius: 99px;
         padding: 4px 12px;
         font: inherit;
@@ -429,25 +429,25 @@
         transition: all 0.14s ease;
     }
     .hm-disc-viewall-btn:hover {
-        background: #ccfbf1;
-        border-color: #0f766e;
+        background: color-mix(in srgb, var(--tz-main) 28%, transparent);
+        border-color: var(--tz-main);
         transform: translateY(-1px);
     }
     .hm-disc-search {
         width: 100%;
         box-sizing: border-box;
         padding: 10px 14px;
-        border: 2px solid #dcebe7;
+        border: 2px solid var(--tz-line);
         border-radius: 14px;
         font: inherit;
         font-weight: 600;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
         background: #ffffff;
         margin-bottom: 12px;
     }
     .hm-disc-search:focus {
         outline: none;
-        border-color: #0f766e;
+        border-color: var(--tz-main);
     }
     .hm-disc-modal-grid {
         display: grid;
@@ -458,6 +458,12 @@
         padding-right: 4px;
     }
 
+    .tz-panel { padding-bottom: 108px; }
+    .tz-panel .tz-box {
+        border-radius: 20px;
+        border: 1.5px solid var(--tz-line);
+        box-shadow: 0 3px 0 color-mix(in srgb, var(--tz-line) 75%, transparent);
+    }
     @@media (prefers-reduced-motion: reduce) {
         .tz-modal-backdrop, .tz-modal-card, .hm-gen-modal-bg, .hm-gen-modal-card, .hm-fly-runner, .hm-fly-fill {
             animation: none;
@@ -628,7 +634,7 @@
                                                 <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
                                                 <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
                                             </span>
-                                            <span style="color:#0f766e;flex-shrink:0;">Play →</span>
+                                            <span style="color:var(--tz-main);flex-shrink:0;">Play →</span>
                                         </div>
                                     </button>
                                 }
@@ -702,7 +708,7 @@
                                             <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
                                             <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
                                         </span>
-                                        <span style="color:#0f766e;flex-shrink:0;">Browse →</span>
+                                        <span style="color:var(--tz-main);flex-shrink:0;">Browse →</span>
                                     </div>
                                 </button>
                             }
@@ -792,7 +798,7 @@
                     <progress value="@_progress.CurrentLevelXp" max="@_progress.XpForNextLevel"></progress>
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;">
                         <small>@_progress.CurrentLevelXp / @_progress.XpForNextLevel XP (@_progress.TotalXp total)</small>
-                        <a href="/profile?tab=stats" style="font-size:0.78rem;font-weight:800;color:var(--tz-main,#0f766e);text-decoration:none;">
+                        <a href="/profile?tab=stats" style="font-size:0.78rem;font-weight:800;color:var(--tz-main);text-decoration:none;">
                             Stats →
                         </a>
                     </div>
@@ -824,7 +830,7 @@
                                 ? (L.IsFilipino ? "🔥 Naabot na ang goal today!" : "🔥 Daily goal reached!")
                                 : (L.IsFilipino ? $"May {Math.Max(0, _dailyGoal.Target - _dailyGoal.CompletedToday)} pa para maabot ang goal." : $"{Math.Max(0, _dailyGoal.Target - _dailyGoal.CompletedToday)} left to reach today's goal."))
                         </small>
-                        <a href="/settings" style="font-size:0.78rem;font-weight:800;color:var(--tz-main,#0f766e);text-decoration:none;white-space:nowrap;">
+                        <a href="/settings" style="font-size:0.78rem;font-weight:800;color:var(--tz-main);text-decoration:none;white-space:nowrap;">
                             @(L.IsFilipino ? "Baguhin →" : "Target →")
                         </a>
                     </div>
@@ -837,7 +843,7 @@
                 <div class="tz-box">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                         <h3 style="margin:0;display:inline-flex;align-items:center;gap:6px;"><TaraIcon Name="layers" Size="16" /> Leitner Mastery</h3>
-                        <a href="/review" style="font-size:0.78rem;font-weight:800;color:var(--tz-main,#0f766e);text-decoration:none;">
+                        <a href="/review" style="font-size:0.78rem;font-weight:800;color:var(--tz-main);text-decoration:none;">
                             Review →
                         </a>
                     </div>
@@ -933,7 +939,7 @@
         <div class="tz-modal-card" @onclick:stopPropagation="true">
             <div class="tz-modal-head">
                 <div>
-                    <h3 style="margin:0; font-size:1.2rem; font-weight:800; color:var(--tz-ink,#102a2a);">
+                    <h3 style="margin:0; font-size:1.2rem; font-weight:800; color:var(--tz-ink);">
                         🎯 @(L.IsFilipino ? $"Lahat ng Weak Topics ({_weakTopics.Count})" : $"All Weak Topics ({_weakTopics.Count})")
                     </h3>
                     <p style="margin:3px 0 0; font-size:0.83rem; color:#64748b;">
@@ -1030,7 +1036,7 @@
         <div class="tz-modal-card" @onclick:stopPropagation="true">
             <div class="tz-modal-head">
                 <div>
-                    <h3 style="margin:0; font-size:1.25rem; font-weight:800; color:var(--tz-ink,#102a2a);">📅 Exam Schedule Manager</h3>
+                    <h3 style="margin:0; font-size:1.25rem; font-weight:800; color:var(--tz-ink);">📅 Exam Schedule Manager</h3>
                     <p style="margin:3px 0 0; font-size:0.84rem; color:#64748b;">Set target dates for each subject to prioritize Smart Review.</p>
                 </div>
                 <button type="button" class="tz-modal-close" @onclick="CloseExamModal" aria-label="Close">✕</button>
@@ -1050,7 +1056,7 @@
                             </span>
                             @if (plan != null)
                             {
-                                <span style="font-size:0.75rem; font-weight:700; color:var(--tz-main,#0f766e);">@plan.DaysRemaining days left</span>
+                                <span style="font-size:0.75rem; font-weight:700; color:var(--tz-main);">@plan.DaysRemaining days left</span>
                             }
                         </div>
                         <div class="tz-modal-input-row">
@@ -1087,7 +1093,7 @@
         <div class="tz-modal-card" style="max-width:780px;" @onclick:stopPropagation="true" role="dialog" aria-modal="true">
             <div class="tz-modal-head">
                 <div>
-                    <h3 style="margin:0;font-size:1.22rem;font-weight:900;color:var(--tz-ink,#102a2a);">
+                    <h3 style="margin:0;font-size:1.22rem;font-weight:900;color:var(--tz-ink);">
                         @(isFriendsModal
                             ? (L.IsFilipino ? "👥 Subjects na inaral ng friends mo recently" : "👥 Subjects your friends studied recently")
                             : (L.IsFilipino ? "🔥 Mga sikat na subjects kamakailan" : "🔥 Subjects popular recently"))
@@ -1131,7 +1137,7 @@
                                     <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
                                     <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
                                 </span>
-                                <span style="color:#0f766e;flex-shrink:0;">@(isFriendsModal ? "Play →" : "Browse →")</span>
+                                <span style="color:var(--tz-main);flex-shrink:0;">@(isFriendsModal ? "Play →" : "Browse →")</span>
                             </div>
                         </button>
                     }
@@ -1158,11 +1164,11 @@
                                      FrameKey="@_activeDiscovery.OwnerFrameKey"
                                      Size="44" />
                     <div>
-                        <h3 style="margin:0;font-size:1.18rem;font-weight:900;color:var(--tz-ink,#102a2a);">
+                        <h3 style="margin:0;font-size:1.18rem;font-weight:900;color:var(--tz-ink);">
                             @_activeDiscovery.SubjectName
                         </h3>
                         <p style="margin:2px 0 0;font-size:0.84rem;color:#64748b;font-weight:700;">
-                            by <a href="/u/@Uri.EscapeDataString(_activeDiscovery.OwnerHandle)" style="color:#0f766e;">@_activeDiscovery.OwnerDisplayName</a>
+                            by <a href="/u/@Uri.EscapeDataString(_activeDiscovery.OwnerHandle)" style="color:var(--tz-main);">@_activeDiscovery.OwnerDisplayName</a>
                             · @_activeDiscovery.QuizCount @(_activeDiscovery.QuizCount == 1 ? "quiz" : "quizzes")
                         </p>
                     </div>
@@ -1174,13 +1180,13 @@
                 {
                     <a class="hm-disc-quiz-item" href="/play/@q.QuizId">
                         <div style="min-width:0;">
-                            <div style="font-weight:800;color:var(--tz-ink,#102a2a);">@q.Title</div>
+                            <div style="font-weight:800;color:var(--tz-ink);">@q.Title</div>
                             @if (!string.IsNullOrWhiteSpace(q.TopicName))
                             {
                                 <div style="font-size:0.78rem;color:#64748b;font-weight:600;">@q.TopicName</div>
                             }
                         </div>
-                        <span style="font-weight:900;color:#0f766e;white-space:nowrap;">▶ Play (@q.QuestionCount)</span>
+                        <span style="font-weight:900;color:var(--tz-main);white-space:nowrap;">▶ Play (@q.QuestionCount)</span>
                     </a>
                 }
             </div>

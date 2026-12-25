@@ -26,19 +26,19 @@
 
     .dl-hero {
         display: flex; align-items: center; justify-content: space-between; gap: 18px;
-        background: linear-gradient(135deg, #f0fdfa 0%, #fff7ed 100%);
+        background: linear-gradient(135deg, var(--tz-main-soft) 0%, #fff7ed 100%);
         border: 1.5px solid var(--tz-line); border-radius: 22px; padding: 22px 26px; margin-bottom: 20px;
     }
     .dl-hero h1 { margin: 4px 0 6px; font-size: 1.8rem; font-weight: 900; color: var(--tz-ink); }
     .dl-kicker { display: inline-block; font-size: .75rem; font-weight: 800; letter-spacing: .08em; color: var(--tz-main); text-transform: uppercase; }
 
     .dl-hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
-    .dl-card { background: #fff; border: 1.5px solid var(--tz-line); border-radius: 20px; padding: 22px; box-shadow: 0 6px 18px rgba(16,42,42,.04); position: relative; z-index: 1; }
+    .dl-card { background: #fff; border: 1.5px solid var(--tz-line); border-radius: 20px; padding: 22px; box-shadow: 0 6px 18px rgba(15, 23, 42,.04); position: relative; z-index: 1; }
     .dl-card:has(.tq-dd.open) { z-index: 30; }
     .dl-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
     .dl-card-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; }
     .dl-ico { width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0; }
-    .dl-ico.teal { background: #ccfbf1; }
+    .dl-ico.teal { background: color-mix(in srgb, var(--tz-main) 28%, transparent); }
     .dl-ico.orange { background: #ffedd5; }
 
     .dl-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -48,8 +48,8 @@
         background: #fff; color: var(--tz-ink); text-align: left; cursor: pointer;
         transition: transform .15s ease, border-color .15s ease, background .15s ease, box-shadow .15s ease;
     }
-    .dl-seg-btn:hover { transform: translateY(-2px); border-color: var(--tz-main); box-shadow: 0 8px 18px rgba(15,118,110,.1); }
-    .dl-seg-btn.on { border-color: var(--tz-main); background: #f0fdfa; }
+    .dl-seg-btn:hover { transform: translateY(-2px); border-color: var(--tz-main); box-shadow: 0 8px 18px rgba(9, 105, 218,.1); }
+    .dl-seg-btn.on { border-color: var(--tz-main); background: var(--tz-main-soft); }
     .dl-seg-btn small { color: #64748b; font-weight: 500; font-size: .8rem; }
 
     .dl-count-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -60,7 +60,7 @@
         transition: border-color .15s ease, background .15s ease, transform .15s ease;
     }
     .dl-count-btn:hover { border-color: var(--tz-main); transform: translateY(-1px); }
-    .dl-count-btn.on { border-color: var(--tz-main); background: #f0fdfa; color: var(--tz-main); }
+    .dl-count-btn.on { border-color: var(--tz-main); background: var(--tz-main-soft); color: var(--tz-main); }
 
     .dl-note-warn {
         margin: 8px 0 0; padding: 9px 12px; border-radius: 12px; font-size: .82rem; font-weight: 700;
@@ -90,8 +90,8 @@
     .dl-lobby-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     .dl-lobby-info strong { font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .dl-lobby-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-    .dl-code-tag { background: #102a2a; color: #fff; font-weight: 800; font-size: .78rem; padding: 2px 8px; border-radius: 8px; letter-spacing: .08em; }
-    .dl-tag { display: inline-flex; align-items: center; background: #e6f4f1; color: #0f766e; font-weight: 700; font-size: .78rem; padding: 3px 10px; border-radius: 99px; }
+    .dl-code-tag { background: var(--tz-ink); color: #fff; font-weight: 800; font-size: .78rem; padding: 2px 8px; border-radius: 8px; letter-spacing: .08em; }
+    .dl-tag { display: inline-flex; align-items: center; background: var(--tz-main-soft); color: var(--tz-main); font-weight: 700; font-size: .78rem; padding: 3px 10px; border-radius: 99px; }
     .dl-tag.orange { background: #ffedd5; color: #c2410c; }
 
     .dl-hist-row {

@@ -6,15 +6,15 @@
     .pst-wrap { display: flex; flex-direction: column; gap: 16px; }
     .pst-card {
         background: #fff;
-        border: 1px solid var(--tz-line, #dcebe7);
+        border: 1px solid var(--tz-line);
         border-radius: 22px;
         padding: 22px;
-        box-shadow: 0 8px 24px rgba(16, 42, 42, 0.05);
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
     }
     .pst-loading { text-align: center; color: #64748b; font-weight: 700; padding: 34px; }
 
     .pst-hero {
-        background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 55%, #fff7ed 100%);
+        background: linear-gradient(135deg, var(--tz-main-soft) 0%, #ffffff 55%, #fff7ed 100%);
     }
     .pst-hero-top {
         display: flex;
@@ -28,10 +28,10 @@
         font-size: 0.74rem;
         font-weight: 900;
         letter-spacing: 0.06em;
-        color: #0f766e;
+        color: var(--tz-main);
         margin-bottom: 4px;
     }
-    .pst-hero h2 { margin: 0 0 4px; font-size: 1.4rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
+    .pst-hero h2 { margin: 0 0 4px; font-size: 1.4rem; font-weight: 900; color: var(--tz-ink); }
     .pst-sub { margin: 0; font-size: 0.88rem; color: #475569; font-weight: 600; }
 
     .pst-streak-box {
@@ -65,16 +65,16 @@
     }
     .pst-kpi {
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
+        border: 1.5px solid var(--tz-line);
         border-radius: 18px;
         padding: 16px 14px;
         text-align: center;
-        box-shadow: 0 4px 12px rgba(16, 42, 42, 0.04);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
     }
-    .pst-kpi b { display: block; font-size: 1.45rem; font-weight: 900; color: #0f766e; margin-bottom: 3px; }
+    .pst-kpi b { display: block; font-size: 1.45rem; font-weight: 900; color: var(--tz-main); margin-bottom: 3px; }
     .pst-kpi span { font-size: 0.8rem; font-weight: 700; color: #64748b; }
 
-    .pst-section-title { margin: 0 0 12px; font-size: 1.08rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
+    .pst-section-title { margin: 0 0 12px; font-size: 1.08rem; font-weight: 900; color: var(--tz-ink); }
     .pst-xp-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -93,7 +93,7 @@
         font-weight: 700;
         color: #334155;
     }
-    .pst-xp-chip b { color: #0f766e; font-weight: 900; }
+    .pst-xp-chip b { color: var(--tz-main); font-weight: 900; }
 
     .pst-badges-head {
         display: flex;
@@ -109,7 +109,7 @@
         -webkit-appearance: none;
         padding: 7px 14px;
         border-radius: 999px;
-        border: 1.5px solid #dcebe7;
+        border: 1.5px solid var(--tz-line);
         background: #f8fafc;
         color: #334155;
         font-family: inherit;
@@ -120,15 +120,15 @@
         transition: all 0.15s ease;
     }
     .pst-filters button.pst-filter:hover {
-        border-color: #0f766e;
-        background: #f0fdfa;
-        color: #0f766e;
+        border-color: var(--tz-main);
+        background: var(--tz-main-soft);
+        color: var(--tz-main);
     }
     .pst-filters button.pst-filter.on {
-        background: #0f766e;
-        border-color: #0f766e;
+        background: var(--tz-main);
+        border-color: var(--tz-main);
         color: #fff;
-        box-shadow: 0 4px 12px rgba(15, 118, 110, 0.22);
+        box-shadow: 0 4px 12px rgba(9, 105, 218, 0.22);
     }
 
     .pst-badge-grid {
@@ -171,12 +171,12 @@
         gap: 6px;
         margin-bottom: 3px;
     }
-    .pst-badge-top b { font-size: 0.92rem; color: var(--tz-ink, #102a2a); }
-    .pst-badge-state { font-size: 0.78rem; font-weight: 800; color: #0f766e; white-space: nowrap; }
+    .pst-badge-top b { font-size: 0.92rem; color: var(--tz-ink); }
+    .pst-badge-state { font-size: 0.78rem; font-weight: 800; color: var(--tz-main); white-space: nowrap; }
     .pst-badge-body p { margin: 0 0 3px; font-size: 0.8rem; color: #475569; line-height: 1.35; }
     .pst-badge-body small { display: block; font-size: 0.74rem; color: #64748b; font-weight: 600; margin-bottom: 6px; }
     .pst-mini-bar { height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
-    .pst-mini-fill { height: 100%; background: #0f766e; border-radius: 999px; }
+    .pst-mini-fill { height: 100%; background: var(--tz-main); border-radius: 999px; }
 </style>
 
 <div class="pst-wrap">

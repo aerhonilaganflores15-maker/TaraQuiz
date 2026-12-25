@@ -20,42 +20,42 @@
 
 <style>
     .rv-prof-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 14px; }
-    .rv-prof-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; color: var(--tz-ink, #102a2a); }
+    .rv-prof-head h2 { margin: 0; font-size: 1.2rem; font-weight: 800; color: var(--tz-ink); }
     .tz-shell a.rv-plus-btn,
     .rv-plus-btn {
         width: 34px; height: 34px; border-radius: 10px;
-        background: #fff; border: 1.5px solid var(--tz-line, #dcebe7);
-        color: var(--tz-main, #0f766e) !important; font-weight: 800; font-size: 1.25rem; line-height: 1;
+        background: #fff; border: 1.5px solid var(--tz-line);
+        color: var(--tz-main) !important; font-weight: 800; font-size: 1.25rem; line-height: 1;
         display: grid; place-items: center; text-decoration: none !important;
         transition: all .15s ease;
     }
     .tz-shell a.rv-plus-btn:hover,
-    .rv-plus-btn:hover { background: var(--tz-main, #0f766e); color: #fff !important; border-color: var(--tz-main, #0f766e); transform: translateY(-2px); text-decoration: none !important; }
+    .rv-plus-btn:hover { background: var(--tz-main); color: #fff !important; border-color: var(--tz-main); transform: translateY(-2px); text-decoration: none !important; }
 
     .rv-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
     .rv-search-wrap { position: relative; flex: 1; min-width: 220px; }
     .rv-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 0.95rem; opacity: 0.65; }
-    .rv-search { width: 100%; box-sizing: border-box; padding: 11px 14px 11px 40px; border: 1px solid var(--tz-line, #dcebe7); border-radius: 14px; background: #fff; color: var(--tz-ink, #102a2a); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
-    .rv-search:focus { border-color: var(--tz-main, #0f766e); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1); }
+    .rv-search { width: 100%; box-sizing: border-box; padding: 11px 14px 11px 40px; border: 1px solid var(--tz-line); border-radius: 14px; background: #fff; color: var(--tz-ink); font: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
+    .rv-search:focus { border-color: var(--tz-main); box-shadow: 0 0 0 3px rgba(9, 105, 218, 0.1); }
     .rv-summary { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .rv-pill { padding: 6px 13px; border-radius: 99px; background: var(--tz-main, #0f766e); color: #fff; font-size: 0.83rem; font-weight: 700; }
-    .rv-pill.soft { background: #fff; color: var(--tz-ink, #102a2a); border: 1px solid var(--tz-line, #dcebe7); }
+    .rv-pill { padding: 6px 13px; border-radius: 99px; background: var(--tz-main); color: #fff; font-size: 0.83rem; font-weight: 700; }
+    .rv-pill.soft { background: #fff; color: var(--tz-ink); border: 1px solid var(--tz-line); }
 
     .rv-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; }
     .rv-filter-chips { display: flex; flex-wrap: wrap; gap: 8px; }
     .rv-filter-chip {
-        border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: #475569;
+        border: 1px solid var(--tz-line); background: #fff; color: #475569;
         font: inherit; font-size: 0.83rem; font-weight: 700; padding: 6px 14px; border-radius: 99px;
         cursor: pointer; transition: all .15s ease;
     }
-    .rv-filter-chip:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); transform: translateY(-1px); }
-    .rv-filter-chip.on { background: var(--tz-main, #0f766e); border-color: var(--tz-main, #0f766e); color: #fff; }
+    .rv-filter-chip:hover { border-color: var(--tz-main); color: var(--tz-main); transform: translateY(-1px); }
+    .rv-filter-chip.on { background: var(--tz-main); border-color: var(--tz-main); color: #fff; }
 
     .rv-stack { display: flex; flex-direction: column; gap: 12px; }
     .rv-card {
         position: relative; display: flex; align-items: stretch;
-        background: #fff; border: 1.5px solid var(--tz-line, #dcebe7); border-radius: 20px;
-        overflow: visible; box-shadow: 0 4px 14px rgba(16, 42, 42, 0.04);
+        background: #fff; border: 1.5px solid var(--tz-line); border-radius: 20px;
+        overflow: visible; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
         transition: transform .16s cubic-bezier(0.22, 1, 0.36, 1),
                     box-shadow .16s ease, border-color .16s ease, background-color .16s ease;
     }
@@ -63,16 +63,16 @@
     .rv-clickable { cursor: pointer; }
     .rv-clickable:hover {
         transform: translateY(-3px);
-        background: #f0fdfa;
-        border-color: var(--tz-main, #0f766e);
-        box-shadow: 0 12px 24px rgba(15, 118, 110, 0.12);
+        background: var(--tz-main-soft);
+        border-color: var(--tz-main);
+        box-shadow: 0 12px 24px rgba(9, 105, 218, 0.12);
     }
-    .rv-spine { width: 12px; flex-shrink: 0; border-radius: 18px 0 0 18px; background: var(--spine-color, #0f766e); }
+    .rv-spine { width: 12px; flex-shrink: 0; border-radius: 18px 0 0 18px; background: var(--spine-color, var(--tz-main)); }
     .rv-body { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; }
     .rv-main { flex: 1; min-width: 0; }
-    .rv-ctx { font-size: 0.76rem; font-weight: 700; color: var(--tz-main, #0f766e); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 4px; }
-    .rv-title { margin: 0 0 4px; font-size: 1.08rem; font-weight: 800; color: var(--tz-ink, #102a2a); line-height: 1.3; overflow-wrap: anywhere; }
-    .rv-clickable:hover .rv-title { color: var(--tz-main, #0f766e); }
+    .rv-ctx { font-size: 0.76rem; font-weight: 700; color: var(--tz-main); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 4px; }
+    .rv-title { margin: 0 0 4px; font-size: 1.08rem; font-weight: 800; color: var(--tz-ink); line-height: 1.3; overflow-wrap: anywhere; }
+    .rv-clickable:hover .rv-title { color: var(--tz-main); }
     .rv-sub { margin: 0; color: #64748b; font-size: 0.87rem; font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
     .rv-tag {
@@ -80,7 +80,7 @@
         margin-left: 6px; padding: 2px 8px; border-radius: 99px;
         font-size: 0.72rem; font-weight: 800; vertical-align: middle;
     }
-    .rv-tag.subj { background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; }
+    .rv-tag.subj { background: var(--tz-main-soft); color: var(--tz-main); border: 1px solid #99f6e4; }
     .rv-tag.pdf { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
     .rv-tag.paste { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
     .rv-tag.chat { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
@@ -90,11 +90,11 @@
     .rv-open-btn {
         display: inline-flex; align-items: center; justify-content: center; gap: 6px;
         min-width: 96px; height: 36px; padding: 0 14px; border-radius: 12px;
-        border: 0; background: var(--tz-main, #0f766e); color: #fff;
+        border: 0; background: var(--tz-main); color: #fff;
         font: inherit; font-weight: 700; font-size: 0.86rem; cursor: pointer; white-space: nowrap;
         transition: transform .15s ease, background-color .15s ease, box-shadow .15s ease;
     }
-    .rv-open-btn:hover { background: #115e59; transform: translateY(-2px); box-shadow: 0 6px 14px rgba(15, 118, 110, 0.25); }
+    .rv-open-btn:hover { background: var(--tz-main-hover); transform: translateY(-2px); box-shadow: 0 6px 14px rgba(9, 105, 218, 0.25); }
 
     .rv-dots-wrap { position: relative; display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; }
     .rv-dots {
@@ -102,38 +102,38 @@
         font-size: 1.25rem; line-height: 1; display: grid; place-items: center;
         border-radius: 10px; cursor: pointer; transition: background-color .15s, color .15s;
     }
-    .rv-dots:hover { background: #e6f4f1; color: var(--tz-ink, #102a2a); }
+    .rv-dots:hover { background: var(--tz-main-soft); color: var(--tz-ink); }
     .rv-popover {
         position: absolute; top: 36px; right: 0; z-index: 40;
-        background: #fff; border: 1px solid var(--tz-line, #dcebe7); border-radius: 14px;
-        padding: 6px; box-shadow: 0 12px 28px rgba(16, 42, 42, 0.16); min-width: 196px;
+        background: #fff; border: 1px solid var(--tz-line); border-radius: 14px;
+        padding: 6px; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16); min-width: 196px;
         display: flex; flex-direction: column; gap: 2px;
     }
     .rv-pop-item,
     .tz-shell a.rv-pop-item {
         display: block; width: 100%; box-sizing: border-box; text-align: left;
-        border: 0; background: none; color: var(--tz-ink, #102a2a) !important;
+        border: 0; background: none; color: var(--tz-ink) !important;
         font: inherit; font-size: 0.85rem; font-weight: 700; padding: 8px 10px;
         border-radius: 8px; cursor: pointer; text-decoration: none !important;
     }
     .rv-pop-item:hover,
-    .tz-shell a.rv-pop-item:hover { background: #f0fdfa; color: var(--tz-main, #0f766e) !important; }
+    .tz-shell a.rv-pop-item:hover { background: var(--tz-main-soft); color: var(--tz-main) !important; }
     .rv-pop-del { width: 100%; text-align: left; border: 0; background: none; color: #b91c1c; font: inherit; font-size: 0.85rem; font-weight: 700; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
     .rv-pop-del:hover { background: #fef2f2; }
 
     .rv-breadcrumb { margin-bottom: 12px; }
-    .rv-back-btn { border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-main, #0f766e); font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 12px; cursor: pointer; transition: all .15s; }
-    .rv-back-btn:hover { background: #f0fdfa; border-color: var(--tz-main, #0f766e); transform: translateY(-1px); }
+    .rv-back-btn { border: 1px solid var(--tz-line); background: #fff; color: var(--tz-main); font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 12px; cursor: pointer; transition: all .15s; }
+    .rv-back-btn:hover { background: var(--tz-main-soft); border-color: var(--tz-main); transform: translateY(-1px); }
     .rv-subj-banner { margin-bottom: 18px; }
-    .rv-banner-title { margin: 0 0 4px; font-size: 1.32rem; font-weight: 800; color: var(--tz-ink, #102a2a); }
+    .rv-banner-title { margin: 0 0 4px; font-size: 1.32rem; font-weight: 800; color: var(--tz-ink); }
     .rv-del-confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 0.86rem; color: #991b1b; font-weight: 600; }
     .rv-viewall-wrap { display: flex; justify-content: center; margin-top: 14px; }
     .rv-viewall-btn {
-        border: 1px solid var(--tz-line, #dcebe7); background: #fff; color: var(--tz-ink, #102a2a);
+        border: 1px solid var(--tz-line); background: #fff; color: var(--tz-ink);
         font: inherit; font-weight: 700; font-size: 0.9rem; padding: 9px 22px; border-radius: 99px; cursor: pointer;
         transition: all .15s;
     }
-    .rv-viewall-btn:hover { border-color: var(--tz-main, #0f766e); color: var(--tz-main, #0f766e); transform: translateY(-2px); }
+    .rv-viewall-btn:hover { border-color: var(--tz-main); color: var(--tz-main); transform: translateY(-2px); }
 
     /* Full-Screen Reviewer (zero floating modal, zero dark-mode white flash) */
     .rv-modal-bg {
@@ -168,7 +168,7 @@
     }
     .rv-reader-title-wrap { flex: 1; min-width: 0; }
     .rv-reader-title-wrap h2 { margin: 0; font-size: 1.04rem; font-weight: 800; color: var(--tz-ink); line-height: 1.25; overflow-wrap: anywhere; }
-    .rv-reader-title-wrap small { display: block; margin-top: 1px; color: var(--tz-mint, #0f766e); font-weight: 600; font-size: 0.76rem; }
+    .rv-reader-title-wrap small { display: block; margin-top: 1px; color: var(--tz-mint, var(--tz-main)); font-weight: 600; font-size: 0.76rem; }
     .rv-head-btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .rv-modal-icon {
         width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--tz-line-strong);
@@ -545,8 +545,8 @@
         padding: 7px 14px; border-radius: 9px; font-weight: 700; font-size: 0.84rem;
         text-decoration: none !important; color: #fff !important; transition: background-color .15s ease;
     }
-    .rv-dl-btn.pdf { background: #0f766e; }
-    .rv-dl-btn.pdf:hover { background: #115e59; transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15, 118, 110, 0.25); }
+    .rv-dl-btn.pdf { background: var(--tz-main); }
+    .rv-dl-btn.pdf:hover { background: var(--tz-main-hover); transform: translateY(-2px); box-shadow: 0 8px 18px rgba(9, 105, 218, 0.25); }
 
     /* ComboBox inside Rename Modal */
     .rv-combo { position: relative; }
@@ -557,18 +557,18 @@
         border-radius: 10px; background: transparent; color: #475569; cursor: pointer;
         display: grid; place-items: center; font-size: 0.85rem; transition: background-color .15s ease;
     }
-    .rv-combo-arrow:hover { background: #f0fdfa; color: #0f766e; }
+    .rv-combo-arrow:hover { background: var(--tz-main-soft); color: var(--tz-main); }
     .rv-combo-menu {
         position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 45;
-        background: #fff; border: 1.5px solid #dcebe7; border-radius: 14px; padding: 6px;
-        box-shadow: 0 14px 28px rgba(16, 42, 42, 0.14); max-height: 200px; overflow-y: auto;
+        background: #fff; border: 1.5px solid var(--tz-line); border-radius: 14px; padding: 6px;
+        box-shadow: 0 14px 28px rgba(15, 23, 42, 0.14); max-height: 200px; overflow-y: auto;
         display: flex; flex-direction: column; gap: 2px;
     }
     .rv-combo-opt {
         width: 100%; border: 0; background: none; text-align: left; padding: 8px 12px;
-        border-radius: 10px; font: inherit; font-weight: 600; color: #102a2a; cursor: pointer;
+        border-radius: 10px; font: inherit; font-weight: 600; color: var(--tz-ink); cursor: pointer;
     }
-    .rv-combo-opt:hover { background: #f0fdfa; color: #0f766e; }
+    .rv-combo-opt:hover { background: var(--tz-main-soft); color: var(--tz-main); }
 
     @@keyframes rvFadeIn { from { opacity: 0; } to { opacity: 1; } }
     @@keyframes rvPopIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }

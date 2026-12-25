@@ -97,6 +97,16 @@
                 <TaraIcon Name="swords" Size="15" />
                 <span>@L["layout.duelroom"].Replace("⚔️", "").Trim()</span>
             </a>
+            <button type="button"
+                    class="tz-pill tz-theme-toggle"
+                    title="Toggle Light / Dark mode"
+                    aria-label="Toggle Light / Dark mode"
+                    onclick="var m = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; if (window.tqTheme) window.tqTheme.set(m);">
+                <span class="tz-ico-light"><TaraIcon Name="moon" Size="15" /></span>
+                <span class="tz-ico-dark"><TaraIcon Name="sun" Size="15" /></span>
+                <span class="tz-theme-lbl-light tz-side-hide-mobile">Dark</span>
+                <span class="tz-theme-lbl-dark tz-side-hide-mobile">Light</span>
+            </button>
 
             @if (_p.IsAuthenticated)
             {

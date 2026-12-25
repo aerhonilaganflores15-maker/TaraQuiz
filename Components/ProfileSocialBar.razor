@@ -28,13 +28,13 @@
     }
 
     .psb-stat-btn:hover {
-        border-color: #0f766e;
-        background: #f0fdfa;
-        color: #0f766e;
+        border-color: var(--tz-main);
+        background: var(--tz-main-soft);
+        color: var(--tz-main);
         transform: translateY(-1px);
     }
 
-    .psb-stat-btn b { color: var(--tz-ink, #102a2a); }
+    .psb-stat-btn b { color: var(--tz-ink); }
 
     .psb-pill {
         display: inline-flex;
@@ -43,7 +43,7 @@
         padding: 5px 12px;
         border-radius: 999px;
         background: #f4faf8;
-        border: 1.5px solid #dcebe7;
+        border: 1.5px solid var(--tz-line);
         font-size: 0.82rem;
         font-weight: 800;
         color: #475569;
@@ -66,7 +66,7 @@
     .psb-copy-toast {
         font-size: 0.82rem;
         font-weight: 800;
-        color: #0f766e;
+        color: var(--tz-main);
         background: #ecfdf5;
         border: 1px solid #a7f3d0;
         padding: 5px 12px;
@@ -92,7 +92,7 @@
         display: flex;
         flex-direction: column;
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
+        border: 1.5px solid var(--tz-line);
         border-radius: 24px;
         box-shadow: 0 24px 54px rgba(15, 23, 42, 0.24);
         overflow: hidden;
@@ -117,14 +117,14 @@
         margin: 0;
         font-size: 1.15rem;
         font-weight: 900;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
     }
 
     .psb-close {
         width: 34px;
         height: 34px;
         border-radius: 50%;
-        border: 1.5px solid #dcebe7;
+        border: 1.5px solid var(--tz-line);
         background: #f8fafc;
         color: #475569;
         font-weight: 900;
@@ -142,7 +142,7 @@
     }
 
     .psb-mtab {
-        border: 1.5px solid #dcebe7;
+        border: 1.5px solid var(--tz-line);
         background: #f8fafc;
         color: #475569;
         border-radius: 999px;
@@ -154,8 +154,8 @@
     }
 
     .psb-mtab.on {
-        background: #0f766e;
-        border-color: #0f766e;
+        background: var(--tz-main);
+        border-color: var(--tz-main);
         color: #fff;
     }
 
@@ -168,14 +168,14 @@
     .psb-search-input {
         flex: 1;
         padding: 10px 14px;
-        border: 2px solid #dcebe7;
+        border: 2px solid var(--tz-line);
         border-radius: 14px;
         font: inherit;
         font-weight: 600;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
     }
 
-    .psb-search-input:focus { outline: none; border-color: #0f766e; }
+    .psb-search-input:focus { outline: none; border-color: var(--tz-main); }
 
     .psb-mbody {
         padding: 16px 22px 22px;
@@ -199,20 +199,20 @@
     .psb-rname {
         display: block;
         font-weight: 800;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
         text-decoration: none !important;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
-    .psb-rname:hover { color: #0f766e; }
+    .psb-rname:hover { color: var(--tz-main); }
     .psb-rsub { font-size: 0.78rem; color: #64748b; font-weight: 600; }
 
     .psb-rbtns { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
 
     .psb-btn {
-        border: 1.5px solid #0f766e;
-        background: #0f766e;
+        border: 1.5px solid var(--tz-main);
+        background: var(--tz-main);
         color: #fff;
         border-radius: 999px;
         padding: 6px 12px;
@@ -226,11 +226,11 @@
 
     .psb-btn.ghost {
         background: #fff;
-        color: #0f766e;
+        color: var(--tz-main);
         border-color: #cbd5e1;
     }
 
-    .psb-btn.ghost:hover { border-color: #0f766e; background: #f0fdfa; }
+    .psb-btn.ghost:hover { border-color: var(--tz-main); background: var(--tz-main-soft); }
 
     .psb-empty {
         text-align: center;

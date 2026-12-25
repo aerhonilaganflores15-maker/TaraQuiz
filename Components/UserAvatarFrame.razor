@@ -7,7 +7,7 @@
         flex-shrink: 0;
         padding: 3px;
         background: #e2e8f0;
-        box-shadow: 0 3px 10px rgba(16, 42, 42, 0.08);
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
     }
 
     .uaf-wrap.uaf-common {
@@ -15,7 +15,7 @@
     }
 
     .uaf-wrap.uaf-epic {
-        background: linear-gradient(135deg, #0d9488 0%, #6366f1 50%, #a855f7 100%);
+        background: linear-gradient(135deg, var(--tz-main-hover) 0%, #6366f1 50%, #a855f7 100%);
         box-shadow: 0 4px 14px rgba(99, 102, 241, 0.28);
     }
 
@@ -49,7 +49,7 @@
         border-radius: 999px;
         font-size: 0.62rem;
         font-weight: 900;
-        background: #0f766e;
+        background: var(--tz-main);
         color: #fff;
         border: 2px solid #fff;
         line-height: 1.1;
@@ -75,7 +75,7 @@
 
 @code {
     [Parameter] public string Emoji { get; set; } = "🦉";
-    [Parameter] public string BgColor { get; set; } = "#e6f4f1";
+    [Parameter] public string BgColor { get; set; } = "var(--tz-main-soft)";
     [Parameter] public string FrameKey { get; set; } = "common";
     [Parameter] public int Size { get; set; } = 48;
     [Parameter] public string? BadgeText { get; set; }

@@ -116,9 +116,9 @@
 </footer>
 
 <style>
-    :root { --tz-main: #0f766e; --tz-accent: #f97316; --tz-ink: #102a2a; --tz-bg: #f4faf8; --tz-line: #dcebe7; }
+    :root { --tz-main: var(--tz-main); --tz-accent: #f97316; --tz-ink: var(--tz-ink); --tz-bg: #f4faf8; --tz-line: var(--tz-line); }
 
-    .bg-glow { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 900px; height: 500px; background: radial-gradient(circle, rgba(15, 118, 110, 0.12) 0%, rgba(249, 115, 22, 0.06) 50%, transparent 80%); z-index: 0; }
+    .bg-glow { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 900px; height: 500px; background: radial-gradient(circle, rgba(9, 105, 218, 0.12) 0%, rgba(249, 115, 22, 0.06) 50%, transparent 80%); z-index: 0; }
 
     .floating-bg-item { position: absolute; font-size: 2.2rem; opacity: 0.3; z-index: 1; pointer-events: none; animation: float-random 6s ease-in-out infinite; }
     .item-1 { top: 12%; left: 8%; animation-delay: 0s; }
@@ -142,8 +142,8 @@
     .btn-login { padding: 10px 20px; border: 2px solid var(--tz-main); color: var(--tz-main); background: transparent; border-radius: 12px; font-weight: 700; text-decoration: none; transition: all 0.2s; }
     .btn-login:hover { background: var(--tz-main); color: #fff; }
 
-    .nav-links a.btn-signup { padding: 10px 20px; background: var(--tz-main); color: #fff !important; border-radius: 12px; font-weight: 700; text-decoration: none; box-shadow: 0 4px 12px rgba(15, 118, 110, 0.3); transition: all 0.2s; }
-    .nav-links a.btn-signup:hover { background: #115e59; transform: translateY(-2px); color: #fff !important; }
+    .nav-links a.btn-signup { padding: 10px 20px; background: var(--tz-main); color: #fff !important; border-radius: 12px; font-weight: 700; text-decoration: none; box-shadow: 0 4px 12px rgba(9, 105, 218, 0.3); transition: all 0.2s; }
+    .nav-links a.btn-signup:hover { background: var(--tz-main-hover); transform: translateY(-2px); color: #fff !important; }
 
     .hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 50px 20px 30px; max-width: 900px; margin: auto; position: relative; z-index: 2; }
     .animated-header { display: flex; align-items: center; gap: 15px; margin-bottom: 15px; }
@@ -166,11 +166,11 @@
     .hero h1 span { color: var(--tz-main); }
     .hero p { font-size: 1.15rem; color: #4a5568; margin-bottom: 25px; max-width: 650px; line-height: 1.5; }
 
-    .btn-cta-primary { padding: 15px 32px; background: var(--tz-main); color: #fff; font-size: 1.15rem; font-weight: 700; border-radius: 16px; text-decoration: none; box-shadow: 0 10px 25px rgba(15, 118, 110, 0.35); transition: transform 0.2s; display: inline-block; margin-bottom: 30px; }
-    .btn-cta-primary:hover { transform: translateY(-3px); background: #115e59; }
+    .btn-cta-primary { padding: 15px 32px; background: var(--tz-main); color: #fff; font-size: 1.15rem; font-weight: 700; border-radius: 16px; text-decoration: none; box-shadow: 0 10px 25px rgba(9, 105, 218, 0.35); transition: transform 0.2s; display: inline-block; margin-bottom: 30px; }
+    .btn-cta-primary:hover { transform: translateY(-3px); background: var(--tz-main-hover); }
 
     .quiz-preview-wrapper { width: 100%; max-width: 720px; margin: 0 auto 80px; }
-    .quiz-card { background: #fff; border: 1px solid var(--tz-line); border-radius: 24px; padding: 30px; box-shadow: 0 20px 50px rgba(16, 42, 42, 0.08); text-align: left; opacity: 1; transform: translateY(0); transition: opacity 0.5s ease, transform 0.5s ease; }
+    .quiz-card { background: #fff; border: 1px solid var(--tz-line); border-radius: 24px; padding: 30px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08); text-align: left; opacity: 1; transform: translateY(0); transition: opacity 0.5s ease, transform 0.5s ease; }
     .quiz-card.fade-out { opacity: 0; transform: translateY(25px); }
     .quiz-card.fade-in { opacity: 1; transform: translateY(0); }
 
@@ -178,7 +178,7 @@
     .quiz-progress-track { flex: 1; height: 10px; background: var(--tz-bg); border-radius: 99px; overflow: hidden; margin-right: 15px; }
     .quiz-progress-fill { height: 100%; background: var(--tz-main); border-radius: 99px; transition: width 0.5s ease; }
 
-    .quiz-badge-xp { background: #e6f4f1; color: var(--tz-main); padding: 6px 14px; border-radius: 50px; font-weight: 700; font-size: 0.85rem; }
+    .quiz-badge-xp { background: var(--tz-main-soft); color: var(--tz-main); padding: 6px 14px; border-radius: 50px; font-weight: 700; font-size: 0.85rem; }
 
     .quiz-question { font-size: 1.25rem; font-weight: 700; margin-bottom: 25px; color: var(--tz-ink); }
     .quiz-options { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }

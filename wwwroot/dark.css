@@ -139,7 +139,7 @@ html[data-theme="dark"] .rv-meta {
 }
 html[data-theme="dark"] .rv-filter-chip.active,
 html[data-theme="dark"] .rv-filter-chip.on {
-  background: #0F766E !important;
+  background: var(--tz-main) !important;
   border-color: #149B8E !important;
   color: #F4FBFA !important;
 }
@@ -403,7 +403,7 @@ html[data-theme="dark"] .tz-shell .pf-tabs a.active,
 html[data-theme="dark"] .pft-filters button.pft-filter.on,
 html[data-theme="dark"] .pst-filters button.pst-filter.on,
 html[data-theme="dark"] .ep-chip.on {
-  background: #0F766E !important;
+  background: var(--tz-main) !important;
   border-color: #149B8E !important;
   color: #F4FBFA !important;
 }
@@ -931,8 +931,8 @@ html[data-theme="dark"] .tz-shell [style*="color:#334155"] {
   color: var(--tz-muted) !important;
 }
 
-html[data-theme="dark"] .tz-shell [style*="color:#0f766e"],
-html[data-theme="dark"] .tz-shell [style*="color: #0f766e"],
+html[data-theme="dark"] .tz-shell [style*="color:var(--tz-main)"],
+html[data-theme="dark"] .tz-shell [style*="color: var(--tz-main)"],
 html[data-theme="dark"] .tz-shell [style*="color:#047857"],
 html[data-theme="dark"] .tz-shell [style*="color:#065f46"] {
   color: var(--tz-mint) !important;
@@ -943,7 +943,7 @@ html[data-theme="dark"] .tz-shell [style*="color: #c2410c"] {
   color: var(--tz-accent) !important;
 }
 
-html[data-theme="dark"] .tz-shell [style*="color:#102a2a"],
+html[data-theme="dark"] .tz-shell [style*="color:var(--tz-ink)"],
 html[data-theme="dark"] .tz-shell [style*="color:#1e293b"],
 html[data-theme="dark"] .tz-shell [style*="color:#0f172a"] {
   color: var(--tz-ink) !important;
@@ -1123,8 +1123,8 @@ html[data-theme="dark"] .tz-top {
   background: rgba(255, 255, 255, 0.72) !important;
   backdrop-filter: blur(14px) saturate(140%) !important;
   -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
-  border: 1px solid rgba(15, 118, 110, 0.14) !important;
-  box-shadow: 0 4px 16px rgba(16, 42, 42, 0.08) !important;
+  border: 1px solid rgba(9, 105, 218, 0.14) !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08) !important;
 }
 
 html[data-theme="dark"] .tz-top .tz-pill,
@@ -1182,8 +1182,8 @@ html[data-theme="dark"] .tz-top .tz-streak-active {
   background: rgba(255, 255, 255, 0.95) !important;
   backdrop-filter: blur(6px) !important;
   -webkit-backdrop-filter: blur(6px) !important;
-  border: 1px solid rgba(15, 118, 110, 0.16) !important;
-  box-shadow: 0 4px 14px rgba(16, 42, 42, 0.08) !important;
+  border: 1px solid rgba(9, 105, 218, 0.16) !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08) !important;
 }
 
 html[data-theme="dark"] .rv-ed-toolbar {
@@ -1295,8 +1295,8 @@ html[data-theme="dark"] .rv-reader-top {
   background: rgba(255, 255, 255, 0.72) !important;
   backdrop-filter: blur(16px) saturate(150%) !important;
   -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
-  border: 1px solid rgba(15, 118, 110, 0.18) !important;
-  box-shadow: 0 6px 22px rgba(16, 42, 42, 0.10) !important;
+  border: 1px solid rgba(9, 105, 218, 0.18) !important;
+  box-shadow: 0 6px 22px rgba(15, 23, 42, 0.10) !important;
 }
 html[data-theme="dark"] .rv-ed-toolbar {
   background: rgba(24, 24, 24, 0.58) !important;

@@ -12,7 +12,7 @@
         position: fixed;
         inset: 0;
         z-index: 9500;
-        background: rgba(16, 42, 42, 0.45);
+        background: rgba(15, 23, 42, 0.45);
         backdrop-filter: blur(5px);
         display: flex;
         align-items: center;
@@ -35,10 +35,10 @@
         scrollbar-width: none;
         -ms-overflow-style: none;
         background: #fff;
-        border: 1px solid #dcebe7;
+        border: 1px solid var(--tz-line);
         border-radius: 28px;
         padding: 22px 24px 24px;
-        box-shadow: 0 26px 64px rgba(16, 42, 42, 0.24);
+        box-shadow: 0 26px 64px rgba(15, 23, 42, 0.24);
         display: flex;
         flex-direction: column;
         gap: 14px;
@@ -69,7 +69,7 @@
         margin: 0;
         font-size: 1.08rem;
         font-weight: 900;
-        color: #102a2a;
+        color: var(--tz-ink);
         flex: 1;
         text-align: center;
     }
@@ -106,15 +106,15 @@
     }
     .shm-close:hover:not(:disabled), .shm-back-btn:hover:not(:disabled) {
         transform: translateY(-2px);
-        background: #f0fdfa;
-        border-color: #0f766e;
-        color: #0f766e;
+        background: var(--tz-main-soft);
+        border-color: var(--tz-main);
+        color: var(--tz-main);
     }
 
     /* Calendar Step */
     .shm-cal-hero { text-align: center; }
     .shm-kicker { margin: 0; font-size: 0.95rem; font-weight: 800; color: #334155; }
-    .shm-cal-hero h2 { margin: 2px 0 0; font-size: 2rem; font-weight: 900; color: #102a2a; letter-spacing: -0.02em; }
+    .shm-cal-hero h2 { margin: 2px 0 0; font-size: 2rem; font-weight: 900; color: var(--tz-ink); letter-spacing: -0.02em; }
 
     .shm-status-box {
         display: flex;
@@ -140,7 +140,7 @@
     .shm-ring span { filter: grayscale(100%) opacity(0.55); }
     .shm-ring.lit { background: #ffedd5; border-color: #f97316; }
     .shm-ring.lit span { filter: drop-shadow(0 2px 6px rgba(249, 115, 22, 0.5)); }
-    .shm-status-box b { display: block; font-size: 0.94rem; color: #102a2a; font-weight: 800; }
+    .shm-status-box b { display: block; font-size: 0.94rem; color: var(--tz-ink); font-weight: 800; }
     .shm-status-box small { display: block; font-size: 0.8rem; color: #64748b; font-weight: 600; margin-top: 2px; }
 
     .shm-cal-box {
@@ -155,13 +155,13 @@
         justify-content: space-between;
         padding: 0 6px 10px;
     }
-    .shm-cal-nav b { font-size: 0.96rem; font-weight: 800; color: #102a2a; }
+    .shm-cal-nav b { font-size: 0.96rem; font-weight: 800; color: var(--tz-ink); }
     .shm-nav-btn {
-        width: 30px; height: 30px; border-radius: 50%; border: 1px solid #dcebe7;
+        width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--tz-line);
         background: #f8fafc; color: #334155; font-weight: 900; cursor: pointer;
         transition: all 0.14s ease;
     }
-    .shm-nav-btn:hover { background: #f0fdfa; border-color: #0f766e; color: #0f766e; transform: translateY(-1px); }
+    .shm-nav-btn:hover { background: var(--tz-main-soft); border-color: var(--tz-main); color: var(--tz-main); transform: translateY(-1px); }
 
     .shm-weekdays {
         display: grid;
@@ -199,8 +199,8 @@
     }
     .shm-day.today .shm-day-num {
         background: #fff;
-        border: 2px solid #102a2a;
-        color: #102a2a;
+        border: 2px solid var(--tz-ink);
+        color: var(--tz-ink);
         font-weight: 900;
     }
     .shm-today-dot {
@@ -236,18 +236,18 @@
         border: 0;
         border-radius: 16px;
         padding: 14px 20px;
-        background: linear-gradient(135deg, #102a2a 0%, #0f766e 100%);
+        background: linear-gradient(135deg, var(--tz-ink) 0%, var(--tz-main) 100%);
         color: #fff;
         font-family: inherit;
         font-size: 1rem;
         font-weight: 900;
         cursor: pointer;
-        box-shadow: 0 10px 22px rgba(15, 118, 110, 0.24);
+        box-shadow: 0 10px 22px rgba(9, 105, 218, 0.24);
         transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.14s ease, opacity 0.14s ease;
     }
     .shm-cta-big:hover:not(:disabled) {
         transform: translateY(-2px);
-        box-shadow: 0 14px 28px rgba(15, 118, 110, 0.32);
+        box-shadow: 0 14px 28px rgba(9, 105, 218, 0.32);
     }
     .shm-cta-big:active:not(:disabled) { transform: scale(0.99); }
     .shm-cta-big:disabled { opacity: 0.7; cursor: wait; }
@@ -272,13 +272,13 @@
         gap: 8px;
         cursor: pointer;
         font-family: inherit;
-        box-shadow: 0 4px 12px rgba(16, 42, 42, 0.04);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
         transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
     }
     .shm-feat-card:hover:not(:disabled) {
         transform: translateY(-4px);
-        border-color: #0f766e;
-        box-shadow: 0 12px 24px rgba(15, 118, 110, 0.14);
+        border-color: var(--tz-main);
+        box-shadow: 0 12px 24px rgba(9, 105, 218, 0.14);
     }
     .shm-feat-card.selected {
         border-color: #10b981;
@@ -295,7 +295,7 @@
         font-size: 1.8rem;
         margin-bottom: 2px;
     }
-    .shm-feat-card b { font-size: 0.96rem; font-weight: 900; color: #102a2a; }
+    .shm-feat-card b { font-size: 0.96rem; font-weight: 900; color: var(--tz-ink); }
     .shm-feat-card span { font-size: 0.78rem; font-weight: 600; color: #64748b; line-height: 1.3; }
 
     /* List Cards (Memorize & AI Tutor) */
@@ -306,7 +306,7 @@
         width: 100%;
         text-align: left;
         background: #fff;
-        border: 1.5px solid #dcebe7;
+        border: 1.5px solid var(--tz-line);
         border-radius: 16px;
         padding: 12px 14px;
         display: flex;
@@ -318,33 +318,33 @@
     }
     .shm-list-card:hover:not(:disabled) {
         transform: translateY(-2px);
-        border-color: #0f766e;
-        background: #f0fdfa;
-        box-shadow: 0 8px 20px rgba(15, 118, 110, 0.12);
+        border-color: var(--tz-main);
+        background: var(--tz-main-soft);
+        box-shadow: 0 8px 20px rgba(9, 105, 218, 0.12);
     }
     .shm-list-card:active:not(:disabled) {
         transform: scale(0.99);
     }
     .shm-subj-bar { width: 8px; height: 38px; border-radius: 99px; flex-shrink: 0; }
     .shm-lesson-icon {
-        width: 40px; height: 40px; border-radius: 12px; background: #f0fdfa;
+        width: 40px; height: 40px; border-radius: 12px; background: var(--tz-main-soft);
         display: grid; place-items: center; font-size: 1.2rem; flex-shrink: 0;
     }
     .shm-list-main { flex: 1; min-width: 0; }
-    .shm-list-main b { display: block; font-size: 0.94rem; font-weight: 800; color: #102a2a; overflow-wrap: anywhere; }
+    .shm-list-main b { display: block; font-size: 0.94rem; font-weight: 800; color: var(--tz-ink); overflow-wrap: anywhere; }
     .shm-list-main small { display: block; font-size: 0.78rem; font-weight: 600; color: #64748b; margin-top: 2px; }
-    .shm-arrow { font-weight: 900; color: #0f766e; font-size: 1.05rem; }
+    .shm-arrow { font-weight: 900; color: var(--tz-main); font-size: 1.05rem; }
     .shm-play-pill {
         white-space: nowrap; flex-shrink: 0; padding: 5px 11px; border-radius: 999px;
-        background: #0f766e; color: #fff; font-size: 0.78rem; font-weight: 800;
+        background: var(--tz-main); color: #fff; font-size: 0.78rem; font-weight: 800;
     }
 
     .shm-lib-link {
         appearance: none;
         width: 100%;
-        border: 1.5px solid #dcebe7;
+        border: 1.5px solid var(--tz-line);
         background: #f8fafc;
-        color: #0f766e;
+        color: var(--tz-main);
         border-radius: 14px;
         padding: 11px 14px;
         font-family: inherit;
@@ -355,32 +355,32 @@
     }
     .shm-lib-link:hover:not(:disabled) {
         transform: translateY(-2px);
-        background: #f0fdfa;
-        border-color: #0f766e;
+        background: var(--tz-main-soft);
+        border-color: var(--tz-main);
     }
 
     /* AI Tutor Pick a Lesson */
     .shm-search-wrap {
         display: flex; align-items: center; gap: 8px;
         padding: 9px 14px; border-radius: 999px;
-        border: 1.5px solid #dcebe7; background: #f8fafc;
+        border: 1.5px solid var(--tz-line); background: #f8fafc;
     }
     .shm-search-wrap input {
         border: 0; background: transparent; outline: none; flex: 1;
-        font-family: inherit; font-size: 0.9rem; color: #102a2a;
+        font-family: inherit; font-size: 0.9rem; color: var(--tz-ink);
     }
     .shm-tutor-ask {
         display: flex; gap: 8px;
         padding: 5px; border-radius: 16px;
-        border: 1.5px solid #99f6e4; background: #f0fdfa;
+        border: 1.5px solid #99f6e4; background: var(--tz-main-soft);
     }
     .shm-tutor-ask input {
         flex: 1; border: 0; background: transparent; outline: none;
-        padding: 8px 10px; font-family: inherit; font-size: 0.9rem; color: #102a2a;
+        padding: 8px 10px; font-family: inherit; font-size: 0.9rem; color: var(--tz-ink);
     }
     .shm-tutor-ask button {
         border: 0; border-radius: 12px; padding: 8px 16px;
-        background: #0f766e; color: #fff; font-family: inherit; font-weight: 800; font-size: 0.85rem;
+        background: var(--tz-main); color: #fff; font-family: inherit; font-weight: 800; font-size: 0.85rem;
         cursor: pointer; transition: transform 0.12s ease, background-color 0.12s ease;
     }
     .shm-tutor-ask button:hover:not(:disabled) { transform: translateY(-1px); background: #0c5c56; }
@@ -388,12 +388,12 @@
 
     .shm-quick-sources { display: flex; flex-wrap: wrap; gap: 8px; }
     .shm-chip-btn {
-        appearance: none; border: 1.5px solid #dcebe7; background: #fff;
+        appearance: none; border: 1.5px solid var(--tz-line); background: #fff;
         color: #334155; padding: 6px 12px; border-radius: 999px;
         font-family: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer;
         transition: transform 0.13s ease, border-color 0.13s ease, background-color 0.13s ease, color 0.13s ease;
     }
-    .shm-chip-btn:hover:not(:disabled) { transform: translateY(-2px); border-color: #0f766e; background: #f0fdfa; color: #0f766e; }
+    .shm-chip-btn:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--tz-main); background: var(--tz-main-soft); color: var(--tz-main); }
     .shm-chip-btn:active:not(:disabled) { transform: scale(0.97); }
     .shm-chip-btn.accent { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
 
@@ -530,7 +530,7 @@
                             disabled="@_isBusy"
                             class="@FeatureCardCss("aitutor")"
                             @onclick='() => _selectedFeature = "aitutor"'>
-                        <div class="shm-feat-icon" style="background:#f0fdfa;">
+                        <div class="shm-feat-icon" style="background:var(--tz-main-soft);">
                             <TaraOwlMascot Pose="read" Anim="idle" Size="42" />
                         </div>
                         <b>AI Tutor</b>
@@ -718,7 +718,7 @@
     private sealed record SubjectGroup(string Name, string Color, List<LibraryItem> Quizzes, int TotalQuestions);
 
     private static readonly string[] Palette =
-        { "#0f766e", "#f97316", "#2563eb", "#9333ea", "#dc2626", "#ca8a04", "#0891b2", "#16a34a" };
+        { "var(--tz-main)", "#f97316", "#2563eb", "#9333ea", "#dc2626", "#ca8a04", "#0891b2", "#16a34a" };
 
     private bool IsPh => Lang == "ph";
     private bool _isOpen;

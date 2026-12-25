@@ -1,10 +1,10 @@
 /* Color palette and typography */
 :root {
-  --tz-main: #0f766e;
+  --tz-main: var(--tz-main);
   --tz-accent: #f97316;
-  --tz-ink: #102a2a;
+  --tz-ink: var(--tz-ink);
   --tz-bg: #f4faf8;
-  --tz-line: #dcebe7;
+  --tz-line: var(--tz-line);
 }
 
 html {
@@ -118,7 +118,7 @@ body {
 }
 
 .tz-shell a.tz-create-rev {
-  background: #f0fdfa;
+  background: var(--tz-main-soft);
   color: var(--tz-main) !important;
   border: 2px solid var(--tz-main);
   text-align: center;
@@ -160,7 +160,7 @@ body {
   border-radius: 99px;
   padding: 8px 16px;
   font-weight: 600;
-  color: var(--tz-ink, #102a2a) !important;
+  color: var(--tz-ink) !important;
   text-decoration: none !important;
   display: inline-flex;
   align-items: center;
@@ -168,8 +168,8 @@ body {
   transition: all 0.15s ease;
 }
 .tz-shell a.tz-pill:hover {
-  color: var(--tz-main, #0f766e) !important;
-  border-color: var(--tz-main, #0f766e);
+  color: var(--tz-main) !important;
+  border-color: var(--tz-main);
   text-decoration: none !important;
   transform: translateY(-1px);
 }
@@ -180,7 +180,7 @@ body {
 }
 .tz-streak-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.14);
+  box-shadow: 0 8px 18px rgba(9, 105, 218, 0.14);
 }
 .tz-streak-btn:active {
   transform: translateY(0);
@@ -347,7 +347,7 @@ body {
   border-radius: 18px;
   text-decoration: none !important;
   color: var(--tz-ink) !important;
-  box-shadow: 0 4px 14px rgba(16, 42, 42, 0.04);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
   transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
 }
 .tz-card:hover,
@@ -355,13 +355,13 @@ body {
   transform: translateY(-4px);
   text-decoration: none !important;
   color: var(--tz-ink) !important;
-  box-shadow: 0 12px 26px rgba(15, 118, 110, 0.12);
+  box-shadow: 0 12px 26px rgba(9, 105, 218, 0.12);
 }
 .tz-card b,
 .tz-shell a.tz-card b {
   font-size: 1.05rem;
   font-weight: 800;
-  color: var(--tz-ink, #102a2a) !important;
+  color: var(--tz-ink) !important;
   text-decoration: none !important;
 }
 .tz-card small,
@@ -390,12 +390,12 @@ body {
 .tz-box progress { width: 100%; accent-color: var(--tz-accent); }
 
 /* Exam Mode & "Set exam date" button */
-.tz-exam { background: linear-gradient(135deg, #0f766e, #115e59); color: #fff; border: 0; }
+.tz-exam { background: linear-gradient(135deg, var(--tz-main), var(--tz-main-hover)); color: #fff; border: 0; }
 .tz-exam a,
 .tz-shell .tz-exam a {
   display: block;
   background: #fff;
-  color: var(--tz-ink, #102a2a) !important;
+  color: var(--tz-ink) !important;
   text-align: center;
   padding: 10px;
   border-radius: 12px;
@@ -406,7 +406,7 @@ body {
 .tz-exam a:hover,
 .tz-shell .tz-exam a:hover {
   text-decoration: none !important;
-  color: var(--tz-ink, #102a2a) !important;
+  color: var(--tz-ink) !important;
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 }
@@ -437,7 +437,7 @@ body {
 
 /* Buttons */
 .qz-btn { display: inline-block; border: 2px solid transparent; border-radius: 12px; padding: 11px 20px; background: var(--tz-main); color: #fff; font: inherit; font-weight: 700; cursor: pointer; text-align: center; transition: background .15s; }
-.qz-btn:hover { background: #115e59; }
+.qz-btn:hover { background: var(--tz-main-hover); }
 .qz-btn:disabled { opacity: .6; cursor: not-allowed; }
 .qz-btn.accent { background: var(--tz-accent); }
 .qz-btn.accent:hover { background: #ea580c; }
@@ -464,7 +464,7 @@ body {
 .qz-set h4 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
 .qz-set p { margin: 0; color: #64748b; font-size: .9rem; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .qz-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.qz-tag { display: inline-block; background: #e6f4f1; color: #115e59; border-radius: 99px; padding: 3px 10px; font-size: .8rem; font-weight: 700; }
+.qz-tag { display: inline-block; background: var(--tz-main-soft); color: var(--tz-main-hover); border-radius: 99px; padding: 3px 10px; font-size: .8rem; font-weight: 700; }
 
 .qz-del { margin-top: auto; padding-top: 4px; }
 .qz-del summary { cursor: pointer; list-style: none; color: #b91c1c; font-weight: 600; font-size: .88rem; }
@@ -488,7 +488,7 @@ body {
 .qz-row .qz-field { margin-bottom: 0; }
 .qz-gap { margin-top: 8px; }
 .qz-input { width: 100%; box-sizing: border-box; padding: 11px 14px; border: 1px solid var(--tz-line); border-radius: 12px; background: #fff; color: var(--tz-ink); font: inherit; font-weight: 400; outline: none; }
-.qz-input:focus { border-color: var(--tz-main); box-shadow: 0 0 0 3px rgba(15, 118, 110, .1); }
+.qz-input:focus { border-color: var(--tz-main); box-shadow: 0 0 0 3px rgba(9, 105, 218, .1); }
 textarea.qz-input { resize: vertical; }
 
 .qz-q-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }

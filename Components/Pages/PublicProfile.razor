@@ -14,10 +14,10 @@
 
     .up-card {
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
+        border: 1.5px solid var(--tz-line);
         border-radius: 24px;
         padding: 26px;
-        box-shadow: 0 12px 30px rgba(16, 42, 42, 0.06);
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.06);
         margin-bottom: 20px;
     }
 
@@ -28,7 +28,7 @@
         align-items: center;
     }
 
-    .up-info h1 { margin: 0 0 4px; font-size: 1.65rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
+    .up-info h1 { margin: 0 0 4px; font-size: 1.65rem; font-weight: 900; color: var(--tz-ink); }
     .up-handle { color: #64748b; font-size: 0.9rem; font-weight: 700; margin-bottom: 6px; }
     .up-sub { margin: 0 0 3px; color: #475569; font-weight: 600; font-size: 0.92rem; }
 
@@ -38,11 +38,11 @@
         border-radius: 999px;
         font-size: 0.8rem;
         font-weight: 800;
-        border: 1.5px solid #dcebe7;
+        border: 1.5px solid var(--tz-line);
         background: #f8fafc;
         color: #334155;
     }
-    .up-pill.lv { background: #f0fdfa; border-color: #99f6e4; color: #0f766e; }
+    .up-pill.lv { background: var(--tz-main-soft); border-color: #99f6e4; color: var(--tz-main); }
     .up-pill.xp { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
     .up-pill.streak { background: #fef3c7; border-color: #fde68a; color: #b45309; }
     .up-pill.coins { background: #fef9c3; border-color: #fde047; color: #854d0e; }
@@ -66,12 +66,12 @@
 
     .up-stat-box {
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
+        border: 1.5px solid var(--tz-line);
         border-radius: 18px;
         padding: 14px 16px;
         text-align: center;
     }
-    .up-stat-box b { display: block; font-size: 1.35rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
+    .up-stat-box b { display: block; font-size: 1.35rem; font-weight: 900; color: var(--tz-ink); }
     .up-stat-box span { font-size: 0.8rem; font-weight: 700; color: #64748b; }
 
     .up-subj-grid {
@@ -82,17 +82,17 @@
 
     .up-subj-card {
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
-        border-left: 6px solid #0f766e;
+        border: 1.5px solid var(--tz-line);
+        border-left: 6px solid var(--tz-main);
         border-radius: 18px;
         padding: 18px;
         display: flex;
         flex-direction: column;
         gap: 10px;
-        box-shadow: 0 4px 14px rgba(16, 42, 42, 0.04);
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
     }
 
-    .up-subj-card h3 { margin: 0; font-size: 1.06rem; font-weight: 900; color: var(--tz-ink, #102a2a); }
+    .up-subj-card h3 { margin: 0; font-size: 1.06rem; font-weight: 900; color: var(--tz-ink); }
     .up-subj-meta { font-size: 0.82rem; font-weight: 700; color: #64748b; }
 
     .up-quiz-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
@@ -105,13 +105,13 @@
         border-radius: 12px;
         border: 1.5px solid #e6f2ef;
         background: #f8fafc;
-        color: var(--tz-ink, #102a2a) !important;
+        color: var(--tz-ink) !important;
         text-decoration: none !important;
         font-size: 0.86rem;
         font-weight: 700;
         transition: all 0.14s ease;
     }
-    .up-quiz-link:hover { border-color: #0f766e; background: #f0fdfa; color: #0f766e !important; }
+    .up-quiz-link:hover { border-color: var(--tz-main); background: var(--tz-main-soft); color: var(--tz-main) !important; }
 
     .up-empty {
         text-align: center;
@@ -282,7 +282,7 @@
                                 {
                                     <a class="up-quiz-link" href="/play/@q.QuizId">
                                         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">@q.Title</span>
-                                        <span style="color:#0f766e;flex-shrink:0;">▶ Play (@q.QuestionCount)</span>
+                                        <span style="color:var(--tz-main);flex-shrink:0;">▶ Play (@q.QuestionCount)</span>
                                     </a>
                                 }
                             </div>

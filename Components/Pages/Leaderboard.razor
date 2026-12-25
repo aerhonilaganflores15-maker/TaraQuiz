@@ -27,10 +27,10 @@
         gap: 16px;
         flex-wrap: wrap;
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
+        border: 1.5px solid var(--tz-line);
         border-radius: 24px;
         padding: 22px 26px;
-        box-shadow: 0 10px 28px rgba(16, 42, 42, 0.05);
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.05);
         margin-bottom: 18px;
     }
 
@@ -44,7 +44,7 @@
         margin: 0 0 4px;
         font-size: 1.7rem;
         font-weight: 900;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
     }
 
     .lb-hero p {
@@ -68,7 +68,7 @@
         gap: 6px;
         padding: 5px;
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
+        border: 1.5px solid var(--tz-line);
         border-radius: 999px;
     }
 
@@ -86,9 +86,9 @@
     }
 
     .lb-tab.on {
-        background: #0f766e;
+        background: var(--tz-main);
         color: #fff;
-        box-shadow: 0 4px 12px rgba(15, 118, 110, 0.2);
+        box-shadow: 0 4px 12px rgba(9, 105, 218, 0.2);
     }
 
     .lb-subtab {
@@ -115,12 +115,12 @@
         justify-content: space-between;
         gap: 14px;
         flex-wrap: wrap;
-        background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+        background: linear-gradient(135deg, var(--tz-main) 0%, var(--tz-main-hover) 100%);
         color: #fff;
         border-radius: 20px;
         padding: 16px 22px;
         margin-top: 16px;
-        box-shadow: 0 12px 26px rgba(15, 118, 110, 0.22);
+        box-shadow: 0 12px 26px rgba(9, 105, 218, 0.22);
     }
 
     .lb-me-left { display: flex; align-items: center; gap: 14px; }
@@ -144,18 +144,18 @@
         align-items: center;
         gap: 14px;
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
+        border: 1.5px solid var(--tz-line);
         border-radius: 18px;
         padding: 13px 18px;
-        box-shadow: 0 4px 14px rgba(16, 42, 42, 0.04);
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
         transition: transform 0.14s ease, border-color 0.14s ease;
     }
 
     .lb-row:hover { transform: translateY(-2px); border-color: #99f6e4; }
 
     .lb-row.me {
-        border-color: #0f766e;
-        background: #f0fdfa;
+        border-color: var(--tz-main);
+        background: var(--tz-main-soft);
     }
 
     .lb-row.top1 { border-left: 6px solid #f59e0b; }
@@ -167,14 +167,14 @@
         text-align: center;
         font-weight: 900;
         font-size: 1.05rem;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
     }
 
     .lb-info { flex: 1; min-width: 0; }
     .lb-name {
         font-weight: 800;
         font-size: 0.98rem;
-        color: var(--tz-ink, #102a2a);
+        color: var(--tz-ink);
         text-decoration: none !important;
         display: inline-flex;
         align-items: center;
@@ -182,7 +182,7 @@
         flex-wrap: wrap;
     }
 
-    a.lb-name:hover { color: #0f766e; }
+    a.lb-name:hover { color: var(--tz-main); }
 
     .lb-friend-pill {
         padding: 2px 8px;
@@ -219,7 +219,7 @@
 
     .lb-empty {
         background: #fff;
-        border: 1.5px solid var(--tz-line, #dcebe7);
+        border: 1.5px solid var(--tz-line);
         border-radius: 22px;
         padding: 36px 20px;
         text-align: center;
@@ -237,7 +237,7 @@
         color: var(--tz-ink, inherit); text-decoration: none;
         transition: border-color .15s, background-color .15s;
     }
-    .lb-chal-btn:hover { border-color: var(--tz-main, #12b886); color: var(--tz-main, #12b886); }
+    .lb-chal-btn:hover { border-color: var(--tz-main); color: var(--tz-main); }
     .lb-nav-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 </style>
 
