@@ -1,6 +1,9 @@
 @using System.Net
 @using System.Text
+@using System.Text.Json
 @using System.Text.RegularExpressions
+@using Microsoft.EntityFrameworkCore
+@using global::TaraQuiz.Data
 @using global::TaraQuiz.Services
 @inject ReviewerPendingStore PendingReviewers
 @inject UndoDeleteService UndoSvc
@@ -8,6 +11,8 @@
 @inject QuizService Quizzes
 @inject UniversalQuizEngine QuizEngine
 @inject ProgressService ProgressSvc
+@inject AiProviderRouter AiRouter
+@inject IServiceScopeFactory ScopeFactory
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 @inject PersistentComponentState ApplicationState
@@ -246,6 +251,78 @@
     }
     .rv-ed-btn:hover { background: var(--tz-surface-2); border-color: var(--tz-line); }
     .rv-ed-btn.on { background: var(--tz-mint-soft); color: var(--tz-main); border-color: var(--tz-line-strong); }
+    .rv-ed-sep { width: 1px; height: 18px; background: var(--tz-line); margin: 0 2px; }
+    .rv-cite {
+        display: inline-block;
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 0.72rem; font-weight: 700;
+        padding: 1px 6px; margin: 0 2px; border-radius: 6px;
+        background: rgba(9, 105, 218, 0.10); color: #0969DA;
+        border: 1px solid rgba(9, 105, 218, 0.22);
+        vertical-align: baseline;
+    }
+    html[data-theme="dark"] .rv-cite { background: rgba(47, 129, 247, 0.16); color: #79C0FF; border-color: rgba(47, 129, 247, 0.3); }
+    .rv-reader-inner.paper-on {
+        font-family: "Lora", Georgia, serif;
+        background: #FBF9F4;
+        color: #1F2328;
+        border: 1px solid #E6E0D4;
+        box-shadow: 0 4px 20px rgba(31, 35, 40, 0.06);
+        line-height: 1.78;
+    }
+    html[data-theme="dark"] .rv-reader-inner.paper-on {
+        background: #141920;
+        color: #E6EDF3;
+        border-color: #2A323D;
+    }
+    .rv-reader-inner.paper-on .rv-doc-title { font-family: "Lora", Georgia, serif; }
+    .rv-mindmap-card {
+        background: var(--tz-surface, #fff);
+        border: 1.5px solid var(--tz-line, #D0D7DE);
+        border-radius: 14px; padding: 18px; overflow-x: auto;
+        min-height: 260px; display: flex; align-items: center; justify-content: center;
+    }
+    .rv-glossary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+    .rv-glossary-card {
+        background: var(--tz-surface, #fff);
+        border: 1.5px solid var(--tz-line, #D0D7DE);
+        border-bottom-width: 3px;
+        border-radius: 14px; padding: 13px 14px;
+    }
+    .rv-glossary-card b { display: block; font-size: 0.92rem; color: var(--tz-main, #0969DA); margin-bottom: 4px; }
+    .rv-glossary-card p { margin: 0; font-size: 0.84rem; line-height: 1.48; color: var(--tz-ink); }
+    .rv-glossary-card small { display: block; margin-top: 6px; font-size: 0.72rem; font-weight: 700; opacity: 0.65; }
+    .rv-tutor-drawer {
+        max-width: 760px; margin: 16px auto 0;
+        background: var(--tz-surface, #fff);
+        border: 1.5px solid var(--tz-line, #D0D7DE);
+        border-bottom-width: 3px;
+        border-radius: 16px; padding: 14px 16px;
+    }
+    .rv-tutor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .rv-tutor-head b { display: inline-flex; align-items: center; gap: 6px; font-size: 0.92rem; }
+    .rv-tutor-notes { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; margin-bottom: 10px; }
+    .rv-tutor-note {
+        border: 1px solid var(--tz-line, #D0D7DE);
+        border-radius: 12px; padding: 9px 12px;
+        background: var(--tz-surface-2, #F6F8FA);
+        font-size: 0.85rem; line-height: 1.5;
+    }
+    .rv-tutor-note .q { font-weight: 700; color: var(--tz-main, #0969DA); margin-bottom: 4px; }
+    .rv-tutor-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .rv-tutor-chip {
+        border: 1px solid var(--tz-line, #D0D7DE); background: var(--tz-surface-2, #F6F8FA);
+        color: var(--tz-ink); border-radius: 999px; padding: 4px 10px;
+        font-size: 0.76rem; font-weight: 700; cursor: pointer;
+    }
+    .rv-tutor-chip:hover { border-color: var(--tz-main, #0969DA); color: var(--tz-main, #0969DA); }
+    .rv-tutor-form { display: flex; gap: 8px; align-items: center; }
+    .rv-tutor-form input {
+        flex: 1; min-width: 0; border-radius: 10px;
+        border: 1.5px solid var(--tz-line, #D0D7DE);
+        padding: 8px 12px; font-size: 0.86rem;
+        background: var(--tz-surface, #fff); color: var(--tz-ink);
+    }
     .rv-reader-inner { max-width: 760px; margin: 0 auto; }
     .rv-reader-inner.hl-on strong,
     .rv-reader-inner.hl-on .rv-sec > ul > li > b {
@@ -599,11 +676,47 @@ else
             <div id="rv-reader-scroll" class="rv-reader-body">
                 <div class="rv-ed-toolbar tz-glass" role="toolbar" aria-label="Editorial reader controls">
                     <button type="button"
+                            class="rv-ed-btn @(_viewMode == "reader" ? "on" : "")"
+                            @onclick='() => _viewMode = "reader"'
+                            title="Editorial reader">
+                        <TaraIcon Name="book" Size="14" />
+                        <span>Reader</span>
+                    </button>
+                    <button type="button"
+                            class="rv-ed-btn @(_viewMode == "mindmap" ? "on" : "")"
+                            @onclick="OpenMindMapAsync"
+                            title="Auto mind map from sections">
+                        <TaraIcon Name="layers" Size="14" />
+                        <span>Mind Map</span>
+                    </button>
+                    <button type="button"
+                            class="rv-ed-btn @(_viewMode == "glossary" ? "on" : "")"
+                            @onclick='() => _viewMode = "glossary"'
+                            title="All key terms & exam tips">
+                        <TaraIcon Name="list" Size="14" />
+                        <span>Glossary</span>
+                    </button>
+                    <span class="rv-ed-sep" aria-hidden="true"></span>
+                    <button type="button"
+                            class="rv-ed-btn @(_paperMode ? "on" : "")"
+                            @onclick="() => _paperMode = !_paperMode"
+                            title="Paper reading theme (Lora serif)">
+                        <TaraIcon Name="file" Size="14" />
+                        <span>Paper</span>
+                    </button>
+                    <button type="button"
                             class="rv-ed-btn @(_highlightsOn ? "on" : "")"
                             @onclick="() => _highlightsOn = !_highlightsOn"
                             title="Toggle keyword highlights">
                         <TaraIcon Name="sparkles" Size="14" />
                         <span>Highlights</span>
+                    </button>
+                    <button type="button"
+                            class="rv-ed-btn @(_tutorOpen ? "on" : "")"
+                            @onclick="ToggleTutorDrawerAsync"
+                            title="Ask TaraOwl inline & save notes">
+                        <TaraIcon Name="chat" Size="14" />
+                        <span>@(IsPh ? "Tanong" : "Ask Tutor")@(_tutorNotes.Count > 0 ? $" ({_tutorNotes.Count})" : "")</span>
                     </button>
                     @if (!_speaking)
                     {
@@ -656,8 +769,42 @@ else
                         </button>
                     }
                 </div>
-                <div class="rv-reader-inner @(_highlightsOn ? "hl-on" : "")">
+                <div class="rv-reader-inner @(_highlightsOn ? "hl-on" : "") @(_paperMode ? "paper-on" : "")">
                     <h1 class="rv-doc-title">@_openReviewer.Title</h1>
+                    @if (_viewMode == "mindmap")
+                    {
+                        <div class="rv-mindmap-card rv-stream-reveal">
+                            <div id="rv-mermaid-host" style="width:100%;text-align:center;">
+                                <small style="opacity:0.65;">@(IsPh ? "Bine-build ang mind map…" : "Building mind map…")</small>
+                            </div>
+                        </div>
+                    }
+                    else if (_viewMode == "glossary")
+                    {
+                        var allTerms = _openReviewer.Sections
+                            .SelectMany(s => s.KeyPoints.Select(kp => (Section: s.Topic, kp.Term, kp.Detail)))
+                            .Where(x => !string.IsNullOrWhiteSpace(x.Term) || !string.IsNullOrWhiteSpace(x.Detail))
+                            .ToList();
+                        @if (allTerms.Count == 0)
+                        {
+                            <p style="opacity:0.7;">@(IsPh ? "Walang nahanap na key terms sa reviewer na ito." : "No key terms extracted for this reviewer yet.")</p>
+                        }
+                        else
+                        {
+                            <div class="rv-glossary-grid rv-stream-reveal">
+                                @foreach (var g in allTerms)
+                                {
+                                    <div class="rv-glossary-card">
+                                        <b>@(string.IsNullOrWhiteSpace(g.Term) ? g.Section : g.Term)</b>
+                                        <p>@((MarkupString)FormatInlineCode(g.Detail))</p>
+                                        <small>@g.Section</small>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                    else
+                    {
                     @if (_isStreamingReveal && _visibleSections == 0)
                     {
                         <div class="rv-reader-overview">
@@ -679,7 +826,7 @@ else
                         </div>
                     }
 
-                    @{ var secNum = 0; }
+                    var secNum = 0;
                     @for (var i = 0; i < _openReviewer.Sections.Count; i++)
                     {
                         if (_isStreamingReveal && i >= _visibleSections) { continue; }
@@ -737,7 +884,78 @@ else
                             }
                         </div>
                     }
+                    }
                 </div>
+
+                @if (_tutorOpen)
+                {
+                    <div class="rv-tutor-drawer rv-stream-reveal" aria-label="Inline TaraTutor">
+                        <div class="rv-tutor-head">
+                            <b><TaraIcon Name="sparkles" Size="15" /> TaraTutor · @(IsPh ? "Saved Notes" : "Saved Notes")</b>
+                            <div style="display:flex;gap:6px;">
+                                @if (_tutorNotes.Count > 0)
+                                {
+                                    <button type="button" class="rv-ed-btn" @onclick="ClearTutorNotesAsync" title="Clear saved notes">
+                                        <span>Clear</span>
+                                    </button>
+                                }
+                                <button type="button" class="rv-ed-btn" @onclick="() => _tutorOpen = false" aria-label="Close tutor">
+                                    <TaraIcon Name="x" Size="13" />
+                                </button>
+                            </div>
+                        </div>
+
+                        @if (_tutorNotes.Count > 0)
+                        {
+                            <div class="rv-tutor-notes">
+                                @foreach (var n in _tutorNotes)
+                                {
+                                    <div class="rv-tutor-note">
+                                        <div class="q">@n.Question</div>
+                                        <div>@((MarkupString)FormatInlineCode(n.Answer))</div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <p style="margin:0 0 10px;font-size:0.83rem;opacity:0.7;">
+                                @(IsPh ? "Magtanong tungkol sa reviewer na ito — naka-save ang sagot sa reviewer mo." : "Ask anything about this reviewer — answers auto-save to this reviewer.")
+                            </p>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(_tutorError))
+                        {
+                            <p style="margin:0 0 8px;font-size:0.82rem;color:#cf222e;">@_tutorError</p>
+                        }
+
+                        <div class="rv-tutor-chips">
+                            <button type="button" class="rv-tutor-chip" disabled="@_tutorLoading"
+                                    @onclick='() => AskReviewerTutorAsync("Explain the hardest concept in this reviewer in 3 simple sentences with one everyday analogy.")'>
+                                ELI5
+                            </button>
+                            <button type="button" class="rv-tutor-chip" disabled="@_tutorLoading"
+                                    @onclick='() => AskReviewerTutorAsync("List the top 3 things most likely to show up on an exam from this reviewer.")'>
+                                Exam Radar
+                            </button>
+                            <button type="button" class="rv-tutor-chip" disabled="@_tutorLoading"
+                                    @onclick='() => AskReviewerTutorAsync("Give me a quick mnemonic or memory trick to remember these sections.")'>
+                                Mnemonic
+                            </button>
+                        </div>
+
+                        <form class="rv-tutor-form" @onsubmit="SubmitTutorQuestionAsync">
+                            <input @bind="_tutorInput"
+                                   @bind:event="oninput"
+                                   disabled="@_tutorLoading"
+                                   placeholder="@(IsPh ? "Magtanong kay TaraOwl..." : "Ask TaraOwl about this topic...")" />
+                            <button type="submit" class="rv-ed-btn on" disabled="@(_tutorLoading || string.IsNullOrWhiteSpace(_tutorInput))">
+                                <TaraIcon Name="send" Size="14" />
+                                <span>@(_tutorLoading ? "..." : "Ask")</span>
+                            </button>
+                        </form>
+                    </div>
+                }
             </div>
 
             <div class="rv-reader-foot">
@@ -865,7 +1083,18 @@ else
     private string? _waitingJobError;
     private System.Threading.CancellationTokenSource? _jobPollCts;
 
+    private sealed record ReviewerTutorNote(string Question, string Answer, DateTime CreatedUtc);
+
     private bool _highlightsOn = true;
+    private bool _paperMode;
+    private string _viewMode = "reader";
+    private bool _needsMermaidRender;
+    private bool _tutorOpen;
+    private bool _tutorLoading;
+    private string _tutorInput = "";
+    private string? _tutorError;
+    private int _tutorLoadedReviewerId;
+    private List<ReviewerTutorNote> _tutorNotes = new();
     private bool _speaking;
     private bool _paused;
     private DotNetObjectReference<ReviewerBrowser>? _ttsRef;
@@ -1030,6 +1259,7 @@ else
         var encoded = WebUtility.HtmlEncode(SanitizeEntities(raw));
         encoded = Regex.Replace(encoded, @"`([^`\r\n]+)`", "<code class=\"tq-inline-code\">$1</code>");
         encoded = Regex.Replace(encoded, @"\*\*([^*\r\n]+?)\*\*", "<strong>$1</strong>");
+        encoded = Regex.Replace(encoded, @"\[((?:p|pp|page)\.?\s*\d+(?:\s*[-–]\s*\d+)?)\]", "<span class=\"rv-cite\">[$1]</span>", RegexOptions.IgnoreCase);
         return encoded;
     }
 
@@ -1434,6 +1664,11 @@ else
         StopStudyTimer();
         _openReviewer = null;
         _isFullscreen = false;
+        _viewMode = "reader";
+        _tutorOpen = false;
+        _tutorError = null;
+        _tutorLoadedReviewerId = 0;
+        _tutorNotes.Clear();
         if (OpenReviewerId is > 0)
         {
             var dest = string.IsNullOrWhiteSpace(subj)
@@ -1511,7 +1746,170 @@ else
         }
         if (_openReviewer is not null && !_disposed)
         {
+            if (_tutorLoadedReviewerId != _openReviewer.Id)
+                await LoadTutorNotesAsync(_openReviewer.Id);
+            if (_needsMermaidRender && _viewMode == "mindmap")
+            {
+                _needsMermaidRender = false;
+                try { await JS.InvokeVoidAsync("tqRenderMermaid", "rv-mermaid-host", BuildMindMapSyntax()); } catch { }
+            }
             try { await JS.InvokeVoidAsync("tqBindReaderProgress", "rv-reader-scroll", "rv-read-progress-fill"); } catch { }
+        }
+    }
+
+    private Task OpenMindMapAsync()
+    {
+        _viewMode = "mindmap";
+        _needsMermaidRender = true;
+        return Task.CompletedTask;
+    }
+
+    private Task ToggleTutorDrawerAsync()
+    {
+        _tutorOpen = !_tutorOpen;
+        _tutorError = null;
+        return Task.CompletedTask;
+    }
+
+    private string BuildMindMapSyntax()
+    {
+        if (_openReviewer is null) return "mindmap\n  root((Reviewer))";
+        static string CleanNode(string? s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return "Topic";
+            var c = Regex.Replace(s, @"[\(\)\[\]\{\}`""':;\r\n]+", " ").Trim();
+            return c.Length > 40 ? c[..40].Trim() : c;
+        }
+        var sb = new StringBuilder();
+        sb.AppendLine("mindmap");
+        sb.Append("  root((").Append(CleanNode(_openReviewer.Title)).AppendLine("))");
+        foreach (var sec in _openReviewer.Sections.Take(8))
+        {
+            sb.Append("    ").AppendLine(CleanNode(sec.Topic));
+            foreach (var kp in sec.KeyPoints.Take(3))
+            {
+                var label = string.IsNullOrWhiteSpace(kp.Term) ? kp.Detail : kp.Term;
+                if (!string.IsNullOrWhiteSpace(label))
+                    sb.Append("      ").AppendLine(CleanNode(label));
+            }
+        }
+        return sb.ToString();
+    }
+
+    private async Task LoadTutorNotesAsync(int reviewerId)
+    {
+        _tutorLoadedReviewerId = reviewerId;
+        _tutorNotes.Clear();
+        try
+        {
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var json = await db.StudyReviewers.AsNoTracking()
+                .Where(r => r.Id == reviewerId && r.UserId == UserId)
+                .Select(r => r.TutorNotesJson)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                var parsed = JsonSerializer.Deserialize<List<ReviewerTutorNote>>(json);
+                if (parsed is not null) _tutorNotes = parsed;
+            }
+        }
+        catch { }
+        StateHasChanged();
+    }
+
+    private async Task SaveTutorNotesAsync(int reviewerId)
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var row = await db.StudyReviewers.FirstOrDefaultAsync(r => r.Id == reviewerId && r.UserId == UserId);
+        if (row is null) return;
+        row.TutorNotesJson = JsonSerializer.Serialize(_tutorNotes);
+        row.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+    }
+
+    private async Task ClearTutorNotesAsync()
+    {
+        if (_openReviewer is null) return;
+        _tutorNotes.Clear();
+        await SaveTutorNotesAsync(_openReviewer.Id);
+    }
+
+    private Task SubmitTutorQuestionAsync()
+    {
+        var q = _tutorInput.Trim();
+        if (string.IsNullOrWhiteSpace(q)) return Task.CompletedTask;
+        _tutorInput = "";
+        return AskReviewerTutorAsync(q);
+    }
+
+    private async Task AskReviewerTutorAsync(string question)
+    {
+        if (_openReviewer is null || _tutorLoading) return;
+        _tutorLoading = true;
+        _tutorError = null;
+        StateHasChanged();
+        try
+        {
+            var (used, limit, _) = await AiRouter.GetDailyTutorTurnQuotaAsync(UserId);
+            if (used >= limit)
+            {
+                _tutorError = IsPh
+                    ? $"Naabot na ang daily TaraTutor limit ({used}/{limit})."
+                    : $"Daily TaraTutor limit reached ({used}/{limit}).";
+                return;
+            }
+
+            var context = new StringBuilder();
+            context.AppendLine($"Title: {_openReviewer.Title}");
+            context.AppendLine($"Overview: {_openReviewer.Overview}");
+            foreach (var s in _openReviewer.Sections.Take(6))
+            {
+                context.AppendLine($"Section: {s.Topic} — {s.Summary}");
+                foreach (var kp in s.KeyPoints.Take(4))
+                    context.AppendLine($"- {kp.Term}: {kp.Detail}");
+            }
+            var trimmedCtx = context.ToString();
+            if (trimmedCtx.Length > 5500) trimmedCtx = trimmedCtx[..5500];
+
+            var sys = IsPh
+                ? "Respond ONLY with JSON {\"answer\":\"...\"}. Ikaw si TaraOwl, student-friendly Taglish AI tutor. Sagutin nang malinaw, maikli (max 4 sentences), base sa reviewer."
+                : "Respond ONLY with JSON {\"answer\":\"...\"}. You are TaraOwl, a student-friendly AI tutor. Answer clearly in 2-4 concise sentences grounded in the reviewer.";
+            var res = await AiRouter.CompleteChatJsonAsync(
+                UserId, sys, Array.Empty<ChatTurn>(),
+                $"Reviewer:\n{trimmedCtx}\n\nStudent Question: {question}",
+                "[tutor-reviewer] ");
+
+            if (!res.Ok)
+            {
+                _tutorError = res.Error ?? "Could not reach TaraOwl right now.";
+                return;
+            }
+
+            var answer = res.Json.Trim();
+            if (answer.StartsWith('{'))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(answer);
+                    if (doc.RootElement.TryGetProperty("answer", out var a) && a.ValueKind == JsonValueKind.String)
+                        answer = a.GetString() ?? answer;
+                }
+                catch { }
+            }
+
+            _tutorNotes.Add(new ReviewerTutorNote(question, answer.Trim(), DateTime.UtcNow));
+            await SaveTutorNotesAsync(_openReviewer.Id);
+        }
+        catch (Exception ex)
+        {
+            _tutorError = ex.Message;
+        }
+        finally
+        {
+            _tutorLoading = false;
+            StateHasChanged();
         }
     }
 

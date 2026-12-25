@@ -963,6 +963,18 @@ else
                                     @(Lang == "ph" ? "Worked example" : "Worked example")
                                 </button>
                             </div>
+                            <form style="display:flex;gap:6px;margin-top:8px;" @onsubmit="AskQuizFollowUpAsync">
+                                <input @bind="_quizFollowUp"
+                                       @bind:event="oninput"
+                                       @onkeydown:stopPropagation="true"
+                                       disabled="@_clarifyLoading"
+                                       placeholder="@(Lang == "ph" ? "Magtanong kay TaraOwl..." : "Ask a follow-up question...")"
+                                       style="flex:1;min-width:0;border-radius:9px;border:1px solid var(--tz-line,#D0D7DE);padding:6px 10px;font-size:0.82rem;background:var(--tz-surface,#fff);color:var(--tz-ink);" />
+                                <button type="submit" class="pq-ex-chip on"
+                                        disabled="@(_clarifyLoading || string.IsNullOrWhiteSpace(_quizFollowUp))">
+                                    @(_clarifyLoading ? "..." : "Ask")
+                                </button>
+                            </form>
                         </div>
                     }
                 }
@@ -1206,9 +1218,18 @@ else
         _mixedIdQuestionIds.Clear();
         if (mode == FormatMode.Mixed && _items.Count > 0)
         {
-            var idCount = Math.Max(1, (int)Math.Round(_items.Count * 0.30));
-            foreach (var q in _items.OrderBy(_ => Random.Shared.Next()).Take(idCount))
-                _mixedIdQuestionIds.Add(q.Q.Id);
+            var eligible = _items.Where(item =>
+            {
+                var ans = (item.Q.Choices.FirstOrDefault(c => c.IsCorrect)?.Text ?? "").Trim();
+                var words = ans.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+                return ans.Length > 0 && ans.Length <= 35 && words <= 4;
+            }).ToList();
+            if (eligible.Count > 0)
+            {
+                var idCount = Math.Max(1, (int)Math.Round(eligible.Count * 0.30));
+                foreach (var q in eligible.OrderBy(_ => Random.Shared.Next()).Take(idCount))
+                    _mixedIdQuestionIds.Add(q.Q.Id);
+            }
         }
         _hintLevel = 0;
         _typed = "";
@@ -1317,6 +1338,49 @@ else
                 var parsed = TryExtractExplanationJson(res.Json);
                 if (!string.IsNullOrWhiteSpace(parsed))
                     _explainStyleCache[cacheKey] = parsed;
+            }
+        }
+        catch { }
+        finally
+        {
+            _clarifyLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private string _quizFollowUp = "";
+
+    private async Task AskQuizFollowUpAsync()
+    {
+        var q = _quizFollowUp.Trim();
+        if (string.IsNullOrWhiteSpace(q) || _clarifyLoading) return;
+        _quizFollowUp = "";
+        _clarifyLoading = true;
+        StateHasChanged();
+        try
+        {
+            var (used, limit, _) = await AiRouter.GetDailyTutorTurnQuotaAsync(UserId);
+            if (used >= limit)
+            {
+                _explainStyle = "custom";
+                _explainStyleCache[$"{Current.Q.Id}:custom"] = Lang == "ph"
+                    ? $"Naabot na ang daily TaraTutor limit ({used}/{limit})."
+                    : $"Daily TaraTutor limit reached ({used}/{limit}).";
+                return;
+            }
+            var opts = string.Join(" | ", Current.Choices.Select(c => c.Text));
+            var sys = Lang == "ph"
+                ? "Respond ONLY with JSON {\"explanation\":\"...\"}. Student-friendly Taglish AI tutor. Answer in 2-3 short sentences."
+                : "Respond ONLY with JSON {\"explanation\":\"...\"}. Student-friendly AI tutor. Answer in 2-3 short sentences.";
+            var res = await AiRouter.CompleteChatJsonAsync(
+                UserId, sys, Array.Empty<ChatTurn>(),
+                $"Quiz Question: {Current.Q.Text}\nOptions: {opts}\nStudent asks: {q}",
+                "[tutor-quiz] ");
+            if (res.Ok)
+            {
+                var parsed = TryExtractExplanationJson(res.Json) ?? res.Json.Trim();
+                _explainStyle = "custom";
+                _explainStyleCache[$"{Current.Q.Id}:custom"] = parsed;
             }
         }
         catch { }
@@ -1787,8 +1851,10 @@ else
 
         var sb = new StringBuilder();
         var toReveal = extra;
+        var truncatedWords = answer.Length > 60 && answerWords.Length > 6;
+        var loopCount = truncatedWords ? 6 : answerWords.Length;
 
-        for (var wi = 0; wi < answerWords.Length; wi++)
+        for (var wi = 0; wi < loopCount; wi++)
         {
             if (wi > 0) sb.Append(' ');
             var word = answerWords[wi];
@@ -1824,6 +1890,8 @@ else
             }
         }
 
+        if (truncatedWords)
+            sb.Append($" … ({answerWords.Length} words)");
         return sb.ToString();
     }
 

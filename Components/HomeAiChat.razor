@@ -18,7 +18,7 @@
 
 <InputFile id="@_fileInputId"
            style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;"
-           accept=".pdf,.txt,.md"
+           accept=".pdf,.txt,.md,.docx,.pptx,.csv,.tsv,.png,.jpg,.jpeg,.webp"
            OnChange="OnFileSelectedAsync" />
 
 @if (!IsInlineStudioOpen && !Session.IsHomeExpanded)
@@ -48,7 +48,7 @@
                 </div>
             }
             <div class="hc-input-row">
-                <label for="@_fileInputId" class="hc-plus-btn" title="@(IsPh ? "Mag-attach ng PDF o TXT" : "Attach PDF or TXT")" aria-label="Attach file">
+                <label for="@_fileInputId" class="hc-plus-btn" title="@(IsPh ? "Mag-attach ng PDF, DOCX, PPTX, Image, o TXT" : "Attach PDF, DOCX, PPTX, Image, CSV, or TXT")" aria-label="Attach file">
                     <TaraIcon Name="plus" Size="18" />
                 </label>
                 <input class="hc-input"
@@ -56,6 +56,14 @@
                        @bind:event="oninput"
                        placeholder="@(IsPh ? "Gusto kong mag-aral ng..." : "I want to study...")"
                        aria-label="@(IsPh ? "Ano ang aaralin natin?" : "What do you want to study?")" />
+                <button type="button"
+                        class="hc-plus-btn"
+                        style="@(_micListening ? "border-color:#cf222e;color:#cf222e;" : "")"
+                        @onclick="ToggleMicAsync"
+                        title="@(_micListening ? "Stop listening" : (IsPh ? "Magsalita (Voice)" : "Voice input"))"
+                        aria-label="Voice input">
+                    <TaraIcon Name="mic" Size="16" />
+                </button>
                 <button type="submit"
                         class="hc-send-btn"
                         disabled="@(_sending || _extracting)"
@@ -214,7 +222,7 @@ else if (IsInlineStudioOpen)
                     <textarea class="hc-textarea"
                               rows="6"
                               @bind="_pasteDraft"
-                              placeholder="@(IsPh ? "I-paste dito ang reviewer, lecture notes, o outline..." : "Paste your lecture notes, handout text, or outline here...")"></textarea>
+                             placeholder="@(IsPh ? "I-paste dito ang notes, Quizlet list (Term - Def), o https:// link..." : "Paste lecture notes, Quizlet/Anki list, or an https:// article URL...")"></textarea>
                     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
                         <button type="button" class="qz-btn ghost small" @onclick="CloseInlineStudio">Cancel</button>
                         <button type="button" class="qz-btn small" @onclick="ConfirmPastedNotesAsync">
@@ -1135,7 +1143,8 @@ else
             await file.OpenReadStream(15 * 1024 * 1024).CopyToAsync(ms);
             var bytes = ms.ToArray();
 
-            if (file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            var extName = Path.GetExtension(file.Name).ToLowerInvariant();
+            if (extName == ".pdf")
             {
                 var ext = PdfTextExtractor.Extract(bytes);
                 if (!ext.Ok)
@@ -1147,6 +1156,69 @@ else
                 _extractedText = ext.Text ?? "";
                 _pdfImages = ext.Images;
                 _attachmentMeta = $"{ext.TotalPages} pages · {_extractedText.Length:N0} chars";
+            }
+            else if (extName == ".docx")
+            {
+                using var docxStream = new MemoryStream(bytes);
+                var ext = UniversalSourceExtractor.ExtractDocx(docxStream, file.Name);
+                if (!string.IsNullOrWhiteSpace(ext.Error))
+                {
+                    _inlineError = ext.Error;
+                    _subjectInput = "Study Notes";
+                    return;
+                }
+                _extractedText = ext.Text;
+                _pdfImages = null;
+                _attachmentMeta = $"{ext.SourceLabel} · {ext.SectionCount} blocks · {_extractedText.Length:N0} chars";
+            }
+            else if (extName == ".pptx")
+            {
+                using var pptxStream = new MemoryStream(bytes);
+                var ext = UniversalSourceExtractor.ExtractPptx(pptxStream, file.Name);
+                if (!string.IsNullOrWhiteSpace(ext.Error))
+                {
+                    _inlineError = ext.Error;
+                    _subjectInput = "Study Notes";
+                    return;
+                }
+                _extractedText = ext.Text;
+                _pdfImages = null;
+                _attachmentMeta = $"{ext.SourceLabel} · {ext.SectionCount} slides · {_extractedText.Length:N0} chars";
+            }
+            else if (extName is ".png" or ".jpg" or ".jpeg" or ".webp")
+            {
+                var mime = extName switch
+                {
+                    ".png" => "image/png",
+                    ".webp" => "image/webp",
+                    _ => "image/jpeg"
+                };
+                _extractedText = "";
+                _pdfImages = new List<PdfEmbeddedImage>
+                {
+                    new("img-1", 1, 1, mime, bytes, file.Name)
+                };
+                _attachmentMeta = $"Image OCR · {bytes.Length / 1024:N0} KB";
+                _subjectInput = Path.GetFileNameWithoutExtension(file.Name);
+                _extracting = false;
+                StateHasChanged();
+                return;
+            }
+            else if (extName is ".csv" or ".tsv")
+            {
+                var raw = System.Text.Encoding.UTF8.GetString(bytes);
+                var cards = UniversalSourceExtractor.ParseFlashcards(raw);
+                if (cards.Count > 0)
+                {
+                    _extractedText = string.Join("\n", cards.Select(c => $"{c.Term}: {c.Definition}"));
+                    _attachmentMeta = $"Flashcards · {cards.Count} cards";
+                }
+                else
+                {
+                    _extractedText = raw;
+                    _attachmentMeta = $"{_extractedText.Length:N0} chars";
+                }
+                _pdfImages = null;
             }
             else
             {
@@ -1190,14 +1262,56 @@ else
     {
         _inlineError = null;
         var clean = (_pasteDraft ?? "").Trim();
-        if (clean.Length < 40)
+        if (clean.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            clean.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
-            _inlineError = IsPh ? "Mag-paste ng kahit 40 characters." : "Please paste at least 40 characters of notes.";
+            if (clean.Contains('\n') || clean.Contains(' '))
+            {
+                _inlineError = IsPh ? "Isang URL lang ang i-paste." : "Please paste a single URL only.";
+                return;
+            }
+            _extracting = true;
+            _attachmentMeta = IsPh ? "Binabasa ang link…" : "Fetching URL…";
+            StateHasChanged();
+            try
+            {
+                var fetched = await UniversalSourceExtractor.FetchUrlSafeAsync(clean);
+                if (!string.IsNullOrWhiteSpace(fetched.Error))
+                {
+                    _inlineError = fetched.Error;
+                    return;
+                }
+                _extractedText = fetched.Text;
+                _pdfImages = null;
+                _attachmentName = fetched.SourceLabel;
+                _attachmentMeta = $"{fetched.SourceLabel} · {_extractedText.Length:N0} chars";
+            }
+            finally
+            {
+                _extracting = false;
+                StateHasChanged();
+            }
+            await AnalyzeUploadedContentAsync();
             return;
         }
-        _extractedText = clean;
+
+        if (clean.Length < 40)
+        {
+            _inlineError = IsPh ? "Mag-paste ng kahit 40 characters o valid URL." : "Please paste at least 40 characters of notes or a valid URL.";
+            return;
+        }
+        var cards = UniversalSourceExtractor.ParseFlashcards(clean);
+        if (cards.Count >= 3 && clean.Split('\n').Length >= 3)
+        {
+            _extractedText = string.Join("\n", cards.Select(c => $"{c.Term}: {c.Definition}"));
+            _attachmentMeta = $"Flashcards · {cards.Count} pairs";
+        }
+        else
+        {
+            _extractedText = clean;
+            _attachmentMeta = $"{clean.Length:N0} chars";
+        }
         _pdfImages = null;
-        _attachmentMeta = $"{clean.Length:N0} chars";
         await AnalyzeUploadedContentAsync();
     }
 
@@ -1978,8 +2092,52 @@ else
             Nav.NavigateTo("/home", replace: true);
     }
 
+    private bool _micListening;
+    private DotNetObjectReference<HomeAiChat>? _micRef;
+
+    private async Task ToggleMicAsync()
+    {
+        _inlineError = null;
+        try
+        {
+            _micRef ??= DotNetObjectReference.Create(this);
+            _micListening = await JS.InvokeAsync<bool>("tqToggleMic", _micRef, Lang);
+        }
+        catch
+        {
+            _micListening = false;
+            _inlineError = IsPh ? "Hindi available ang microphone dito." : "Microphone is not available here.";
+        }
+    }
+
+    [JSInvokable]
+    public void OnMicResult(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        _input = string.IsNullOrWhiteSpace(_input) ? text.Trim() : $"{_input.Trim()} {text.Trim()}";
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnMicError(string msg)
+    {
+        _micListening = false;
+        _inlineError = IsPh ? $"Mic error: {msg}" : $"Mic: {msg}";
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnMicEnded()
+    {
+        _micListening = false;
+        StateHasChanged();
+    }
+
     public void Dispose()
     {
+        try { _ = JS.InvokeVoidAsync("tqStopMic"); } catch { }
+        _micRef?.Dispose();
+        _micRef = null;
         StopPolling();
         QuizEngine.OnJobChanged -= OnEngineJobChanged;
         TutorSvc.OnSessionChanged -= OnEngineJobChanged;

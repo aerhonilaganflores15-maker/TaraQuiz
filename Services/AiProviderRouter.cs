@@ -18,6 +18,7 @@ public sealed class AiSettings
     public int GuestDailyAiCallLimit { get; set; } = 10;
     public int DailyUploadLimit { get; set; } = 15;
     public int DailyChatLimit { get; set; } = 30;
+    public int DailyTutorTurnLimit { get; set; } = 60;
     public int DailyReviewerExportLimit { get; set; } = 10;
     public int GuestDailyReviewerExportLimit { get; set; } = 5;
     public int MaxBatchesPerUpload { get; set; } = 28;
@@ -80,6 +81,7 @@ public sealed class AiProviderRouter
     private readonly IServiceScopeFactory _scopes;
     private readonly IOptionsMonitor<AiSettings> _options;
     private readonly ConcurrentDictionary<string, DateTime> _cooldowns = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, bool> _noJsonModeModels = new(StringComparer.OrdinalIgnoreCase);
     private int _rrCounter;
 
     private long _lastSyncTicks;
@@ -227,6 +229,27 @@ public sealed class AiProviderRouter
     {
         var (used, limit, isGuest, _) = await GetDailyAiCallStatusAsync(userId);
         return (used, limit, isGuest);
+    }
+
+    public async Task<(int UsedToday, int Limit, bool IsGuest)> GetDailyTutorTurnQuotaAsync(string? userId)
+    {
+        var cfg = _options.CurrentValue;
+        var limit = Math.Max(1, cfg.DailyTutorTurnLimit > 0 ? cfg.DailyTutorTurnLimit : 60);
+        if (string.IsNullOrWhiteSpace(userId))
+            return (0, Math.Min(limit, 10), true);
+        var (startUtc, endUtc, _) = await GetManilaTodayWindowAsync();
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var isGuest = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.IsGuestAccount)
+            .FirstOrDefaultAsync();
+        var used = await db.AiUsageLogs.AsNoTracking()
+            .CountAsync(l => l.UserId == userId
+                && l.CreatedAt >= startUtc
+                && l.CreatedAt < endUtc
+                && l.Model.StartsWith("[tutor-"));
+        return (used, isGuest ? Math.Min(limit, 10) : limit, isGuest);
     }
 
     // -----------------------------------------------------------------------
@@ -622,29 +645,46 @@ public sealed class AiProviderRouter
         }
 
         var client = _httpFactory.CreateClient("AiProvider");
-        var body = new
+        var useJsonMode = SupportsJsonObjectMode(provider);
+        var payload = new Dictionary<string, object>
         {
-            model = provider.Model,
-            temperature = 0.1,
-            max_tokens = 8192,
-            response_format = new { type = "json_object" },
-            messages = new object[]
+            ["model"] = provider.Model,
+            ["temperature"] = 0.1,
+            ["max_tokens"] = 8192,
+            ["messages"] = new object[]
             {
                 new { role = "system", content = sysPrompt },
                 new { role = "user", content = contentParts }
             }
         };
+        if (useJsonMode)
+            payload["response_format"] = new { type = "json_object" };
 
         using var req = new HttpRequestMessage(HttpMethod.Post, provider.Endpoint)
         {
-            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
         };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", provider.ApiKey);
-
         using var res = await client.SendAsync(req, ct);
         var raw = await res.Content.ReadAsStringAsync(ct);
-        if (!res.IsSuccessStatusCode)
+        if (!res.IsSuccessStatusCode && (int)res.StatusCode == 400 && useJsonMode)
+        {
+            _noJsonModeModels[provider.Model] = true;
+            payload.Remove("response_format");
+            using var retryReq = new HttpRequestMessage(HttpMethod.Post, provider.Endpoint)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+            };
+            retryReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", provider.ApiKey);
+            using var retryRes = await client.SendAsync(retryReq, ct);
+            raw = await retryRes.Content.ReadAsStringAsync(ct);
+            if (!retryRes.IsSuccessStatusCode)
+                throw new ProviderCallException($"HTTP {(int)retryRes.StatusCode}: {Shorten(raw)}");
+        }
+        else if (!res.IsSuccessStatusCode)
+        {
             throw new ProviderCallException($"HTTP {(int)res.StatusCode}: {Shorten(raw)}");
+        }
 
         using var doc = JsonDocument.Parse(raw);
         if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0
@@ -752,12 +792,25 @@ public sealed class AiProviderRouter
         return (text, tokens);
     }
 
+    private bool SupportsJsonObjectMode(AiProviderConfig p)
+    {
+        if (_noJsonModeModels.ContainsKey(p.Model)) return false;
+        if (p.Model.Contains("openrouter/free", StringComparison.OrdinalIgnoreCase)) return false;
+        if (p.Model.Contains("gpt-oss", StringComparison.OrdinalIgnoreCase)) return false;
+        if (p.Model.Contains("qwen3", StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
     private async Task<(string Text, int Tokens)> CallOpenAiCompatibleAsync(
         AiProviderConfig p, string systemPrompt, IReadOnlyList<ChatTurn> history, string userPrompt, int maxOutTokens, CancellationToken ct)
     {
-        var (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, history, userPrompt, maxOutTokens, useJsonMode: true, includeMaxTokens: true, ct);
-        if (!ok && status == 400)
+        var tryJson = SupportsJsonObjectMode(p);
+        var (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, history, userPrompt, maxOutTokens, useJsonMode: tryJson, includeMaxTokens: true, ct);
+        if (!ok && status == 400 && tryJson)
+        {
+            _noJsonModeModels[p.Model] = true;
             (ok, status, raw) = await SendOpenAiRequestAsync(p, systemPrompt, history, userPrompt, maxOutTokens, useJsonMode: false, includeMaxTokens: true, ct);
+        }
 
         if (!ok)
             throw new ProviderCallException($"HTTP {status}: {Shorten(raw)}");

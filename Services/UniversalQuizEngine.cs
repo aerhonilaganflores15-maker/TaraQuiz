@@ -686,14 +686,24 @@ public sealed class UniversalQuizEngine
                                 if (string.IsNullOrEmpty(cleanPassage)) cleanPassage = null;
                                 else if (cleanPassage.Length > 500) cleanPassage = cleanPassage[..500];
 
+                                var cleanExp = string.IsNullOrWhiteSpace(q.Explanation) ? null : q.Explanation.Trim();
+                                var preBaked = cleanExp is null
+                                    ? null
+                                    : System.Text.Json.JsonSerializer.Serialize(new
+                                    {
+                                        explanation = cleanExp,
+                                        sourcePassage = cleanPassage
+                                    });
+
                                 var question = new Question
                                 {
                                     Text = q.Text.Trim(),
-                                    Explanation = string.IsNullOrWhiteSpace(q.Explanation) ? null : q.Explanation.Trim(),
+                                    Explanation = cleanExp,
                                     Difficulty = "Medium",
                                     Language = language,
                                     Type = q.Type,
                                     SourcePassage = cleanPassage,
+                                    PreBakedExplanationJson = preBaked,
                                     Topic = qs.Topic
                                 };
 
