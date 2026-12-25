@@ -869,94 +869,164 @@ else
                         </button>
                     }
                 </div>
-                <div class="rv-reader-inner @(_highlightsOn ? "hl-on" : "") @(_paperMode ? "paper-on" : "")">
+                <div class="rv-reader-inner @(_highlightsOn ? "hl-on" : "") @(_paperMode ? "paper-on" : "") @(_viewMode == "mindmap" ? "mm-wide" : "")">
                     <h1 class="rv-doc-title">@_openReviewer.Title</h1>
                     @if (_viewMode == "mindmap")
                     {
-                        <div class="rv-stream-reveal" style="padding:8px 0 24px;">
-                            <div class="rv-mm-root">
-                                <TaraIcon Name="layers" Size="18" />
-                                <span>@CleanPlainText(_openReviewer.Title)</span>
+                        var mapData = BuildRadialMap();
+                        <div class="rv-rm-shell rv-stream-reveal">
+                            <div class="rv-rm-bar">
+                                <span class="rv-rm-pill">
+                                    <TaraIcon Name="layers" Size="14" />
+                                    <span>Drag to pan · Click any branch or term</span>
+                                </span>
+                                <span class="rv-rm-pill">
+                                    <button type="button" class="rv-rm-btn" @onclick='() => ZoomMapAsync("out")'>−</button>
+                                    <span id="rv-rm-zoom" style="min-width:40px;text-align:center;">88%</span>
+                                    <button type="button" class="rv-rm-btn" @onclick='() => ZoomMapAsync("in")'>+</button>
+                                    <button type="button" class="rv-rm-btn" @onclick='() => ZoomMapAsync("reset")'>Fit</button>
+                                </span>
                             </div>
-                            <div class="rv-mm-tree">
-                                @for (var sIdx = 0; sIdx < _openReviewer.Sections.Count; sIdx++)
-                                {
-                                    var branchIdx = sIdx;
-                                    var sec = _openReviewer.Sections[sIdx];
-                                    var collapsed = _collapsedMapBranches.Contains(branchIdx);
-                                    var terms = sec.KeyPoints
-                                        .Select(kp => CleanPlainText(string.IsNullOrWhiteSpace(kp.Term) ? kp.Detail : kp.Term))
-                                        .Where(t => !string.IsNullOrWhiteSpace(t))
-                                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                                        .ToList();
-                                    <div class="rv-mm-branch">
-                                        <button type="button" class="rv-mm-head" @onclick="() => ToggleMapBranch(branchIdx)">
-                                            <span class="rv-mm-num">@(sIdx + 1)</span>
-                                            <span class="rv-mm-title">@CleanPlainText(sec.Topic)</span>
-                                            <span class="rv-mm-count">@terms.Count @(terms.Count == 1 ? "item" : "items")</span>
-                                        </button>
-                                        @if (!collapsed && terms.Count > 0)
+
+                            <div id="rv-rm-vp" class="rv-rm-viewport">
+                                <svg id="rv-rm-svg"
+                                     viewBox="0 0 @F1(mapData.Width) @F1(mapData.Height)"
+                                     width="@F1(mapData.Width)"
+                                     height="@F1(mapData.Height)"
+                                     style="overflow:visible;max-width:none;">
+                                    @* Curved Organic Colored Main Branches *@
+                                    @foreach (var b in mapData.Branches)
+                                    {
+                                        <path d="@b.BranchPath" fill="none" stroke="@b.Color" stroke-width="5.5" stroke-linecap="round" opacity="0.92" />
+                                        @foreach (var leaf in b.Leaves)
                                         {
-                                            <div class="rv-mm-kids">
-                                                @foreach (var term in terms)
-                                                {
-                                                    <span class="rv-mm-chip">@(term.Length > 54 ? term[..54] + "…" : term)</span>
-                                                }
-                                            </div>
+                                            <path d="@leaf.Path" fill="none" stroke="@b.Color" stroke-width="2.4" stroke-linecap="round" opacity="0.68" />
                                         }
-                                    </div>
-                                }
+                                    }
+
+                                    @* Sub-branch Leaf Labels *@
+                                    @foreach (var b in mapData.Branches)
+                                    {
+                                        @foreach (var leaf in b.Leaves)
+                                        {
+                                            var curLeaf = leaf;
+                                            var curColor = b.Color;
+                                            <g class="rv-rm-node" @onclick="() => SelectMapNode(curLeaf.Title, curLeaf.Detail, b.Topic, curColor)">
+                                                <rect x="@F1(leaf.X)" y="@F1(leaf.Y - 13)" width="@F1(leaf.W)" height="26" rx="9"
+                                                      fill="var(--tq-surf2, #1C232E)" stroke="@b.Color" stroke-width="1.3" opacity="0.96" />
+                                                <circle cx="@F1(b.IsRight ? leaf.X + 10 : leaf.X + leaf.W - 10)" cy="@F1(leaf.Y)" r="3.4" fill="@b.Color" />
+                                                <text x="@F1(b.IsRight ? leaf.X + 20 : leaf.X + leaf.W - 20)" y="@F1(leaf.Y + 4)"
+                                                      text-anchor="@(b.IsRight ? "start" : "end")"
+                                                      fill="var(--tq-ink, #E6EDF3)" font-size="11.5" font-weight="600"
+                                                      font-family="Public Sans, system-ui, sans-serif">@leaf.Label</text>
+                                            </g>
+                                        }
+                                    }
+
+                                    @* Main Branch Topic Nodes *@
+                                    @foreach (var b in mapData.Branches)
+                                    {
+                                        var curB = b;
+                                        <g class="rv-rm-node" @onclick="() => SelectMapNode(curB.Topic, curB.Summary, curB.SubCountLabel, curB.Color)">
+                                            <rect x="@F1(b.X)" y="@F1(b.Y - 21)" width="@F1(b.W)" height="42" rx="14"
+                                                  fill="var(--tq-surf, #161B22)" stroke="@b.Color" stroke-width="2.4" />
+                                            <circle cx="@F1(b.IsRight ? b.X + 16 : b.X + b.W - 16)" cy="@F1(b.Y)" r="5.5" fill="@b.Color" />
+                                            <text x="@F1(b.IsRight ? b.X + 28 : b.X + b.W - 28)" y="@F1(b.Y + 4.5)"
+                                                  text-anchor="@(b.IsRight ? "start" : "end")"
+                                                  fill="var(--tq-ink, #E6EDF3)" font-size="13" font-weight="800"
+                                                  font-family="Outfit, system-ui, sans-serif">@b.Label</text>
+                                        </g>
+                                    }
+
+                                    @* Central Root Hub (Modern Slate Cobalt->Violet) *@
+                                    <defs>
+                                        <linearGradient id="rvRmHubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                            <stop offset="0%" stop-color="#2F81F7" />
+                                            <stop offset="100%" stop-color="#8250DF" />
+                                        </linearGradient>
+                                    </defs>
+                                    <g class="rv-rm-node" @onclick="() => SelectMapNode(CleanPlainText(_openReviewer.Title), _openReviewer.Overview, _openReviewer.SubjectName, mapData.RootColor)">
+                                        <rect x="@F1(mapData.Cx - 118)" y="@F1(mapData.Cy - 40)" width="236" height="80" rx="22"
+                                              fill="url(#rvRmHubGrad)" stroke="rgba(255,255,255,0.28)" stroke-width="2" />
+                                        <text x="@F1(mapData.Cx)" y="@F1(mapData.Cy - 6)" text-anchor="middle"
+                                              fill="#FFFFFF" font-size="14" font-weight="800"
+                                              font-family="Outfit, system-ui, sans-serif">@mapData.RootLine1</text>
+                                        @if (!string.IsNullOrEmpty(mapData.RootLine2))
+                                        {
+                                            <g>@((MarkupString)$"<text x=\"{F1(mapData.Cx)}\" y=\"{F1(mapData.Cy + 14)}\" text-anchor=\"middle\" fill=\"rgba(255,255,255,0.92)\" font-size=\"13\" font-weight=\"700\" font-family=\"Outfit, system-ui, sans-serif\">{WebUtility.HtmlEncode(mapData.RootLine2)}</text>")</g>
+                                        }
+                                        else
+                                        {
+                                            <g>@((MarkupString)$"<text x=\"{F1(mapData.Cx)}\" y=\"{F1(mapData.Cy + 15)}\" text-anchor=\"middle\" fill=\"rgba(255,255,255,0.82)\" font-size=\"11\" font-weight=\"600\" font-family=\"Public Sans, system-ui, sans-serif\">{_openReviewer.Sections.Count} topics</text>")</g>
+                                        }
+                                    </g>
+                                </svg>
                             </div>
+
+                            @if (_selectedMapTitle is not null)
+                            {
+                                <div class="rv-rm-inspector">
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">
+                                        <span style="display:inline-flex;align-items:center;gap:6px;font-size:0.72rem;font-weight:800;text-transform:uppercase;color:@_selectedMapColor;">
+                                            <span style="width:8px;height:8px;border-radius:99px;background:@_selectedMapColor;"></span>
+                                            @_selectedMapMeta
+                                        </span>
+                                        <button type="button" class="rv-rm-btn" @onclick="() => _selectedMapTitle = null" aria-label="Close">✕</button>
+                                    </div>
+                                    <b style="display:block;font-size:0.95rem;margin-bottom:4px;">@_selectedMapTitle</b>
+                                    <p style="margin:0;font-size:0.83rem;line-height:1.5;color:var(--tq-muted);">
+                                        @(string.IsNullOrWhiteSpace(_selectedMapDetail) ? "Click any connected branch or term to inspect details." : _selectedMapDetail)
+                                    </p>
+                                </div>
+                            }
                         </div>
                     }
                     else if (_viewMode == "glossary")
                     {
-                        var anyTerms = _openReviewer.Sections.Any(s => s.KeyPoints.Count > 0 || s.Takeaways.Count > 0);
-                        @if (!anyTerms)
-                        {
-                            <p style="opacity:0.7;">@(IsPh ? "Walang nahanap na key terms sa reviewer na ito." : "No key terms extracted for this reviewer yet.")</p>
-                        }
-                        else
-                        {
-                            <div class="rv-stream-reveal">
-                                @for (var gi = 0; gi < _openReviewer.Sections.Count; gi++)
-                                {
-                                    var sec = _openReviewer.Sections[gi];
-                                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                                    var items = sec.KeyPoints
-                                        .Select(kp => (Term: CleanPlainText(kp.Term), Detail: (kp.Detail ?? "").Trim()))
-                                        .Where(x => (!string.IsNullOrWhiteSpace(x.Term) || !string.IsNullOrWhiteSpace(x.Detail))
-                                            && seen.Add(string.IsNullOrWhiteSpace(x.Term) ? x.Detail : x.Term))
-                                        .ToList();
-                                    if (items.Count == 0 && sec.Takeaways.Count == 0) continue;
+                        var globalSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        var orderedSecs = _openReviewer.Sections
+                            .Where(s => !s.Topic.Trim().Equals("Key Points", StringComparison.OrdinalIgnoreCase))
+                            .ToList();
+                        if (orderedSecs.Count == 0) orderedSecs = _openReviewer.Sections.ToList();
+                        var secCounter = 0;
 
-                                    <div class="rv-gl-group">
-                                        <div class="rv-gl-sec-head">
-                                            <span class="rv-mm-num">@(gi + 1)</span>
-                                            <span>@CleanPlainText(sec.Topic)</span>
-                                        </div>
-                                        @if (items.Count > 0)
-                                        {
-                                            <div class="rv-glossary-grid">
-                                                @foreach (var item in items)
-                                                {
-                                                    <div class="rv-glossary-card">
-                                                        <b>@(string.IsNullOrWhiteSpace(item.Term) ? "Key Point" : item.Term)</b>
-                                                        <p>@((MarkupString)FormatInlineCode(item.Detail))</p>
-                                                    </div>
-                                                }
-                                            </div>
-                                        }
-                                        @foreach (var tip in sec.Takeaways)
-                                        {
-                                            <div class="rv-gl-tip">
-                                                <strong>Exam tip:</strong> @((MarkupString)FormatInlineCode(tip))
-                                            </div>
-                                        }
+                        <div class="rv-stream-reveal">
+                            @foreach (var sec in orderedSecs)
+                            {
+                                var items = sec.KeyPoints
+                                    .Select(kp => (Term: CleanPlainText(kp.Term), Detail: (kp.Detail ?? "").Trim()))
+                                    .Where(x => (!string.IsNullOrWhiteSpace(x.Term) || !string.IsNullOrWhiteSpace(x.Detail))
+                                        && globalSeen.Add(string.IsNullOrWhiteSpace(x.Term) ? x.Detail : x.Term))
+                                    .ToList();
+                                if (items.Count == 0 && sec.Takeaways.Count == 0) continue;
+                                secCounter++;
+
+                                <div class="rv-gl-group">
+                                    <div class="rv-gl-sec-head">
+                                        <span class="rv-mm-num">@secCounter</span>
+                                        <span>@CleanPlainText(sec.Topic)</span>
                                     </div>
-                                }
-                            </div>
-                        }
+                                    @if (items.Count > 0)
+                                    {
+                                        <div class="rv-glossary-grid">
+                                            @foreach (var item in items)
+                                            {
+                                                <div class="rv-glossary-card">
+                                                    <b>@(string.IsNullOrWhiteSpace(item.Term) ? "Key Point" : item.Term)</b>
+                                                    <p>@((MarkupString)FormatInlineCode(item.Detail))</p>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                    @foreach (var tip in sec.Takeaways)
+                                    {
+                                        <div class="rv-gl-tip">
+                                            <strong>Exam tip:</strong> @((MarkupString)FormatInlineCode(tip))
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
                     }
                     else
                     {
@@ -1244,7 +1314,6 @@ else
     private bool _highlightsOn = true;
     private bool _paperMode;
     private string _viewMode = "reader";
-    private bool _needsMermaidRender;
     private bool _tutorOpen;
     private bool _tutorLoading;
     private string _tutorInput = "";
@@ -1904,23 +1973,136 @@ else
         {
             if (_tutorLoadedReviewerId != _openReviewer.Id)
                 await LoadTutorNotesAsync(_openReviewer.Id);
-            // Mind Map renders natively in Blazor (no Mermaid delay/overflow!)
+            if (_viewMode == "mindmap")
+                try { await JS.InvokeVoidAsync("tqMindMapBind", "rv-rm-vp", "rv-rm-svg"); } catch { }
             try { await JS.InvokeVoidAsync("tqBindReaderProgress", "rv-reader-scroll", "rv-read-progress-fill"); } catch { }
         }
     }
 
-    private readonly HashSet<int> _collapsedMapBranches = new();
+    private static readonly string[] MapPalette = { "#2F81F7", "#A371F7", "#2EA043", "#E3B341", "#F78166", "#39C5CF", "#DB61A2", "#79C0FF" };
+    private string? _selectedMapTitle;
+    private string? _selectedMapDetail;
+    private string _selectedMapMeta = "";
+    private string _selectedMapColor = "#2F81F7";
+
+    private sealed record RadialLeaf(string Label, string Title, string Detail, double X, double Y, double W, string Path);
+    private sealed record RadialBranch(string Topic, string Label, string Summary, string SubCountLabel, string Color, bool IsRight, double X, double Y, double W, string BranchPath, List<RadialLeaf> Leaves);
+    private sealed record RadialMapData(double Width, double Height, double Cx, double Cy, string RootLine1, string RootLine2, string RootColor, List<RadialBranch> Branches);
+
+    private static string F1(double v) => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string Trunc(string s, int max) => s.Length > max ? s[..(max - 1)].Trim() + "…" : s;
 
     private Task OpenMindMapAsync()
     {
         _viewMode = "mindmap";
+        _selectedMapTitle = null;
         return Task.CompletedTask;
     }
 
-    private void ToggleMapBranch(int idx)
+    private async Task ZoomMapAsync(string dir)
     {
-        if (!_collapsedMapBranches.Add(idx))
-            _collapsedMapBranches.Remove(idx);
+        try { await JS.InvokeVoidAsync("tqMindMapZoom", dir); } catch { }
+    }
+
+    private void SelectMapNode(string title, string detail, string meta, string color)
+    {
+        _selectedMapTitle = title;
+        _selectedMapDetail = CleanPlainText(detail);
+        _selectedMapMeta = meta;
+        _selectedMapColor = color;
+    }
+
+    private RadialMapData BuildRadialMap()
+    {
+        var secs = (_openReviewer?.Sections ?? new())
+            .Where(s => !s.Topic.Trim().Equals("Key Points", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (secs.Count == 0 && _openReviewer is not null) secs = _openReviewer.Sections.ToList();
+
+        var half = (int)Math.Ceiling(secs.Count / 2.0);
+        var rightSecs = secs.Take(half).ToList();
+        var leftSecs = secs.Skip(half).ToList();
+
+        double CalcHeight(List<ReviewerSection> list)
+        {
+            if (list.Count == 0) return 220;
+            return list.Sum(s => Math.Max(78, Math.Min(5, s.KeyPoints.Count) * 34 + 30)) + (list.Count - 1) * 18;
+        }
+
+        var maxSideH = Math.Max(CalcHeight(rightSecs), CalcHeight(leftSecs));
+        var width = 1520.0;
+        var height = Math.Max(640.0, maxSideH + 140.0);
+        var cx = width / 2.0;
+        var cy = height / 2.0;
+        var branches = new List<RadialBranch>();
+
+        void LayoutSide(List<ReviewerSection> list, bool isRight, int colorOffset)
+        {
+            var sideH = CalcHeight(list);
+            var yCursor = cy - (sideH / 2.0);
+            for (var i = 0; i < list.Count; i++)
+            {
+                var sec = list[i];
+                var color = MapPalette[(i + colorOffset) % MapPalette.Length];
+                var rawLeaves = sec.KeyPoints
+                    .Where(kp => !string.IsNullOrWhiteSpace(kp.Term) || !string.IsNullOrWhiteSpace(kp.Detail))
+                    .Take(5)
+                    .ToList();
+                var slotH = Math.Max(78, rawLeaves.Count * 34 + 30);
+                var by = yCursor + slotH / 2.0;
+                var topicClean = CleanPlainText(sec.Topic);
+                var topicLabel = Trunc(topicClean, 24);
+                var bw = Math.Clamp(topicLabel.Length * 7.8 + 46, 150, 232);
+                var bx = isRight ? cx + 195 : cx - 195 - bw;
+
+                var rxStart = isRight ? cx + 118 : cx - 118;
+                var rxEnd = isRight ? bx : bx + bw;
+                var mx = (rxStart + rxEnd) / 2.0;
+                var branchPath = $"M {F1(rxStart)} {F1(cy)} C {F1(mx)} {F1(cy)}, {F1(mx)} {F1(by)}, {F1(rxEnd)} {F1(by)}";
+
+                var leaves = new List<RadialLeaf>();
+                if (rawLeaves.Count > 0)
+                {
+                    var leafSpan = (rawLeaves.Count - 1) * 34.0;
+                    var ly0 = by - leafSpan / 2.0;
+                    for (var li = 0; li < rawLeaves.Count; li++)
+                    {
+                        var kp = rawLeaves[li];
+                        var tTitle = CleanPlainText(string.IsNullOrWhiteSpace(kp.Term) ? kp.Detail : kp.Term);
+                        var tLabel = Trunc(tTitle, 27);
+                        var lw = Math.Clamp(tLabel.Length * 6.5 + 34, 120, 224);
+                        var ly = ly0 + li * 34.0;
+                        var lx = isRight ? bx + bw + 56 : bx - 56 - lw;
+                        var sx = isRight ? bx + bw : bx;
+                        var ex = isRight ? lx : lx + lw;
+                        var lmx = (sx + ex) / 2.0;
+                        var lp = $"M {F1(sx)} {F1(by)} C {F1(lmx)} {F1(by)}, {F1(lmx)} {F1(ly)}, {F1(ex)} {F1(ly)}";
+                        leaves.Add(new RadialLeaf(tLabel, tTitle, kp.Detail ?? "", lx, ly, lw, lp));
+                    }
+                }
+
+                var subLbl = sec.KeyPoints.Count > 5
+                    ? $"{sec.KeyPoints.Count} key terms (top 5 shown)"
+                    : $"{sec.KeyPoints.Count} key terms";
+                branches.Add(new RadialBranch(topicClean, topicLabel, sec.Summary ?? "", subLbl, color, isRight, bx, by, bw, branchPath, leaves));
+                yCursor += slotH + 18;
+            }
+        }
+
+        LayoutSide(rightSecs, isRight: true, colorOffset: 0);
+        LayoutSide(leftSecs, isRight: false, colorOffset: rightSecs.Count);
+
+        var rootTitle = CleanPlainText(_openReviewer?.Title ?? "Study Map");
+        var r1 = rootTitle;
+        var r2 = "";
+        if (rootTitle.Length > 22)
+        {
+            var split = rootTitle.LastIndexOf(' ', Math.Min(22, rootTitle.Length - 1));
+            if (split > 6) { r1 = rootTitle[..split]; r2 = Trunc(rootTitle[(split + 1)..], 24); }
+            else { r1 = Trunc(rootTitle, 22); }
+        }
+        return new RadialMapData(width, height, cx, cy, r1, r2, "#2F81F7", branches);
     }
 
     private static string CleanPlainText(string? raw)

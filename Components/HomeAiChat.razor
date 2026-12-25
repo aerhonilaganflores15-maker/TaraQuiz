@@ -24,64 +24,120 @@
 @if (!IsInlineStudioOpen && !Session.IsHomeExpanded)
 {
     <div class="hc-command-wrap">
-        <form class="hc-command" @onsubmit="SubmitBarAsync">
-            @if (_hasAttachment)
-            {
-                <div class="hc-attach-row">
-                    <div class="hc-file-chip">
-                        <span class="hc-file-ico"><TaraIcon Name="file" Size="15" /></span>
-                        <div class="hc-file-meta">
-                            <b>@_attachmentName</b>
-                            <small>@(_extracting ? (IsPh ? "Binabasa..." : "Reading...") : _attachmentMeta)</small>
-                        </div>
-                        @if (_extracting)
-                        {
-                            <span class="hc-spin" aria-label="Processing"></span>
-                        }
-                        else
-                        {
-                            <button type="button" class="hc-file-x" aria-label="Remove attachment" @onclick="ClearAttachment">
-                                <TaraIcon Name="x" Size="13" />
-                            </button>
-                        }
+        <div class="hc-magic-card">
+            <div class="hc-magic-top">
+                <div>
+                    <div class="hc-magic-badge">
+                        <TaraIcon Name="sparkles" Size="13" />
+                        <span>Magic Drop · AI Study Maker</span>
                     </div>
+                    <h1 class="hc-magic-title">
+                        @(IsPh ? $"Ano ang ima-master natin, {(string.IsNullOrWhiteSpace(Nickname) ? "bud" : Nickname)}?" : $"What are we mastering today, {(string.IsNullOrWhiteSpace(Nickname) ? "bud" : Nickname)}?")
+                    </h1>
+                    <p class="hc-magic-sub">
+                        @(IsPh ? "I-drop ang handout, slides, photo, o article link — gagawan ka ni TaraOwl ng quiz, reviewer, mind map, at tutor notes." : "Drop any handout, slides, photo, or link — TaraOwl builds quizzes, cited reviewers, mind maps & tutor notes in seconds.")
+                    </p>
                 </div>
-            }
-            <div class="hc-input-row">
-                <label for="@_fileInputId" class="hc-plus-btn" title="@(IsPh ? "Mag-attach ng PDF, DOCX, PPTX, Image, o TXT" : "Attach PDF, DOCX, PPTX, Image, CSV, or TXT")" aria-label="Attach file">
-                    <TaraIcon Name="plus" Size="18" />
+                <div class="hc-magic-owl">
+                    <div class="hc-magic-say">@(IsPh ? "Tara na! Kaya natin 'to!" : "Ready when you are — let's study!")</div>
+                    <TaraOwlMascot Pose="wave" Anim="wave" Size="84" />
+                </div>
+            </div>
+
+            <div class="hc-src-grid" aria-label="Study sources">
+                <label for="@_fileInputId" class="hc-src-tile primary">
+                    <TaraIcon Name="file" Size="18" />
+                    <span>PDF</span>
                 </label>
-                <input class="hc-input"
-                       @bind="_input"
-                       @bind:event="oninput"
-                       placeholder="@(IsPh ? "Gusto kong mag-aral ng..." : "I want to study...")"
-                       aria-label="@(IsPh ? "Ano ang aaralin natin?" : "What do you want to study?")" />
-                <button type="button"
-                        class="hc-plus-btn"
-                        style="@(_micListening ? "border-color:#cf222e;color:#cf222e;" : "")"
-                        @onclick="ToggleMicAsync"
-                        title="@(_micListening ? "Stop listening" : (IsPh ? "Magsalita (Voice)" : "Voice input"))"
-                        aria-label="Voice input">
-                    <TaraIcon Name="mic" Size="16" />
+                <label for="@_fileInputId" class="hc-src-tile">
+                    <TaraIcon Name="layers" Size="18" />
+                    <span>Slides</span>
+                </label>
+                <label for="@_fileInputId" class="hc-src-tile">
+                    <TaraIcon Name="camera" Size="18" />
+                    <span>Photo</span>
+                </label>
+                <button type="button" class="hc-src-tile" @onclick="OpenPasteStudio">
+                    <TaraIcon Name="globe" Size="18" />
+                    <span>Link</span>
                 </button>
-                <button type="submit"
-                        class="hc-send-btn"
-                        disabled="@(_sending || _extracting)"
-                        aria-label="@(IsPh ? "Ipadala" : "Send")">
-                    <TaraIcon Name="arrow-up" Size="17" />
+                <label for="@_fileInputId" class="hc-src-tile">
+                    <TaraIcon Name="book" Size="18" />
+                    <span>Anki / CSV</span>
+                </label>
+                <button type="button" class="hc-src-tile" @onclick="OpenPasteStudio">
+                    <TaraIcon Name="clipboard" Size="18" />
+                    <span>Paste</span>
                 </button>
             </div>
-        </form>
+
+            <form @onsubmit="SubmitBarAsync">
+                @if (_hasAttachment)
+                {
+                    <div class="hc-attach-row">
+                        <div class="hc-file-chip">
+                            <span class="hc-file-ico"><TaraIcon Name="file" Size="15" /></span>
+                            <div class="hc-file-meta">
+                                <b>@_attachmentName</b>
+                                <small>@(_extracting ? (IsPh ? "Binabasa..." : "Reading...") : _attachmentMeta)</small>
+                            </div>
+                            @if (_extracting)
+                            {
+                                <span class="hc-spin" aria-label="Processing"></span>
+                            }
+                            else
+                            {
+                                <button type="button" class="hc-file-x" aria-label="Remove attachment" @onclick="ClearAttachment">
+                                    <TaraIcon Name="x" Size="13" />
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+                <div class="hc-magic-bar">
+                    <input class="hc-input"
+                           @bind="_input"
+                           @bind:event="oninput"
+                           placeholder="@(IsPh ? "Magtanong o sabihin: \"gawa ka ng 10-item quiz...\"" : "Ask TaraOwl or type a topic to study...")"
+                           aria-label="@(IsPh ? "Ano ang aaralin natin?" : "What do you want to study?")" />
+                    <button type="button"
+                            class="hc-plus-btn"
+                            style="@(_micListening ? "border-color:#cf222e;color:#cf222e;" : "")"
+                            @onclick="ToggleMicAsync"
+                            title="@(_micListening ? "Stop listening" : (IsPh ? "Magsalita (Voice)" : "Voice input"))"
+                            aria-label="Voice input">
+                        <TaraIcon Name="mic" Size="16" />
+                    </button>
+                    <button type="submit"
+                            class="hc-magic-cta"
+                            disabled="@(_sending || _extracting)">
+                        <TaraIcon Name="sparkles" Size="15" />
+                        <span>@(IsPh ? "Create & Study" : "Create & Study")</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <div class="hc-mode-strip" aria-label="Quick study modes">
+            <a class="hc-mode-tile" href="/review">
+                <span class="hc-mode-ico v"><TaraIcon Name="layers" Size="18" /></span>
+                <span><b>Memorise</b><small>Smart review queue</small></span>
+            </a>
+            <a class="hc-mode-tile" href="/library">
+                <span class="hc-mode-ico b"><TaraIcon Name="zap" Size="18" /></span>
+                <span><b>Play Quiz</b><small>MC · ID · Mixed</small></span>
+            </a>
+            <a class="hc-mode-tile" href="/reviewers">
+                <span class="hc-mode-ico g"><TaraIcon Name="book" Size="18" /></span>
+                <span><b>Reviewers</b><small>Paper & Mind Map</small></span>
+            </a>
+            <a class="hc-mode-tile" href="/duel">
+                <span class="hc-mode-ico a"><TaraIcon Name="swords" Size="18" /></span>
+                <span><b>VS Duel</b><small>1v1 · FFA · Steal</small></span>
+            </a>
+        </div>
 
         <div class="hc-chips">
-            <label for="@_fileInputId" class="hc-chip">
-                <TaraIcon Name="upload" Size="15" />
-                <span>File</span>
-            </label>
-            <button type="button" class="hc-chip" @onclick="OpenPasteStudio">
-                <TaraIcon Name="clipboard" Size="15" />
-                <span>Paste</span>
-            </button>
             <button type="button" class="hc-chip" @onclick="QuickSubjectsAsync">
                 <TaraIcon Name="folder" Size="15" />
                 <span>My Subjects</span>

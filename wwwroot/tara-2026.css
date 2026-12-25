@@ -1,0 +1,544 @@
+/* =====================================================================
+   TaraQuiz 2026 Full-System Design Layer — Modern Slate + Tactile UI
+   Covers: Shell, Home Magic Drop, Library, PlayQuiz, Reviewer, Mind Map,
+   Duel, Chat, Profile, Leaderboard, Streak Hub, Settings, TaraOwl FAB.
+   NO hearts · NO heavy dark orbs · NO cursor spotlight · ZERO logic changes.
+   ===================================================================== */
+
+:root {
+  --tq-blue: #0969DA;
+  --tq-blue-deep: #0550AE;
+  --tq-violet: #8250DF;
+  --tq-violet-soft: rgba(130, 80, 223, 0.12);
+  --tq-amber: #BF8700;
+  --tq-amber-soft: rgba(191, 135, 0, 0.13);
+  --tq-green: #1A7F37;
+  --tq-green-soft: rgba(26, 127, 55, 0.12);
+  --tq-red: #CF222E;
+  --tq-red-soft: rgba(207, 34, 46, 0.12);
+  --tq-bg: #F6F8FA;
+  --tq-surf: #FFFFFF;
+  --tq-surf2: #F0F3F6;
+  --tq-line: #D8DEE4;
+  --tq-line-lip: #BFC7D1;
+  --tq-ink: #1F2328;
+  --tq-muted: #59636E;
+  --tz-main: #0969DA;
+  --tz-main-deep: #0550AE;
+  --tz-mint: #8250DF;
+  --tz-mint-soft: rgba(130, 80, 223, 0.11);
+  --tz-accent: #BF8700;
+  --tz-accent-soft: rgba(191, 135, 0, 0.13);
+}
+
+html[data-theme="dark"] {
+  --tq-blue: #2F81F7;
+  --tq-blue-deep: #1F6FEB;
+  --tq-violet: #A371F7;
+  --tq-violet-soft: rgba(163, 113, 247, 0.16);
+  --tq-amber: #E3B341;
+  --tq-amber-soft: rgba(227, 179, 65, 0.15);
+  --tq-green: #3FB950;
+  --tq-green-soft: rgba(63, 185, 80, 0.14);
+  --tq-red: #F85149;
+  --tq-red-soft: rgba(248, 81, 73, 0.14);
+  --tq-bg: #0D1117;
+  --tq-surf: #161B22;
+  --tq-surf2: #1C232E;
+  --tq-line: #28313D;
+  --tq-line-lip: #364150;
+  --tq-ink: #E6EDF3;
+  --tq-muted: #8B949E;
+  --tz-main: #2F81F7;
+  --tz-main-deep: #1F6FEB;
+  --tz-mint: #A371F7;
+  --tz-mint-soft: rgba(163, 113, 247, 0.16);
+  --tz-accent: #E3B341;
+  --tz-accent-soft: rgba(227, 179, 65, 0.15);
+}
+
+body, .tz-shell {
+  font-family: "Public Sans", system-ui, -apple-system, sans-serif;
+  background: var(--tq-bg) !important;
+  color: var(--tq-ink) !important;
+}
+h1, h2, h3, h4, .tz-logo b, .hc-magic-title {
+  font-family: "Outfit", system-ui, -apple-system, sans-serif !important;
+}
+
+/* ---------- 1. Global Tactile Buttons (Kill ALL leftover teal/green!) ---------- */
+.qz-btn,
+.tz-cta-study,
+.tz-exam-cta-btn,
+.rv-dl-btn.pdf,
+.dl-full-btn,
+.shm-cta-big,
+.pq-primary,
+.hc-magic-cta {
+  background: var(--tq-blue) !important;
+  border: 0 !important;
+  color: #FFFFFF !important;
+  border-radius: 13px !important;
+  font-family: "Outfit", system-ui, sans-serif !important;
+  font-weight: 700 !important;
+  box-shadow: 0 3.5px 0 var(--tq-blue-deep), 0 8px 18px rgba(47, 129, 247, 0.22) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease !important;
+}
+.qz-btn:hover:not(:disabled),
+.tz-cta-study:hover,
+.tz-exam-cta-btn:hover,
+.rv-dl-btn.pdf:hover,
+.dl-full-btn:hover,
+.shm-cta-big:hover,
+.pq-primary:hover:not(:disabled),
+.hc-magic-cta:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px) !important;
+  box-shadow: 0 4.5px 0 var(--tq-blue-deep), 0 10px 24px rgba(47, 129, 247, 0.30) !important;
+}
+.qz-btn:active:not(:disabled),
+.tz-cta-study:active,
+.tz-exam-cta-btn:active,
+.rv-dl-btn.pdf:active,
+.dl-full-btn:active,
+.hc-magic-cta:active:not(:disabled) {
+  transform: translateY(2px) !important;
+  box-shadow: 0 1.5px 0 var(--tq-blue-deep) !important;
+}
+.qz-btn.ghost, .qz-btn.outline, .qz-btn.secondary {
+  background: var(--tq-surf) !important;
+  color: var(--tq-ink) !important;
+  border: 1.5px solid var(--tq-line) !important;
+  border-bottom: 3px solid var(--tq-line-lip) !important;
+  box-shadow: none !important;
+}
+.qz-btn.danger, .st-danger-btn {
+  background: var(--tq-red-soft) !important;
+  color: var(--tq-red) !important;
+  border: 1.5px solid rgba(248, 81, 73, 0.35) !important;
+  box-shadow: none !important;
+}
+
+/* ---------- 2. Sidebar, Topbar & Nav ---------- */
+.tz-side {
+  background: var(--tq-surf) !important;
+  border-right: 1px solid var(--tq-line) !important;
+}
+.tz-top {
+  background: color-mix(in srgb, var(--tq-surf) 88%, transparent) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border-bottom: 1px solid var(--tq-line) !important;
+}
+.tz-nav a {
+  border-radius: 12px !important;
+  font-weight: 600 !important;
+  color: var(--tq-muted) !important;
+  transition: background-color 0.14s ease, color 0.14s ease !important;
+}
+.tz-nav a:hover {
+  background: var(--tq-surf2) !important;
+  color: var(--tq-ink) !important;
+}
+.tz-nav a.active {
+  background: rgba(47, 129, 247, 0.14) !important;
+  color: var(--tq-blue) !important;
+  font-weight: 700 !important;
+  border: 1px solid rgba(47, 129, 247, 0.28) !important;
+  box-shadow: none !important;
+}
+.tz-pill {
+  background: var(--tq-surf2) !important;
+  border: 1.5px solid var(--tq-line) !important;
+  color: var(--tq-ink) !important;
+  border-radius: 11px !important;
+  font-weight: 700 !important;
+}
+.tz-pill.tz-streak-btn, .tz-pill[href*="streak"] {
+  background: var(--tq-amber-soft) !important;
+  border-color: rgba(227, 179, 65, 0.34) !important;
+  color: var(--tq-amber) !important;
+}
+.tz-quick-btn {
+  background: var(--tq-surf2) !important;
+  border: 1.5px solid var(--tq-line) !important;
+  border-bottom: 2.5px solid var(--tq-line-lip) !important;
+  border-radius: 11px !important;
+  color: var(--tq-ink) !important;
+}
+.tz-quick-btn:hover { border-color: var(--tq-blue) !important; color: var(--tq-blue) !important; }
+
+/* Clear floating TaraOwl button from covering bottom right-rail cards */
+.tz-grid > aside, .tz-aside, .tz-rail-r {
+  padding-bottom: 96px !important;
+}
+.tq-fab-face {
+  background: var(--tq-surf) !important;
+  border: 1.5px solid var(--tq-line-lip) !important;
+  box-shadow: 0 3px 0 var(--tq-line-lip), 0 10px 26px rgba(0, 0, 0, 0.26) !important;
+  border-radius: 16px !important;
+}
+.tq-fab-face:hover { border-color: var(--tq-blue) !important; }
+
+/* ---------- 3. Tactile 3D-Lip Cards Across EVERY Page ---------- */
+.tz-box,
+.hm-subj-card,
+.hm-disc-card,
+.lb-row-card,
+.rv-card,
+.dl-card,
+.da-card,
+.da-q-card,
+.pf-card,
+.pft-card,
+.pst-card,
+.st-card,
+.sc-side-card,
+.sc-chat-card,
+.lb-me-card {
+  background: var(--tq-surf) !important;
+  border: 1.5px solid var(--tq-line) !important;
+  border-bottom: 3px solid var(--tq-line-lip) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+}
+html[data-theme="dark"] .tz-box,
+html[data-theme="dark"] .hm-subj-card,
+html[data-theme="dark"] .hm-disc-card,
+html[data-theme="dark"] .lb-row-card,
+html[data-theme="dark"] .rv-card,
+html[data-theme="dark"] .dl-card,
+html[data-theme="dark"] .da-card,
+html[data-theme="dark"] .pf-card,
+html[data-theme="dark"] .pft-card,
+html[data-theme="dark"] .pst-card,
+html[data-theme="dark"] .st-card {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22) !important;
+}
+.hm-subj-card:hover,
+.lb-row-card:hover,
+.rv-card:hover {
+  border-color: var(--tq-blue) !important;
+  transform: translateY(-1.5px);
+}
+
+/* ---------- 4. Home Magic Drop Hero Card (Matches Preview Video 1!) ---------- */
+.tz-hero { display: none !important; } /* Replaced cleanly by Magic Drop Card */
+.hc-magic-card {
+  position: relative;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--tq-blue) 9%, var(--tq-surf)), var(--tq-surf) 52%, color-mix(in srgb, var(--tq-violet) 7%, var(--tq-surf))) !important;
+  border: 1.5px solid var(--tq-line-lip) !important;
+  border-bottom: 3.5px solid var(--tq-line-lip) !important;
+  border-radius: 22px !important;
+  padding: 22px 24px 20px !important;
+  margin-bottom: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08) !important;
+}
+html[data-theme="dark"] .hc-magic-card {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34) !important;
+}
+.hc-magic-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  margin-bottom: 16px;
+}
+.hc-magic-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 0.75rem; font-weight: 800; letter-spacing: 0.01em;
+  padding: 4px 11px; border-radius: 999px;
+  background: rgba(47, 129, 247, 0.14); color: var(--tq-blue);
+  border: 1px solid rgba(47, 129, 247, 0.30);
+  margin-bottom: 10px;
+}
+.hc-magic-title {
+  margin: 0 0 6px; font-size: clamp(1.5rem, 2.5vw, 2rem);
+  font-weight: 800; letter-spacing: -0.025em; line-height: 1.15;
+  color: var(--tq-ink);
+}
+.hc-magic-sub {
+  margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--tq-muted); max-width: 470px;
+}
+.hc-magic-owl {
+  display: flex; flex-direction: column; align-items: center; flex-shrink: 0; gap: 6px;
+}
+.hc-magic-say {
+  background: var(--tq-surf); border: 1.5px solid var(--tq-line);
+  border-radius: 12px; padding: 6px 11px; font-size: 0.75rem; font-weight: 700;
+  color: var(--tq-ink); max-width: 195px; text-align: center; line-height: 1.3;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+.hc-src-grid {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px;
+  margin-bottom: 12px;
+}
+.hc-src-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 12px 6px; border-radius: 14px;
+  border: 1.5px solid var(--tq-line);
+  border-bottom: 3px solid var(--tq-line-lip);
+  background: var(--tq-surf2);
+  color: var(--tq-ink) !important; font-size: 0.78rem; font-weight: 700;
+  cursor: pointer; text-decoration: none;
+  transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+.hc-src-tile:hover, .hc-src-tile.primary {
+  border-color: var(--tq-blue);
+  border-bottom-color: var(--tq-blue-deep);
+  background: rgba(47, 129, 247, 0.10);
+  color: var(--tq-blue) !important;
+  transform: translateY(-2px);
+}
+.hc-magic-bar {
+  display: flex !important; align-items: center; gap: 9px;
+  background: var(--tq-bg);
+  border: 1.5px solid var(--tq-line);
+  border-radius: 14px; padding: 6px 8px 6px 12px;
+}
+.hc-magic-bar:focus-within {
+  border-color: var(--tq-blue);
+  box-shadow: 0 0 0 3px rgba(47, 129, 247, 0.16);
+}
+.hc-magic-cta {
+  padding: 9px 18px !important; min-height: 40px !important;
+  display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+  cursor: pointer; font-size: 0.88rem !important; flex-shrink: 0;
+}
+.hc-mode-strip {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  margin: 14px 0 18px;
+}
+.hc-mode-tile {
+  display: flex; align-items: center; gap: 11px;
+  padding: 13px 14px; border-radius: 16px;
+  background: var(--tq-surf);
+  border: 1.5px solid var(--tq-line);
+  border-bottom: 3px solid var(--tq-line-lip);
+  color: var(--tq-ink) !important; text-decoration: none !important;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.hc-mode-tile:hover { border-color: var(--tq-blue); transform: translateY(-2px); }
+.hc-mode-ico {
+  width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex-shrink: 0;
+}
+.hc-mode-ico.v { background: var(--tq-violet-soft); color: var(--tq-violet); }
+.hc-mode-ico.b { background: rgba(47, 129, 247, 0.14); color: var(--tq-blue); }
+.hc-mode-ico.g { background: var(--tq-green-soft); color: var(--tq-green); }
+.hc-mode-ico.a { background: var(--tq-amber-soft); color: var(--tq-amber); }
+.hc-mode-tile b { display: block; font-size: 0.88rem; font-family: "Outfit", sans-serif; line-height: 1.2; }
+.hc-mode-tile small { display: block; font-size: 0.74rem; color: var(--tq-muted); }
+
+@media (max-width: 820px) {
+  .hc-src-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hc-mode-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hc-magic-top { flex-direction: column-reverse; align-items: flex-start; }
+  .hc-magic-owl { flex-direction: row; }
+}
+
+/* ---------- 5. Home Right Rail Progress & Badges (Zero Teal!) ---------- */
+.hm-goal-fill {
+  background: linear-gradient(90deg, var(--tq-blue), var(--tq-violet)) !important;
+}
+.hm-goal-fill.done {
+  background: linear-gradient(90deg, var(--tq-amber), #F0C65B) !important;
+}
+.hm-rank-pill,
+.tz-head a,
+.tz-box a[href*="profile"],
+.tz-box a[href*="settings"],
+.tz-box a[href*="review"] {
+  color: var(--tq-blue) !important;
+}
+.hm-rank-pill {
+  background: var(--tq-violet-soft) !important;
+  color: var(--tq-violet) !important;
+  border-color: rgba(163, 113, 247, 0.32) !important;
+}
+.tz-box progress {
+  accent-color: var(--tq-blue) !important;
+  height: 8px;
+}
+
+/* ---------- 6. Library, Chips & Filters (Kill all 33 teal hits!) ---------- */
+.lb-filter-chip, .rv-filter-chip, .dl-seg-btn, .dl-count-btn, .lb-hub-tab, .pf-tabs a, .lb-tab {
+  border-radius: 11px !important;
+  font-weight: 700 !important;
+}
+.lb-filter-chip.active, .lb-filter-chip.on,
+.rv-filter-chip.active, .rv-filter-chip.on,
+.dl-seg-btn.active, .dl-seg-btn.on,
+.dl-count-btn.active, .dl-count-btn.on,
+.lb-hub-tab.active, .lb-tab.active,
+.pf-tabs a.active,
+.ep-chip.on,
+.pft-filter.on,
+.pst-filter.on,
+.st-theme-btn.on,
+.st-switch-btn.on {
+  background: rgba(47, 129, 247, 0.16) !important;
+  border-color: var(--tq-blue) !important;
+  color: var(--tq-blue) !important;
+}
+.lb-plus-btn {
+  background: var(--tq-blue) !important;
+  color: #fff !important;
+  border: 0 !important;
+  box-shadow: 0 3px 0 var(--tq-blue-deep) !important;
+}
+
+/* ---------- 7. PlayQuiz Tactile A/B/C/D Cards (Zero Hearts!) ---------- */
+.pq-opt {
+  background: var(--tq-surf) !important;
+  border: 1.5px solid var(--tq-line) !important;
+  border-bottom: 3.5px solid var(--tq-line-lip) !important;
+  border-radius: 15px !important;
+  color: var(--tq-ink) !important;
+  transition: transform 0.1s ease, border-color 0.12s ease, background-color 0.12s ease !important;
+}
+.pq-opt:hover:not(:disabled) {
+  border-color: var(--tq-blue) !important;
+  background: rgba(47, 129, 247, 0.08) !important;
+  transform: translateY(-1.5px);
+}
+.pq-opt-key {
+  background: var(--tq-surf2) !important;
+  border: 1.5px solid var(--tq-line-lip) !important;
+  color: var(--tq-ink) !important;
+  font-family: "JetBrains Mono", monospace !important;
+  font-weight: 700 !important;
+  border-radius: 9px !important;
+}
+.pq-opt.correct, .pq-opt.ok {
+  background: var(--tq-green-soft) !important;
+  border-color: var(--tq-green) !important;
+}
+.pq-opt.wrong, .pq-opt.bad {
+  background: var(--tq-red-soft) !important;
+  border-color: var(--tq-red) !important;
+}
+.pq-ex-chip.on {
+  background: var(--tq-blue) !important;
+  border-color: var(--tq-blue-deep) !important;
+  color: #fff !important;
+}
+
+/* ---------- 8. Reviewer Single-Row Toolbar & TRUE Radial Mind Map ---------- */
+.rv-ed-toolbar {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  scrollbar-width: none;
+  gap: 6px !important;
+  padding: 6px 8px !important;
+  border-radius: 14px !important;
+  background: color-mix(in srgb, var(--tq-surf) 90%, transparent) !important;
+  border: 1.5px solid var(--tq-line) !important;
+  margin: 0 auto 14px !important;
+  max-width: fit-content !important;
+}
+.rv-ed-toolbar::-webkit-scrollbar { display: none; }
+.rv-ed-btn {
+  white-space: nowrap !important;
+  border-radius: 10px !important;
+  flex-shrink: 0 !important;
+}
+.rv-ed-btn.on {
+  background: rgba(47, 129, 247, 0.16) !important;
+  color: var(--tq-blue) !important;
+  border-color: rgba(47, 129, 247, 0.4) !important;
+}
+.rv-reader-inner.mm-wide {
+  max-width: 1220px !important;
+  width: 100% !important;
+}
+.rv-rm-shell {
+  position: relative;
+  border: 1.5px solid var(--tq-line);
+  border-bottom: 3px solid var(--tq-line-lip);
+  border-radius: 20px;
+  background-color: var(--tq-surf);
+  background-image: radial-gradient(color-mix(in srgb, var(--tq-line-lip) 45%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+  overflow: hidden;
+  min-height: 540px;
+}
+.rv-rm-bar {
+  position: absolute; top: 12px; left: 12px; right: 12px; z-index: 4;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  pointer-events: none;
+}
+.rv-rm-bar > * { pointer-events: auto; }
+.rv-rm-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: color-mix(in srgb, var(--tq-surf) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid var(--tq-line);
+  border-radius: 12px; padding: 5px 9px;
+  font-size: 0.78rem; font-weight: 700; color: var(--tq-ink);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+.rv-rm-btn {
+  border: 0; background: transparent; color: var(--tq-ink);
+  padding: 4px 8px; border-radius: 8px; cursor: pointer; font-weight: 800; font-size: 0.82rem;
+}
+.rv-rm-btn:hover { background: var(--tq-surf2); color: var(--tq-blue); }
+.rv-rm-viewport {
+  width: 100%; height: 600px; overflow: hidden; cursor: grab;
+  display: flex; align-items: center; justify-content: center;
+  touch-action: none; user-select: none;
+}
+.rv-rm-viewport:active { cursor: grabbing; }
+.rv-rm-node { cursor: pointer; transition: opacity 0.15s ease; }
+.rv-rm-node:hover rect { filter: brightness(1.08); }
+.rv-rm-inspector {
+  position: absolute; left: 14px; bottom: 14px; z-index: 5;
+  width: min(360px, calc(100% - 28px));
+  background: color-mix(in srgb, var(--tq-surf) 96%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1.5px solid var(--tq-line-lip);
+  border-bottom: 3px solid var(--tq-line-lip);
+  border-radius: 15px; padding: 13px 15px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+
+/* ---------- 9. Chat Bubbles, Duel, Profile, Streak Hub & Settings ---------- */
+.cb-bubble.mine, .tq-msg.user .tq-bubble {
+  background: var(--tq-blue) !important;
+  color: #FFFFFF !important;
+  border-color: var(--tq-blue-deep) !important;
+  box-shadow: 0 2px 0 var(--tq-blue-deep) !important;
+}
+.cb-bubble.theirs, .tq-msg.assistant .tq-bubble {
+  background: var(--tq-surf2) !important;
+  color: var(--tq-ink) !important;
+  border: 1px solid var(--tq-line) !important;
+}
+.da-badge, .da-coin-pill, .pf-prog-pill.lv, .up-pill.lv {
+  background: rgba(47, 129, 247, 0.14) !important;
+  color: var(--tq-blue) !important;
+  border-color: rgba(47, 129, 247, 0.30) !important;
+}
+.pf-prog-pill.streak, .shm-badge-flame {
+  background: var(--tq-amber-soft) !important;
+  color: var(--tq-amber) !important;
+  border-color: rgba(227, 179, 65, 0.34) !important;
+}
+.st-pill-state {
+  background: var(--tq-green-soft) !important;
+  color: var(--tq-green) !important;
+  border-color: rgba(63, 185, 80, 0.32) !important;
+}
+.st-switch-btn.on .st-switch-track {
+  background: var(--tq-blue) !important;
+}
+.dl-code-input {
+  font-family: "JetBrains Mono", monospace !important;
+  letter-spacing: 0.14em !important;
+  border-radius: 12px !important;
+}
+
+/* Neutralize leftover inline #0f766e text color across ALL Razor files! */
+.tz-shell [style*="color:#0f766e"],
+.tz-shell [style*="color: #0f766e"],
+.tz-shell [style*="color:var(--tz-main,#0f766e)"],
+.tz-shell [style*="color: var(--tz-main,#0f766e)"] {
+  color: var(--tq-blue) !important;
+}
