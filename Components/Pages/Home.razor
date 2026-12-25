@@ -175,7 +175,7 @@
         background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
     }
     .hm-goal-bar { height: 9px; border-radius: 99px; background: #e2ece9; overflow: hidden; margin: 8px 0 6px; }
-    .hm-goal-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #0f766e, #14b8a6); transition: width 0.3s ease; }
+    .hm-goal-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--tz-main, #0969DA), var(--tz-mint, #8250DF)); transition: width 0.3s ease; }
     .hm-goal-fill.done { background: linear-gradient(90deg, #f97316, #fb923c); }
     .hm-leitner-bar { display: flex; height: 9px; border-radius: 99px; overflow: hidden; background: #e2ece9; gap: 1px; margin: 8px 0; }
     .hm-leitner-seg { height: 100%; }
@@ -811,7 +811,7 @@
                 <div class="tz-box">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                         <h3 style="margin:0;display:inline-flex;align-items:center;gap:6px;"><TaraIcon Name="target" Size="16" /> Daily Study Goal</h3>
-                        <span style="font-size:0.78rem;font-weight:800;padding:3px 9px;border-radius:99px;background:@(_dailyGoal.IsReached ? "#fff7ed" : "#f0fdfa");color:@(_dailyGoal.IsReached ? "#c2410c" : "var(--tz-main,#0f766e)");border:1px solid @(_dailyGoal.IsReached ? "#fed7aa" : "#ccfbf1");">
+                        <span style="font-size:0.78rem;font-weight:800;padding:3px 9px;border-radius:99px;background:@(_dailyGoal.IsReached ? "rgba(227,179,65,0.16)" : "rgba(47,129,247,0.14)");color:@(_dailyGoal.IsReached ? "#E3B341" : "var(--tz-main)");border:1px solid @(_dailyGoal.IsReached ? "rgba(227,179,65,0.34)" : "rgba(47,129,247,0.32)");">
                             @_dailyGoal.CompletedToday / @_dailyGoal.Target
                         </span>
                     </div>

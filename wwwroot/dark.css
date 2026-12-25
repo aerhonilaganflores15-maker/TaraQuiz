@@ -74,9 +74,9 @@ html[data-theme="dark"] .lb-pop-del:hover {
 }
 html[data-theme="dark"] .lb-filter-chip.active,
 html[data-theme="dark"] .lb-filter-chip.on {
-  background: #0F766E !important;
-  border-color: #149B8E !important;
-  color: #F4FBFA !important;
+  background: var(--tz-main) !important;
+  border-color: var(--tz-main-deep) !important;
+  color: #FFFFFF !important;
 }
 html[data-theme="dark"] .lb-pill.soft,
 html[data-theme="dark"] .lb-topic-pill,
@@ -1008,9 +1008,9 @@ html[data-theme="dark"] .tz-nav a:hover {
 }
 
 html[data-theme="dark"] .tz-nav a.active {
-  background: rgba(45, 168, 142, 0.14) !important;
-  color: #5EEAD4 !important;
-  box-shadow: none !important;
+  background: rgba(47, 129, 247, 0.15) !important;
+  color: #79C0FF !important;
+  box-shadow: inset 3px 0 0 var(--tz-main) !important;
 }
 
 /* Hard-lock Home command bar into 1 horizontal row */
@@ -1324,12 +1324,12 @@ html[data-theme="dark"] .rv-reader-foot {
   pointer-events: auto !important;
 }
 
-/* 4. 100% Transparent Text Background (beats line 106 specificity!) */
-.rv-reader-inner,
+/* 4. Transparent bg ONLY when Paper Mode is OFF (so Paper Mode stands out!) */
+.rv-reader-inner:not(.paper-on),
 .rv-ed-sheet,
 .rv-reader-overview,
 .rv-sec,
-html[data-theme="dark"] .rv-reader-inner,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on),
 html[data-theme="dark"] .rv-ed-sheet,
 html[data-theme="dark"] .rv-reader-overview,
 html[data-theme="dark"] .rv-sec {
@@ -1341,16 +1341,16 @@ html[data-theme="dark"] .rv-sec {
   border-radius: 0 !important;
 }
 
-/* 5. Gizmo-Matched Bigger, Airier, Whiter Typography (100% Zoom) */
+/* 5. Gizmo-Matched Bigger, Airier Typography (100% Zoom) */
 .rv-reader-body {
   padding: 16px 24px 96px !important;
 }
-.rv-reader-inner {
+.rv-reader-inner:not(.paper-on) {
   max-width: 750px !important;
   padding: 0 !important;
   gap: 0 !important;
 }
-.rv-doc-title {
+.rv-reader-inner:not(.paper-on) .rv-doc-title {
   margin: 4px 0 20px !important;
   font-family: var(--tz-font-display) !important;
   font-size: 2.1rem !important;
@@ -1404,27 +1404,27 @@ html[data-theme="dark"] .rv-sec {
   margin-bottom: 8px !important;
 }
 
-/* Crisp Whiter Dark-Mode Reader Ink (matches Gizmo contrast!) */
-html[data-theme="dark"] .rv-doc-title,
-html[data-theme="dark"] .rv-sec h4,
-html[data-theme="dark"] .rv-sec li b,
-html[data-theme="dark"] .rv-sec li strong,
+/* Crisp Dark-Mode Reader Ink (respects Paper Mode) */
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-doc-title,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec h4,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec li b,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec li strong,
 html[data-theme="dark"] .rv-reader-title-wrap small {
-  color: #F5F5F5 !important;
+  color: #E6EDF3 !important;
 }
-html[data-theme="dark"] .rv-reader-overview,
-html[data-theme="dark"] .rv-sec p,
-html[data-theme="dark"] .rv-sec ul,
-html[data-theme="dark"] .rv-sec ol,
-html[data-theme="dark"] .rv-sec li,
-html[data-theme="dark"] .rv-sec span,
-html[data-theme="dark"] .rv-takeaways li {
-  color: #EFEFEF !important;
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-reader-overview,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec p,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec ul,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec ol,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec li,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec span,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-takeaways li {
+  color: #D2DAE2 !important;
 }
 html[data-theme="dark"] .rv-reader-inner.hl-on strong,
 html[data-theme="dark"] .rv-reader-inner.hl-on .rv-sec > ul > li > b {
-  background: rgba(20, 184, 166, 0.24) !important;
-  color: #CCFBF1 !important;
+  background: rgba(163, 113, 247, 0.22) !important;
+  color: #D2A8FF !important;
   padding: 1px 6px;
   border-radius: 5px;
   box-decoration-break: clone;

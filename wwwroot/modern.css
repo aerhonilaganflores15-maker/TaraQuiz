@@ -232,14 +232,14 @@ code, pre, .tz-mono {
   font-weight: 700;
   font-size: 0.95rem;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(15, 118, 110, 0.24);
-  transition: background-color 0.16s var(--tz-ease), transform 0.16s var(--tz-ease), box-shadow 0.16s var(--tz-ease);
+ box-shadow: 0 3.5px 0 var(--tz-main-deep), 0 8px 18px rgba(9, 105, 218, 0.24);
+  transition: background-color 0.16s var(--tz-ease), transform 0.12s var(--tz-ease), box-shadow 0.12s var(--tz-ease);
 }
 
 .tz-cta-study:hover {
   background: var(--tz-main-deep);
   transform: translateY(-1px);
-  box-shadow: 0 10px 22px rgba(15, 118, 110, 0.28);
+  box-shadow: 0 4.5px 0 #043e88, 0 10px 22px rgba(9, 105, 218, 0.30);
 }
 
 .tz-quick-row {
@@ -571,20 +571,23 @@ html[data-theme="dark"] .flow-page {
   color: var(--tz-ink);
 }
 
-/* Matte CTA & calm active nav in Dark Mode (zero neon glow) */
+/* Modern Slate Cobalt CTA & active nav in Dark Mode (Gizmo tactile feel) */
 html[data-theme="dark"] .tz-cta-study {
-  background: #1E826C;
-  color: #F1F5F9 !important;
-  box-shadow: none;
+  background: var(--tz-main) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 3.5px 0 var(--tz-main-deep), 0 8px 20px rgba(47, 129, 247, 0.24) !important;
 }
 html[data-theme="dark"] .tz-cta-study:hover {
-  background: #23967D;
-  box-shadow: none;
+  background: #3B8BFA !important;
+  box-shadow: 0 4.5px 0 var(--tz-main-deep), 0 10px 24px rgba(47, 129, 247, 0.32) !important;
 }
 html[data-theme="dark"] .tz-nav a.active {
-  background: rgba(89, 194, 176, 0.10);
-  color: #B6E7DD !important;
-  box-shadow: inset 2px 0 0 var(--tz-mint);
+  background: rgba(47, 129, 247, 0.15) !important;
+  color: #79C0FF !important;
+  box-shadow: inset 3px 0 0 var(--tz-main) !important;
+}
+.tz-aside, .tz-rail-r, .tz-grid > aside {
+  padding-bottom: 92px;
 }
 html[data-theme="dark"] .tz-shell {
   background: var(--tz-bg);
@@ -625,8 +628,8 @@ html[data-theme="dark"] .tz-ask input::placeholder {
   color: var(--tz-muted) !important;
 }
 html[data-theme="dark"] .tz-ask button {
-  background: #0F766E;
-  color: #F0FDFA;
+  background: var(--tz-main);
+  color: #FFFFFF;
 }
 html[data-theme="dark"] .hm-chip:hover,
 html[data-theme="dark"] .tz-sources a:hover,
@@ -653,13 +656,14 @@ html[data-theme="dark"] .tz-weak-bar-wrap {
   background: #24363C !important;
 }
 html[data-theme="dark"] .tz-box progress {
-  accent-color: #149B8E;
+  accent-color: var(--tz-main);
 }
 
-/* Soften Home right-rail badges & Exam CTA button */
+/* Modern Slate right-rail Exam card & tactile Cobalt CTA */
 html[data-theme="dark"] .tz-exam {
   background: var(--tz-surface) !important;
-  border: 1px solid var(--tz-line) !important;
+  border: 1.5px solid var(--tz-line) !important;
+  border-bottom: 3px solid var(--tz-line-strong) !important;
   color: var(--tz-ink) !important;
 }
 html[data-theme="dark"] .tz-exam h3 {
@@ -668,14 +672,15 @@ html[data-theme="dark"] .tz-exam h3 {
 html[data-theme="dark"] .tz-shell .tz-exam a.tz-exam-cta-btn,
 html[data-theme="dark"] .tz-exam .tz-exam-cta-btn,
 html[data-theme="dark"] .tz-shell .tz-exam a {
-  background: #1E826C !important;
-  color: #F1F5F9 !important;
-  border: 1px solid transparent !important;
+  background: var(--tz-main) !important;
+  color: #FFFFFF !important;
+  border: 0 !important;
+  box-shadow: 0 3px 0 var(--tz-main-deep) !important;
 }
 html[data-theme="dark"] .tz-shell .tz-exam a.tz-exam-cta-btn:hover,
 html[data-theme="dark"] .tz-exam .tz-exam-cta-btn:hover,
 html[data-theme="dark"] .tz-shell .tz-exam a:hover {
-  background: #23967D !important;
+  background: #3B8BFA !important;
   color: #FFFFFF !important;
 }
 html[data-theme="dark"] .tz-exam-tag-countdown,
