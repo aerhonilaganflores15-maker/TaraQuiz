@@ -216,6 +216,114 @@
         border: 1px solid var(--tz-line-strong); border-radius: 18px;
         padding: 20px; color: var(--tz-ink); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.32);
     }
+    /* Modern Slate 2-Column Tactile Deck Grid (Preview-matched!) */
+    .lb-controls-row {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 12px; margin-bottom: 20px;
+    }
+    .lb-seg-tabs {
+        display: inline-flex; align-items: center; gap: 4px; padding: 4px;
+        border-radius: 14px; background: var(--tz-surface-2); border: 1.5px solid var(--tz-line);
+    }
+    .lb-seg-btn {
+        border: 0; background: transparent; color: var(--tz-muted);
+        font: inherit; font-size: 0.84rem; font-weight: 700;
+        padding: 7px 14px; border-radius: 10px; cursor: pointer;
+        transition: all 0.14s ease;
+    }
+    .lb-seg-btn:hover { color: var(--tz-ink); }
+    .lb-seg-btn.on {
+        background: var(--tz-surface); color: var(--tz-ink);
+        box-shadow: 0 2px 0 var(--tz-line);
+    }
+    .lb-search-box { position: relative; flex: 1; min-width: 220px; max-width: 340px; }
+    .lb-search-box .lb-search {
+        padding: 10px 14px 10px 38px; border-radius: 14px;
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line);
+        color: var(--tz-ink); font-size: 0.88rem;
+    }
+    .lb-search-box .lb-search:focus {
+        border-color: var(--tz-main);
+        box-shadow: 0 0 0 3px var(--tz-main-soft);
+    }
+    .lb-deck-grid {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+    }
+    @@media (max-width: 820px) { .lb-deck-grid { grid-template-columns: 1fr; } }
+    .lb-deck-card {
+        position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line);
+        border-radius: 22px; padding: 20px;
+        box-shadow: 0 4px 0 color-mix(in srgb, var(--tz-line) 85%, transparent);
+        cursor: pointer;
+        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .lb-deck-card.menu-open { z-index: 120; }
+    .lb-deck-card:hover {
+        transform: translateY(-3px);
+        border-color: color-mix(in srgb, var(--deck-accent, var(--tz-main)) 60%, var(--tz-line));
+        box-shadow: 0 7px 0 color-mix(in srgb, var(--deck-accent, var(--tz-main)) 24%, var(--tz-line));
+    }
+    .lb-deck-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .lb-deck-ident { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+    .lb-deck-ico {
+        width: 48px; height: 48px; border-radius: 15px; flex-shrink: 0;
+        display: grid; place-items: center;
+        background: color-mix(in srgb, var(--deck-accent, var(--tz-main)) 14%, transparent);
+        color: var(--deck-accent, var(--tz-main));
+    }
+    .lb-deck-title {
+        margin: 0; font-family: "Outfit", system-ui, sans-serif;
+        font-size: 1.06rem; font-weight: 800; line-height: 1.25;
+        color: var(--tz-ink); overflow-wrap: anywhere;
+    }
+    .lb-deck-meta {
+        margin: 4px 0 0; font-size: 0.78rem; font-weight: 600;
+        color: var(--tz-muted); font-family: "JetBrains Mono", ui-monospace, monospace;
+    }
+    .lb-deck-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .lb-pct-badge {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 0.76rem; font-weight: 800; padding: 4px 10px; border-radius: 999px;
+        background: color-mix(in srgb, var(--deck-accent, var(--tz-main)) 14%, transparent);
+        color: var(--deck-accent, var(--tz-main));
+    }
+    .lb-deck-bar {
+        height: 9px; border-radius: 999px; overflow: hidden;
+        background: var(--tz-surface-2);
+    }
+    .lb-deck-bar > i {
+        display: block; height: 100%; border-radius: 999px;
+        background: var(--deck-accent, var(--tz-main));
+        transition: width 0.3s ease;
+    }
+    .lb-deck-stats {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        margin-top: 7px; font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 0.74rem; font-weight: 600; color: var(--tz-muted);
+    }
+    .lb-deck-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .lb-btn-mem, .lb-btn-rev {
+        display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+        border-radius: 13px; padding: 10px 12px; font: inherit; font-size: 0.85rem;
+        cursor: pointer; transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.14s ease;
+    }
+    .lb-btn-mem {
+        font-weight: 800; color: #FFFFFF;
+        background: linear-gradient(180deg, color-mix(in srgb, var(--tz-main) 92%, #FFFFFF), var(--tz-main));
+        border: 1px solid color-mix(in srgb, var(--tz-main) 78%, #000);
+        box-shadow: 0 3.5px 0 color-mix(in srgb, var(--tz-main) 68%, #000);
+    }
+    .lb-btn-mem:hover { transform: translateY(-1.5px); filter: brightness(1.05); }
+    .lb-btn-mem:active { transform: translateY(2px); box-shadow: 0 1px 0 color-mix(in srgb, var(--tz-main) 68%, #000); }
+    .lb-btn-rev {
+        font-weight: 700; color: var(--tz-ink);
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line);
+        box-shadow: 0 3px 0 color-mix(in srgb, var(--tz-line) 85%, transparent);
+    }
+    .lb-btn-rev:hover { border-color: var(--tz-main); color: var(--tz-main); transform: translateY(-1px); }
+    .lb-btn-rev:active { transform: translateY(2px); box-shadow: 0 0.5px 0 var(--tz-line); }
 </style>
 
 @if (!string.IsNullOrEmpty(_toastMsg))
@@ -247,33 +355,28 @@ else
         }
         else
         {
-            <div class="lb-toolbar">
-                <div class="lb-search-wrap">
+            <div class="lb-controls-row">
+                <div class="lb-seg-tabs" role="tablist">
+                    <button type="button" class="lb-seg-btn @(_sourceFilter == "all" ? "on" : "")"
+                            @onclick='() => SetFilter("all")'>
+                        @Tr("library.filter.all") (@_items.Count)
+                    </button>
+                    <button type="button" class="lb-seg-btn @(_sourceFilter == "manual" ? "on" : "")"
+                            @onclick='() => SetFilter("manual")'>
+                        @Tr("library.filter.manual") (@_items.Count(i => !i.IsAiGenerated))
+                    </button>
+                    <button type="button" class="lb-seg-btn @(_sourceFilter == "ai" ? "on" : "")"
+                            @onclick='() => SetFilter("ai")'>
+                        @Tr("library.filter.ai") (@_items.Count(i => i.IsAiGenerated))
+                    </button>
+                </div>
+                <div class="lb-search-box">
                     <span class="lb-search-icon" aria-hidden="true"><TaraIcon Name="search" Size="15" /></span>
                     <input class="lb-search"
                            type="search"
                            placeholder="@Tr("library.search")"
                            @bind="_query"
                            @bind:event="oninput" />
-                </div>
-                <div class="lb-summary">
-                    <span class="lb-pill">@F("library.subjects.count", SubjectGroups.Count)</span>
-                </div>
-            </div>
-            <div class="lb-filter-bar">
-                <div class="lb-filter-chips" role="tablist">
-                    <button type="button" class="lb-filter-chip @(_sourceFilter == "all" ? "on" : "")"
-                            @onclick='() => SetFilter("all")'>
-                        @Tr("library.filter.all") (@_items.Count)
-                    </button>
-                    <button type="button" class="lb-filter-chip @(_sourceFilter == "manual" ? "on" : "")"
-                            @onclick='() => SetFilter("manual")'>
-                        @Tr("library.filter.manual") (@_items.Count(i => !i.IsAiGenerated))
-                    </button>
-                    <button type="button" class="lb-filter-chip @(_sourceFilter == "ai" ? "on" : "")"
-                            @onclick='() => SetFilter("ai")'>
-                        @Tr("library.filter.ai") (@_items.Count(i => i.IsAiGenerated))
-                    </button>
                 </div>
             </div>
         }
@@ -478,50 +581,65 @@ else
                 ? allSubjects.Take(3).ToList()
                 : allSubjects;
 
-            <div class="lb-stack">
+            <div class="lb-deck-grid">
                 @foreach (var subj in visibleSubjects)
                 {
                     var totalQ = subj.Quizzes.Count;
                     var doneQ = subj.Quizzes.Count(q => _done.ContainsKey(q.Id));
+                    var remainingQ = Math.Max(0, totalQ - doneQ);
                     var totalQuestions = subj.Quizzes.Sum(q => q.QuestionCount);
                     var pct = Percent(doneQ, totalQ);
-                    var allDone = totalQ > 0 && doneQ == totalQ;
                     var key = subj.Key;
-
-                    <div class="lb-row-card lb-clickable @(_subjMenuKey == key ? "menu-open" : "")"
-                         role="button"
-                         tabindex="0"
-                         @onclick="() => OpenSubject(key)"
-                         @onkeydown="@(e => OnCardKey(e, key))">
-                        <span class="lb-spine colored" style="--spine-color:@subj.Color" aria-hidden="true"></span>
-                        <div class="lb-row-body">
-                            <div class="lb-row-main">
-                                <h3 class="lb-row-title">@(subj.Name.Length == 0 ? Tr("library.nosubject") : subj.Name)</h3>
-                                <p class="lb-row-sub">
-                                    @if (totalQ > 0)
+                    var displayName = subj.Name.Length == 0 ? Tr("library.nosubject") : subj.Name;
+                    var accent = string.IsNullOrWhiteSpace(subj.Color) ? "#0969DA" : subj.Color;
+                    <article class="lb-deck-card @(_subjMenuKey == key ? "menu-open" : "")"
+                             style="--deck-accent:@accent"
+                             role="button"
+                             tabindex="0"
+                             @onclick="() => OpenSubject(key)"
+                             @onkeydown="@(e => OnCardKey(e, key))">
+                        <div>
+                            <div class="lb-deck-top">
+                                <div class="lb-deck-ident">
+                                    <span class="lb-deck-ico" aria-hidden="true">
+                                        <TaraIcon Name="layers" Size="22" />
+                                    </span>
+                                    <div>
+                                        <h3 class="lb-deck-title">@displayName</h3>
+                                        <p class="lb-deck-meta">
+                                            <span>@subj.Topics.Count topics · @totalQuestions Qs@(subj.ReviewerCount > 0 ? $" · {subj.ReviewerCount} notes" : "")</span>
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="lb-deck-right" @onclick:stopPropagation="true">
+                                    <span class="lb-pct-badge">@pct%</span>
+                                    @if (!Compact && !string.IsNullOrWhiteSpace(subj.Name))
                                     {
-                                        <span>@(subj.Topics.Count == 1 ? Tr("library.topic.one") : F("library.topics.count", subj.Topics.Count))</span>
-                                        <span> · @F("library.q.many", totalQuestions)</span>
-                                        @if (subj.ReviewerCount > 0)
-                                        {
-                                            <span> · @(subj.ReviewerCount == 1 ? "1 reviewer" : $"{subj.ReviewerCount} reviewers")</span>
-                                        }
+                                        @RenderSubjectMenu(subj)
                                     }
-                                    else
-                                    {
-                                        <span>@(subj.ReviewerCount == 1 ? "1 reviewer" : $"{subj.ReviewerCount} reviewers")</span>
-                                    }
-                                </p>
+                                </div>
                             </div>
-                            <div class="lb-row-right" @onclick:stopPropagation="true">
-                                @RenderStatusRing(pct, allDone)
-                                @if (!Compact && !string.IsNullOrWhiteSpace(subj.Name))
-                                {
-                                    @RenderSubjectMenu(subj)
-                                }
+                            <div style="margin-top:14px;">
+                                <div class="lb-deck-bar" aria-label="Subject mastery">
+                                    <i style="width:@(pct)%;"></i>
+                                </div>
+                                <div class="lb-deck-stats">
+                                    <span>@doneQ / @totalQ quizzes done</span>
+                                    <span style="color:@accent;">@(remainingQ == 0 && totalQ > 0 ? "Mastered ✓" : $"{remainingQ} to go")</span>
+                                </div>
                             </div>
                         </div>
-                    </div>
+                        <div class="lb-deck-actions" @onclick:stopPropagation="true">
+                            <button type="button" class="lb-btn-mem" @onclick="() => OpenSubject(key)">
+                                <TaraIcon Name="play" Size="14" />
+                                <span>Memorise</span>
+                            </button>
+                            <button type="button" class="lb-btn-rev" @onclick='async () => { await OpenSubject(key); await SetHubTabAsync("reviewers", subj.Name); }'>
+                                <TaraIcon Name="book" Size="14" />
+                                <span>Reviewer</span>
+                            </button>
+                        </div>
+                    </article>
                 }
             </div>
 

@@ -262,47 +262,97 @@
         vertical-align: baseline;
     }
     html[data-theme="dark"] .rv-cite { background: rgba(47, 129, 247, 0.16); color: #79C0FF; border-color: rgba(47, 129, 247, 0.3); }
-    /* Real Editorial Paper Mode (wins over dark.css!) */
-    .rv-reader-inner.paper-on {
+    /* True Warm Cream Editorial Paper Mode (ALWAYS warm paper in Light & Dark!) */
+    .rv-reader-inner.paper-on,
+    html[data-theme="dark"] .rv-reader-inner.paper-on {
         font-family: "Lora", Georgia, serif !important;
-        background: #FBF8F1 !important;
-        color: #2B241B !important;
-        border: 1.5px solid #E2D9C8 !important;
-        border-radius: 18px !important;
+        background: #FBF6EC !important;
+        color: #2E2922 !important;
+        border: 1.5px solid rgba(92, 74, 48, 0.22) !important;
+        border-top: 4px solid #8A5A2B !important;
+        border-radius: 20px !important;
         max-width: 780px !important;
-        padding: 40px 44px 48px !important;
-        margin: 10px auto 24px !important;
-        box-shadow: 0 10px 32px rgba(43, 36, 27, 0.08), 0 1px 0 rgba(255,255,255,0.8) inset !important;
+        padding: 42px 46px 50px !important;
+        margin: 10px auto 28px !important;
+        box-shadow: 0 4px 0 rgba(92, 74, 48, 0.12), 0 14px 36px rgba(0, 0, 0, 0.22) !important;
         line-height: 1.82 !important;
     }
     .rv-reader-inner.paper-on .rv-doc-title,
-    .rv-reader-inner.paper-on .rv-sec h4 {
+    .rv-reader-inner.paper-on .rv-sec h4,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-title,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec h4 {
         font-family: "Lora", Georgia, serif !important;
-        color: #1E1812 !important;
+        color: #221D16 !important;
     }
     .rv-reader-inner.paper-on .rv-reader-overview,
     .rv-reader-inner.paper-on .rv-sec p,
-    .rv-reader-inner.paper-on .rv-sec li {
-        font-family: "Lora", Georgia, serif !important;
-        color: #352C22 !important;
-    }
-    .rv-reader-inner.paper-on .rv-sec { border-bottom-color: #E5DDD0 !important; }
-    html[data-theme="dark"] .rv-reader-inner.paper-on {
-        background: #171D26 !important;
-        color: #E6E1D6 !important;
-        border: 1.5px solid #2F3947 !important;
-        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38) !important;
-    }
-    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-title,
-    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec h4 {
-        color: #F4EFE6 !important;
-    }
+    .rv-reader-inner.paper-on .rv-sec ul,
+    .rv-reader-inner.paper-on .rv-sec ol,
+    .rv-reader-inner.paper-on .rv-sec li,
+    .rv-reader-inner.paper-on .rv-sec span,
     html[data-theme="dark"] .rv-reader-inner.paper-on .rv-reader-overview,
     html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec p,
-    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec li {
-        color: #DBD5C9 !important;
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec ul,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec ol,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec li,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec span {
+        font-family: "Lora", Georgia, serif !important;
+        color: #363027 !important;
     }
-    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec { border-bottom-color: #2B3442 !important; }
+    .rv-reader-inner.paper-on .rv-sec,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec {
+        border-bottom-color: rgba(92, 74, 48, 0.16) !important;
+    }
+    .rv-reader-inner.paper-on strong,
+    .rv-reader-inner.paper-on b,
+    html[data-theme="dark"] .rv-reader-inner.paper-on strong,
+    html[data-theme="dark"] .rv-reader-inner.paper-on b {
+        color: #1F1A14 !important;
+    }
+    .rv-reader-inner.paper-on.hl-on strong,
+    .rv-reader-inner.paper-on.hl-on .rv-sec > ul > li > b,
+    html[data-theme="dark"] .rv-reader-inner.paper-on.hl-on strong,
+    html[data-theme="dark"] .rv-reader-inner.paper-on.hl-on .rv-sec > ul > li > b {
+        background: rgba(234, 179, 8, 0.28) !important;
+        color: #221D16 !important;
+        padding: 1px 5px !important;
+        border-radius: 4px !important;
+    }
+    .rv-reader-inner.paper-on code,
+    html[data-theme="dark"] .rv-reader-inner.paper-on code {
+        background: rgba(92, 74, 48, 0.10) !important;
+        color: #2B241B !important;
+        border: 1px solid rgba(92, 74, 48, 0.16) !important;
+    }
+    .rv-reader-inner.paper-on pre,
+    html[data-theme="dark"] .rv-reader-inner.paper-on pre {
+        background: #EFE8D8 !important;
+        color: #2B241B !important;
+        border: 1px solid rgba(92, 74, 48, 0.18) !important;
+    }
+    .rv-reader-inner.paper-on .rv-cite,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-cite {
+        background: rgba(40, 105, 131, 0.11) !important;
+        color: #286983 !important;
+        border-color: rgba(40, 105, 131, 0.26) !important;
+    }
+    .rv-reader-inner.paper-on .rv-takeaways,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways {
+        background: #F3EAD6 !important;
+        border: 1px solid rgba(92, 74, 48, 0.18) !important;
+        border-left: 3px solid #8A5A2B !important;
+    }
+    .rv-reader-inner.paper-on .rv-takeaways b,
+    .rv-reader-inner.paper-on .rv-takeaways li,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways b,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways li {
+        color: #352C22 !important;
+    }
+    .rv-ed-btn.paper-btn.on {
+        background: #F3E8D2 !important;
+        color: #2E2922 !important;
+        border-color: rgba(92, 74, 48, 0.36) !important;
+    }
 
     /* Custom Modern Slate Interactive Mind Map Tree */
     .rv-mm-root {
@@ -798,7 +848,7 @@ else
                     </button>
                     <span class="rv-ed-sep" aria-hidden="true"></span>
                     <button type="button"
-                            class="rv-ed-btn @(_paperMode ? "on" : "")"
+                            class="rv-ed-btn paper-btn @(_paperMode ? "on" : "")"
                             @onclick="() => _paperMode = !_paperMode"
                             title="Paper reading theme (Lora serif)">
                         <TaraIcon Name="file" Size="14" />

@@ -690,51 +690,51 @@ html[data-theme="dark"] .hm-subj-card {
 }
 
 /* ---------- FIX: Invisible Reviewer & CreateReviewer body text ---------- */
-html[data-theme="dark"] .rv-sec p,
-html[data-theme="dark"] .rv-sec ul,
-html[data-theme="dark"] .rv-sec ol,
-html[data-theme="dark"] .rv-sec li,
-html[data-theme="dark"] .rv-sec span,
-html[data-theme="dark"] .rv-sec figcaption,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec p,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec ul,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec ol,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec li,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec span,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec figcaption,
 html[data-theme="dark"] .rv-fig-card figcaption,
-html[data-theme="dark"] .rv-takeaways li,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-takeaways li,
 html[data-theme="dark"] .cr-exp-sec p,
 html[data-theme="dark"] .cr-exp-sec ul,
 html[data-theme="dark"] .cr-exp-sec ol,
 html[data-theme="dark"] .cr-exp-sec li,
 html[data-theme="dark"] .cr-fig-card figcaption,
 html[data-theme="dark"] .cr-takeaways li,
-html[data-theme="dark"] .rv-reader-overview,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-reader-overview,
 html[data-theme="dark"] .cr-reader-overview,
 html[data-theme="dark"] .rv-reader-title-wrap h2,
 html[data-theme="dark"] .cr-reader-title-wrap h2 {
   color: var(--tz-ink) !important;
 }
 
-html[data-theme="dark"] .rv-sec h4,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec h4,
 html[data-theme="dark"] .cr-exp-sec h4,
 html[data-theme="dark"] .rv-reader-title-wrap small,
 html[data-theme="dark"] .cr-reader-title-wrap small {
-  color: var(--tz-mint) !important;
+  color: var(--tz-main) !important;
 }
 
-html[data-theme="dark"] .rv-sec li b,
-html[data-theme="dark"] .rv-sec li strong,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec li b,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec li strong,
 html[data-theme="dark"] .cr-exp-sec li b,
 html[data-theme="dark"] .cr-exp-sec li strong {
-  color: #F1F7F4 !important;
+  color: #F0F6FC !important;
 }
 
-html[data-theme="dark"] .rv-takeaways,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-takeaways,
 html[data-theme="dark"] .cr-takeaways {
-  background: rgba(226, 161, 100, 0.06) !important;
-  border: 1px solid rgba(226, 161, 100, 0.14) !important;
-  border-left: 3px solid var(--tz-accent) !important;
+  background: rgba(227, 179, 65, 0.08) !important;
+  border: 1px solid rgba(227, 179, 65, 0.22) !important;
+  border-left: 3px solid var(--tz-warn, #E3B341) !important;
 }
 
-html[data-theme="dark"] .rv-takeaways b,
+html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-takeaways b,
 html[data-theme="dark"] .cr-takeaways b {
-  color: var(--tz-accent) !important;
+  color: var(--tz-warn, #E3B341) !important;
 }
 
 html[data-theme="dark"] .rv-ed-toolbar {
