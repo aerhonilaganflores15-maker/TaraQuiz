@@ -16,13 +16,11 @@ html[data-theme="dark"] .tz-shell b {
 }
 
 /* Keep explicit bright buttons/tags crisp white text */
-html[data-theme="dark"] .qz-btn:not(.ghost),
-html[data-theme="dark"] .lb-filter-chip.active,
-html[data-theme="dark"] .rv-filter-chip.active,
+html[data-theme="dark"] .qz-btn:not(.ghost):not(.outline):not(.secondary),
 html[data-theme="dark"] .tz-cta-study,
 html[data-theme="dark"] .tz-nav-badge,
 html[data-theme="dark"] .tz-due-badge {
-  color: #F4FBFA !important;
+  color: #FFFFFF !important;
 }
 
 /* ---------- 1. LIBRARY (/library — LibraryBrowser.razor) ---------- */

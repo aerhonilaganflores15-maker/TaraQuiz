@@ -116,7 +116,7 @@
     .pq-primary:active:not(:disabled) { transform: translateY(2.5px); box-shadow: 0 1px 0 color-mix(in srgb, var(--tz-main) 68%, #000); }
     .pq-primary:disabled { opacity: 0.55; cursor: not-allowed; }
     .pq-actions { display: flex; gap: 10px; margin-top: 10px; }
-    .pq-action { flex: 1; border: 1px solid var(--tz-line); background: #fff; color: var(--tz-ink); border-radius: 12px; padding: 10px; font: inherit; font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: all 0.15s; }
+    .pq-action { flex: 1; border: 1px solid var(--tz-line); background: var(--tz-surface); color: var(--tz-ink); border-radius: 12px; padding: 10px; font: inherit; font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: all 0.15s; }
     .pq-action:hover:not(:disabled) { border-color: var(--tz-main); color: var(--tz-main); }
     .pq-action:disabled { opacity: 0.45; cursor: not-allowed; }
     .pq-action.shake { animation: pq-shake 0.35s ease-in-out; }
@@ -132,7 +132,7 @@
     .pq-smart-btn:hover { background: #ea580c; }
     .pq-review-solid { font-weight: 800; color: #059669; margin: 4px 0 8px; }
     .pq-mistakes-title { font-size: 1.15rem; font-weight: 800; margin: 26px 0 12px; color: var(--tz-ink); }
-    .pq-mistake { background: #fff; border: 1px solid var(--tz-line); border-radius: 18px; padding: 18px; margin-bottom: 12px; }
+    .pq-mistake { background: var(--tz-surface); border: 1px solid var(--tz-line); border-radius: 18px; padding: 18px; margin-bottom: 12px; }
     .pq-mistake-q { font-weight: 800; font-size: 1rem; margin-bottom: 8px; color: var(--tz-ink); }
     .pq-mistake-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; }
     .pq-mistake-row small { min-width: 110px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; }
@@ -140,7 +140,7 @@
     .pq-mistake-row.good { color: #065f46; }
     .pq-end-actions { display: flex; gap: 12px; margin-top: 22px; }
     .pq-end-actions .pq-primary { flex: 1; }
-    .pq-ghost { flex: 1; padding: 14px; text-align: center; border: 2px solid var(--tz-main); border-radius: 14px; color: var(--tz-main); font-weight: 700; text-decoration: none; background: #fff; cursor: pointer; font-family: inherit; font-size: 0.95rem; }
+    .pq-ghost { flex: 1; padding: 14px; text-align: center; border: 2px solid var(--tz-main); border-radius: 14px; color: var(--tz-main); font-weight: 700; text-decoration: none; background: var(--tz-surface); cursor: pointer; font-family: inherit; font-size: 0.95rem; }
 
     /* Floating Modal */
     .pq-modal-backdrop {
@@ -157,7 +157,7 @@
         animation: pq-fade-in 0.18s ease-out;
     }
     .pq-modal-card {
-        background: #fff;
+        background: var(--tz-surface);
         border: 1px solid var(--tz-line);
         border-radius: 24px;
         box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24);
@@ -193,7 +193,7 @@
         padding: 10px 14px;
         border: 1.5px solid var(--tz-line);
         border-radius: 12px;
-        background: #fff;
+        background: var(--tz-surface);
         cursor: pointer;
         font-weight: 600;
         font-size: 0.9rem;
@@ -215,7 +215,7 @@
         padding: 15px 16px;
         border: 2px solid var(--tz-line);
         border-radius: 18px;
-        background: #fff;
+        background: var(--tz-surface);
         color: var(--tz-ink);
         font: inherit;
         cursor: pointer;
@@ -245,7 +245,7 @@
     .pq-mode-tag { font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--tz-main-soft); color: var(--tz-main); }
     .pq-mode-choice.timed .pq-mode-tag { background: #ffedd5; color: #c2410c; }
     .pq-mode-choice.flash .pq-mode-tag { background: #e0e7ff; color: #3730a3; }
-    .pq-mode-desc { font-size: 0.84rem; color: #64748b; margin-top: 3px; line-height: 1.38; }
+    .pq-mode-desc { font-size: 0.84rem; color: var(--tz-muted); margin-top: 3px; line-height: 1.38; }
     .pq-mode-arrow { font-size: 1.15rem; font-weight: 800; color: var(--tz-main); }
 
     /* Locked Mode Pill + GPU 60fps Duel-Style Timed Bar */
@@ -265,7 +265,7 @@
     .pq-mode-locked.timed { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
     .pq-mode-locked.flash { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
     .pq-mode-locked.drill { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
-    .pq-round-chip { font-size: 0.78rem; font-weight: 800; color: #64748b; }
+    .pq-round-chip { font-size: 0.78rem; font-weight: 800; color: var(--tz-muted); }
     .pq-timer-wrap { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
     .pq-timer-pill {
         font-size: 0.85rem; font-weight: 900; padding: 4px 11px; border-radius: 999px;
@@ -274,12 +274,12 @@
     }
     .pq-timer-pill.warn { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
     .pq-timer-pill.danger { background: #fef2f2; border-color: #fecaca; color: #dc2626; animation: pq-pulse 0.55s ease-in-out infinite alternate; }
-    .pq-timer-bar { flex: 1; height: 10px; border-radius: 999px; background: #e2e8f0; overflow: hidden; position: relative; }
+    .pq-timer-bar { flex: 1; height: 10px; border-radius: 999px; background: var(--tz-line); overflow: hidden; position: relative; }
     .pq-timer-fill {
         height: 100%;
         width: 100%;
         border-radius: 999px;
-        background: linear-gradient(90deg, #0f766e, #14b8a6);
+        background: linear-gradient(90deg, var(--tz-main), var(--tz-ai, #8250DF));
         transform-origin: left center;
         will-change: transform;
         animation: pqShrinkScale 10s linear forwards;
@@ -342,7 +342,7 @@
     }
     .pq-fc-question { font-size: 1.25rem; font-weight: 800; color: var(--tz-ink); line-height: 1.4; overflow-wrap: anywhere; }
     .pq-fc-answer { font-size: 1.32rem; font-weight: 900; color: #065f46; line-height: 1.35; overflow-wrap: anywhere; }
-    .pq-fc-hint { font-size: 0.8rem; font-weight: 700; color: #64748b; }
+    .pq-fc-hint { font-size: 0.8rem; font-weight: 700; color: var(--tz-muted); }
     .pq-fc-actions { display: flex; gap: 10px; }
     .pq-fc-btn {
         flex: 1; border: 0; border-radius: 14px; padding: 14px 12px;
@@ -353,7 +353,7 @@
     .pq-fc-btn.again { background: #fff7ed; border: 1.5px solid #fdba74; color: #c2410c; }
     .pq-fc-btn.gotit { background: var(--tz-main); color: #fff; }
     .pq-fc-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
-    .pq-fc-stat { border-radius: 18px; padding: 16px 14px; border: 1.5px solid var(--tz-line); background: #f8fafc; }
+    .pq-fc-stat { border-radius: 18px; padding: 16px 14px; border: 1.5px solid var(--tz-line); background: var(--tz-surface-2); }
     .pq-fc-stat.got { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
     .pq-fc-stat.need { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
     .pq-fc-stat-num { font-size: 2rem; font-weight: 900; line-height: 1.1; }
@@ -407,7 +407,7 @@
         padding: 12px 14px;
         border-radius: 14px;
         border: 1.5px solid var(--tz-line);
-        background: #f8fafc;
+        background: var(--tz-surface-2);
         color: #334155 !important;
         font: inherit;
         font-size: 0.9rem;
@@ -529,11 +529,11 @@ else if (_phase == Phase.Done)
                     <div style="display:flex;flex-direction:column;gap:8px;">
                         @foreach (var b in _newBadges)
                         {
-                            <div style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #d1fae5;border-radius:12px;padding:8px 12px;">
+                            <div style="display:flex;align-items:center;gap:10px;background:var(--tz-surface);border:1px solid #d1fae5;border-radius:12px;padding:8px 12px;">
                                 <span style="font-size:1.5rem;">@b.Icon</span>
                                 <div>
                                     <div style="font-weight:800;color:var(--tz-ink);font-size:0.92rem;">@b.Name (+30 XP)</div>
-                                    <div style="font-size:0.8rem;color:#475569;">@b.Description</div>
+                                    <div style="font-size:0.8rem;color:var(--tz-muted);">@b.Description</div>
                                 </div>
                             </div>
                         }
@@ -647,11 +647,11 @@ else if (_phase == Phase.FlashcardsDone)
                     <div style="display:flex;flex-direction:column;gap:8px;">
                         @foreach (var b in _newBadges)
                         {
-                            <div style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #d1fae5;border-radius:12px;padding:8px 12px;">
+                            <div style="display:flex;align-items:center;gap:10px;background:var(--tz-surface);border:1px solid #d1fae5;border-radius:12px;padding:8px 12px;">
                                 <span style="font-size:1.5rem;">@b.Icon</span>
                                 <div>
                                     <div style="font-weight:800;color:var(--tz-ink);font-size:0.92rem;">@b.Name (+30 XP)</div>
-                                    <div style="font-size:0.8rem;color:#475569;">@b.Description</div>
+                                    <div style="font-size:0.8rem;color:var(--tz-muted);">@b.Description</div>
                                 </div>
                             </div>
                         }
@@ -1032,7 +1032,7 @@ else
                         <h3 id="pq-mode-modal-title" style="margin:0;font-size:1.2rem;font-weight:900;color:var(--tz-ink);">
                             @(Lang == "ph" ? "Pumili ng Study Mode" : "Choose Study Mode")
                         </h3>
-                        <p style="margin:2px 0 0;font-size:0.84rem;color:#64748b;">
+                        <p style="margin:2px 0 0;font-size:0.84rem;color:var(--tz-muted);">
                             @_topicLabel · @_items.Count @(Lang == "ph" ? "tanong" : "questions")
                         </p>
                     </div>
@@ -1090,7 +1090,7 @@ else
                 </button>
             </div>
 
-            <div style="font-size:0.78rem;color:#64748b;text-align:center;font-weight:700;">
+            <div style="font-size:0.78rem;color:var(--tz-muted);text-align:center;font-weight:700;">
                 🔒 @(Lang == "ph" ? "Naka-lock ang napiling mode habang naglalaro sa session na ito." : "Once started, your chosen mode is locked for this session.")
             </div>
         </div>
@@ -1108,7 +1108,7 @@ else
                     <h3 style="margin:14px 0 6px;color:var(--tz-main);font-size:1.25rem;font-weight:800;">
                         @(Lang == "ph" ? "Naitala na ang iyong Report!" : "Report Submitted!")
                     </h3>
-                    <p style="margin:0 0 20px;color:#64748b;font-size:0.92rem;line-height:1.5;">@ReportSuccessMsg</p>
+                    <p style="margin:0 0 20px;color:var(--tz-muted);font-size:0.92rem;line-height:1.5;">@ReportSuccessMsg</p>
                     <button type="button" class="qz-btn small" @onclick="CloseReportModal">
                         @(Lang == "ph" ? "Isara" : "Close")
                     </button>
@@ -1121,7 +1121,7 @@ else
                         <TaraOwlMascot Pose="think" Anim="think" Size="44" />
                         <div>
                             <h3 style="margin:0;font-size:1.15rem;font-weight:800;color:var(--tz-ink);">@ReportTitle</h3>
-                            <p style="margin:2px 0 0;font-size:0.82rem;color:#64748b;">@ReportSub</p>
+                            <p style="margin:2px 0 0;font-size:0.82rem;color:var(--tz-muted);">@ReportSub</p>
                         </div>
                     </div>
                     <button type="button" class="qz-icon" @onclick="CloseReportModal" aria-label="Close">✕</button>
@@ -1159,7 +1159,7 @@ else
                 </div>
 
                 <label class="qz-field" style="margin-bottom:0;">
-                    <span style="font-size:0.84rem;color:#475569;">@(Lang == "ph" ? "Karagdagang detalye (opsyonal)" : "Additional details (optional)")</span>
+                    <span style="font-size:0.84rem;color:var(--tz-muted);">@(Lang == "ph" ? "Karagdagang detalye (opsyonal)" : "Additional details (optional)")</span>
                     <textarea class="qz-input" rows="2" maxlength="500"
                               placeholder="@(Lang == "ph" ? "Sabihin kung ano ang dapat itama..." : "Describe what is wrong or needs correction...")"
                               @bind="_reportNote" @bind:event="oninput"></textarea>

@@ -1,9 +1,12 @@
 (function () {
-    const state = { scale: 0.92, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0, el: null, svg: null };
+    const state = { scale: 0.88, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0, svg: null };
 
     function apply() {
-        if (!state.svg) return;
-        state.svg.style.transform = `translate(${state.tx}px, ${state.ty}px) scale(${state.scale})`;
+        const svg = state.svg || document.getElementById('rv-rm-svg');
+        if (!svg) return;
+        state.svg = svg;
+        svg.style.transformOrigin = 'center center';
+        svg.style.transform = `translate(${state.tx}px, ${state.ty}px) scale(${state.scale})`;
         const lbl = document.getElementById('rv-rm-zoom');
         if (lbl) lbl.textContent = `${Math.round(state.scale * 100)}%`;
     }
@@ -12,9 +15,7 @@
         const vp = document.getElementById(vpId);
         const svg = document.getElementById(svgId);
         if (!vp || !svg) return;
-        state.el = vp;
         state.svg = svg;
-        svg.style.transformOrigin = 'center center';
         state.scale = 0.88;
         state.tx = 0;
         state.ty = 0;

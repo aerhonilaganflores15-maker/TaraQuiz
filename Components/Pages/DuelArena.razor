@@ -19,7 +19,7 @@
     .da-center { text-align: center; }
     .da-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .da-x { border: 0; background: none; font-weight: 800; color: inherit; cursor: pointer; font-size: 1rem; }
-    .da-card { background: #fff; border: 1.5px solid var(--tz-line); border-radius: 20px; padding: 22px; box-shadow: 0 6px 18px rgba(15, 23, 42,.04); }
+    .da-card { background: var(--tz-surface); border: 1.5px solid var(--tz-line); border-radius: 20px; padding: 22px; box-shadow: 0 6px 18px rgba(15, 23, 42,.04); }
     .da-kicker { display: inline-block; font-size: .75rem; font-weight: 800; letter-spacing: .08em; color: var(--tz-main); text-transform: uppercase; }
     .da-tag { display: inline-flex; align-items: center; background: var(--tz-main-soft); color: var(--tz-main); font-weight: 700; font-size: .78rem; padding: 3px 10px; border-radius: 99px; }
     .da-tag.orange { background: #ffedd5; color: #c2410c; }
@@ -36,7 +36,7 @@
     .da-top-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
     .da-code-card {
         display: flex; align-items: center; flex-wrap: wrap; gap: 16px;
-        background: #fff; border: 1.5px solid var(--tz-line); border-radius: 18px; padding: 12px 18px;
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line); border-radius: 18px; padding: 12px 18px;
     }
     .da-code-big { font-size: 1.75rem; font-weight: 900; letter-spacing: .16em; color: var(--tz-main); line-height: 1.1; }
     .da-copy-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -46,15 +46,15 @@
     .da-deck-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--tz-line); }
     .da-mini-tabs { display: inline-flex; gap: 6px; }
     .da-mini-tabs button, .da-count-pills button {
-        border: 1.5px solid var(--tz-line); background: #fff; color: var(--tz-ink);
+        border: 1.5px solid var(--tz-line); background: var(--tz-surface); color: var(--tz-ink);
         border-radius: 10px; padding: 6px 12px; font-weight: 700; font-size: .82rem; cursor: pointer;
     }
     .da-mini-tabs button.on, .da-count-pills button.on { border-color: var(--tz-main); background: var(--tz-main-soft); color: var(--tz-main); }
     .da-count-pills { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .da-count-lbl { font-size: .78rem; font-weight: 800; color: #64748b; margin-right: 2px; }
+    .da-count-lbl { font-size: .78rem; font-weight: 800; color: var(--tz-muted); margin-right: 2px; }
     .da-pill-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .da-pill-toggle button {
-        border: 1.5px solid var(--tz-line); background: #fff; color: var(--tz-ink);
+        border: 1.5px solid var(--tz-line); background: var(--tz-surface); color: var(--tz-ink);
         border-radius: 10px; padding: 10px 8px; font-weight: 700; cursor: pointer;
     }
     .da-pill-toggle button.on { border-color: var(--tz-main); background: var(--tz-main-soft); color: var(--tz-main); }
@@ -71,14 +71,14 @@
         transition: transform .15s ease, border-color .15s ease;
     }
     .da-player-slot.me { border-color: var(--tz-main); background: var(--tz-main-soft); }
-    .da-player-slot.empty { border-style: dashed; background: #f8fafc; }
-    .da-avatar-xl { width: 68px; height: 68px; border-radius: 50%; background: #fff; border: 2px solid var(--tz-line); display: flex; align-items: center; justify-content: center; font-size: 2.2rem; margin-bottom: 10px; }
-    .da-avatar-xl.ghost { background: #e2e8f0; opacity: .7; }
+    .da-player-slot.empty { border-style: dashed; background: var(--tz-surface-2); }
+    .da-avatar-xl { width: 68px; height: 68px; border-radius: 50%; background: var(--tz-surface); border: 2px solid var(--tz-line); display: flex; align-items: center; justify-content: center; font-size: 2.2rem; margin-bottom: 10px; }
+    .da-avatar-xl.ghost { background: var(--tz-line); opacity: .7; }
     .da-player-slot h3 { margin: 0 0 8px; font-weight: 800; font-size: 1.05rem; }
     .da-slot-badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
     .da-badge { font-size: .76rem; font-weight: 800; padding: 4px 10px; border-radius: 99px; }
     .da-badge.ready { background: #dcfce7; color: #15803d; }
-    .da-badge.wait { background: #f1f5f9; color: #64748b; }
+    .da-badge.wait { background: var(--tz-surface-2); color: var(--tz-muted); }
     .da-badge.host { background: #fef3c7; color: #b45309; }
     .da-badge.podium { background: #e0f2fe; color: #0369a1; }
     .da-lobby-actions { display: flex; justify-content: center; margin-top: 22px; }
@@ -88,16 +88,16 @@
     /* Live Scoreboard */
     .da-scoreboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; margin-bottom: 14px; }
     .da-score-card {
-        background: #fff; border: 1.5px solid var(--tz-line); border-radius: 16px; padding: 10px 14px;
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line); border-radius: 16px; padding: 10px 14px;
         transition: border-color .15s ease, transform .15s ease;
     }
     .da-score-card.me { border-color: var(--tz-main); background: var(--tz-main-soft); }
     .da-score-card.buzzed { border-color: #f97316; background: #fff7ed; transform: translateY(-2px); }
     .da-sc-top { display: flex; align-items: center; gap: 10px; }
-    .da-avatar-sm { width: 34px; height: 34px; border-radius: 50%; background: #f1f5f9; display: inline-flex; align-items: center; justify-content: center; font-size: 1.2rem; flex-shrink: 0; }
+    .da-avatar-sm { width: 34px; height: 34px; border-radius: 50%; background: var(--tz-surface-2); display: inline-flex; align-items: center; justify-content: center; font-size: 1.2rem; flex-shrink: 0; }
     .da-sc-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .da-sc-name strong { font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .da-sc-name small { font-size: .75rem; color: #64748b; }
+    .da-sc-name small { font-size: .75rem; color: var(--tz-muted); }
     .da-sc-pts { font-size: 1.35rem; font-weight: 900; color: var(--tz-ink); }
     .da-chip { font-weight: 800; }
     .da-chip.ok { color: #15803d; }
@@ -105,17 +105,17 @@
     .da-chip.buzz { color: #ea580c; }
 
     /* GPU-Smooth Timer Bar + Pop-In Avatar Pins */
-    .da-timer-box { background: #fff; border: 1.5px solid var(--tz-line); border-radius: 18px; padding: 12px 16px 18px; margin-bottom: 14px; }
+    .da-timer-box { background: var(--tz-surface); border: 1.5px solid var(--tz-line); border-radius: 18px; padding: 12px 16px 18px; margin-bottom: 14px; }
     .da-timer-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-    .da-qnum { font-size: .85rem; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: .04em; }
+    .da-qnum { font-size: .85rem; font-weight: 800; color: var(--tz-ink); text-transform: uppercase; letter-spacing: .04em; }
     .da-sec-badge { font-size: .95rem; font-weight: 900; color: var(--tz-main); background: var(--tz-main-soft); padding: 3px 11px; border-radius: 99px; }
     .da-sec-badge.warn { color: #ea580c; background: #fff7ed; }
     .da-sec-badge.urgent { color: #dc2626; background: #fef2f2; animation: daPulse .55s ease-in-out infinite alternate; }
     .da-track-wrap { position: relative; padding: 6px 0; }
-    .da-timer-track { height: 12px; background: #e2e8f0; border-radius: 99px; overflow: hidden; position: relative; }
+    .da-timer-track { height: 12px; background: var(--tz-line); border-radius: 99px; overflow: hidden; position: relative; }
     .da-timer-fill {
         height: 100%; width: 100%; border-radius: 99px;
-        background: linear-gradient(90deg, #0f766e, #14b8a6);
+        background: linear-gradient(90deg, var(--tz-main), var(--tz-ai, #8250DF));
         transform-origin: left center;
         will-change: transform;
         animation-name: daShrinkScale;
@@ -128,7 +128,7 @@
     .da-timer-fill.frozen { transform: scaleX(1); background: #cbd5e1; animation: none; }
     .da-bar-pin {
         position: absolute; top: 50%; transform: translate(-50%, -50%) scale(1);
-        width: 32px; height: 32px; border-radius: 50%; background: #fff;
+        width: 32px; height: 32px; border-radius: 50%; background: var(--tz-surface);
         border: 2.5px solid var(--tz-main); box-shadow: 0 3px 10px rgba(15, 23, 42,.22);
         display: flex; align-items: center; justify-content: center; font-size: 1rem; z-index: 2;
         will-change: transform, opacity;
@@ -150,7 +150,7 @@
         font-weight: 800; text-align: center; border-radius: 14px; padding: 10px 14px; margin-bottom: 14px;
     }
     .da-banner.steal { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
-    .da-banner.suspense { background: #f1f5f9; border-color: #cbd5e1; color: #334155; }
+    .da-banner.suspense { background: var(--tz-surface-2); border-color: #cbd5e1; color: var(--tz-ink); }
     .da-rematch-notice {
         background: #fff7ed; border: 1.5px solid #fdba74; color: #c2410c;
         font-weight: 800; padding: 8px 16px; border-radius: 99px; margin-top: 10px; font-size: .9rem;
@@ -178,7 +178,7 @@
 
     .da-wait-strip {
         margin-top: 12px; padding: 12px 16px; border-radius: 14px; font-weight: 700; text-align: center;
-        background: #f8fafc; border: 1.5px solid var(--tz-line); color: #475569; margin-bottom: 14px;
+        background: var(--tz-surface-2); border: 1.5px solid var(--tz-line); color: var(--tz-muted); margin-bottom: 14px;
     }
     .da-wait-strip.active { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
     .da-wait-strip.bad { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
@@ -187,7 +187,7 @@
     .da-choice {
         display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
         padding: 14px 16px; border: 2px solid var(--tz-line); border-radius: 14px;
-        background: #fff; color: var(--tz-ink); font: inherit; font-weight: 600; cursor: pointer;
+        background: var(--tz-surface); color: var(--tz-ink); font: inherit; font-weight: 600; cursor: pointer;
         transition: transform .13s ease, border-color .13s ease, background .13s ease, box-shadow .13s ease;
     }
     .da-choice:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--tz-main); background: var(--tz-main-soft); box-shadow: 0 6px 14px rgba(9, 105, 218,.09); }
@@ -196,7 +196,7 @@
     .da-choice.correct { border-color: #16a34a; background: #f0fdf4; color: #14532d; }
     .da-choice.wrong { border-color: #dc2626; background: #fef2f2; color: #7f1d1d; }
     .da-letter {
-        width: 30px; height: 30px; border-radius: 9px; background: #f1f5f9; color: #334155;
+        width: 30px; height: 30px; border-radius: 9px; background: var(--tz-surface-2); color: var(--tz-ink);
         display: inline-flex; align-items: center; justify-content: center; font-weight: 800; flex-shrink: 0;
     }
     .da-choice.correct .da-letter { background: #16a34a; color: #fff; }
@@ -205,7 +205,7 @@
     .da-picker-avatars { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
     .da-pick-pill {
         display: inline-flex; align-items: center; gap: 4px; font-size: .76rem; font-weight: 800;
-        padding: 3px 9px; border-radius: 99px; background: #f1f5f9; color: #334155;
+        padding: 3px 9px; border-radius: 99px; background: var(--tz-surface-2); color: var(--tz-ink);
         animation: daFadeSlide .18s ease;
     }
     .da-pick-pill.hit { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
@@ -214,11 +214,11 @@
 
     .da-reveal-box { margin-top: 18px; padding-top: 16px; border-top: 1.5px solid var(--tz-line); animation: daFadeSlide .22s ease; }
     .da-reveal-ans { font-size: 1.02rem; color: #15803d; margin-bottom: 6px; }
-    .da-reveal-exp { margin: 0 0 12px; color: #475569; font-size: .92rem; }
+    .da-reveal-exp { margin: 0 0 12px; color: var(--tz-muted); font-size: .92rem; }
     .da-round-summary { display: flex; flex-wrap: wrap; gap: 8px; }
     .da-sum-pill {
         display: inline-flex; align-items: center; gap: 6px; font-size: .82rem;
-        padding: 5px 11px; border-radius: 12px; background: #f1f5f9; color: #334155;
+        padding: 5px 11px; border-radius: 12px; background: var(--tz-surface-2); color: var(--tz-ink);
     }
     .da-sum-pill.hit { background: #dcfce7; color: #14532d; }
     .da-sum-pill.miss { background: #fef2f2; color: #991b1b; }
@@ -247,7 +247,7 @@
     .da-coin-line { display: flex; align-items: center; justify-content: space-between; font-size: .86rem; color: #78350f; font-weight: 700; }
     .da-coin-note {
         width: 100%; max-width: 560px; margin-top: 10px; padding: 9px 14px; border-radius: 12px;
-        background: #f8fafc; border: 1px solid var(--tz-line); color: #64748b; font-size: .84rem; font-weight: 700;
+        background: var(--tz-surface-2); border: 1px solid var(--tz-line); color: var(--tz-muted); font-size: .84rem; font-weight: 700;
     }
 
     .da-badge-unlock-box {
@@ -258,30 +258,30 @@
 
     .da-mistake-wrap {
         width: 100%; max-width: 560px; margin: 0 0 22px; text-align: left;
-        background: #f8fafc; border: 1.5px solid var(--tz-line); border-radius: 16px; padding: 14px 16px;
+        background: var(--tz-surface-2); border: 1.5px solid var(--tz-line); border-radius: 16px; padding: 14px 16px;
     }
     .da-mistake-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
     .da-mistake-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
-    .da-mistake-item { background: #fff; border: 1px solid var(--tz-line); border-radius: 12px; padding: 12px 14px; }
+    .da-mistake-item { background: var(--tz-surface); border: 1px solid var(--tz-line); border-radius: 12px; padding: 12px 14px; }
     .da-mistake-q { font-weight: 800; color: var(--tz-ink); margin: 0 0 6px; font-size: .92rem; }
     .da-mistake-row { display: flex; flex-direction: column; gap: 3px; font-size: .84rem; }
     .da-mistake-yours { color: #b91c1c; font-weight: 700; }
     .da-mistake-right { color: #15803d; font-weight: 800; }
-    .da-mistake-exp { margin: 6px 0 0; font-size: .82rem; color: #475569; }
+    .da-mistake-exp { margin: 6px 0 0; font-size: .82rem; color: var(--tz-muted); }
     .da-badge-unlock-head { font-weight: 900; color: #065f46; margin-bottom: 8px; }
     .da-badge-unlock-list { display: flex; flex-direction: column; gap: 8px; }
     .da-badge-unlock-row {
         display: flex; align-items: center; gap: 10px;
-        background: #fff; border: 1px solid #d1fae5; border-radius: 12px; padding: 8px 12px;
+        background: var(--tz-surface); border: 1px solid #d1fae5; border-radius: 12px; padding: 8px 12px;
     }
     .da-badge-unlock-ico { font-size: 1.5rem; }
     .da-badge-unlock-row strong { display: block; font-size: .92rem; color: var(--tz-ink); }
-    .da-badge-unlock-row small { display: block; font-size: .8rem; color: #475569; }
+    .da-badge-unlock-row small { display: block; font-size: .8rem; color: var(--tz-muted); }
 
     .da-standings { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 10px; margin: 18px 0 24px; }
     .da-standing-row {
         display: flex; align-items: center; gap: 12px; padding: 12px 16px;
-        border: 1.5px solid var(--tz-line); border-radius: 16px; background: #fff; text-align: left;
+        border: 1.5px solid var(--tz-line); border-radius: 16px; background: var(--tz-surface); text-align: left;
     }
     .da-standing-row.me { border-color: var(--tz-main); background: var(--tz-main-soft); }
     .da-medal { font-size: 1.35rem; width: 32px; text-align: center; }
@@ -828,7 +828,7 @@
         </section>
 
         <div class="da-center" style="margin-top:14px;">
-            <button type="button" class="qz-link" style="color:#64748b;" @onclick="LeaveRoomAsync">
+            <button type="button" class="qz-link" style="color:var(--tz-muted);" @onclick="LeaveRoomAsync">
                 @T("Leave Match", "Umalis sa Laban")
             </button>
         </div>

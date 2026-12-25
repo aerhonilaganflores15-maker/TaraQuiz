@@ -16,13 +16,13 @@
 
     .psb-stat-btn {
         border: 1.5px solid #e2e8f0;
-        background: #f8fafc;
+        background: var(--tz-surface-2);
         border-radius: 999px;
         padding: 5px 13px;
         font: inherit;
         font-size: 0.85rem;
         font-weight: 700;
-        color: #334155;
+        color: var(--tz-ink);
         cursor: pointer;
         transition: all 0.14s ease;
     }
@@ -46,7 +46,7 @@
         border: 1.5px solid var(--tz-line);
         font-size: 0.82rem;
         font-weight: 800;
-        color: #475569;
+        color: var(--tz-muted);
     }
 
     .psb-pill.pub {
@@ -91,7 +91,7 @@
         max-height: 82vh;
         display: flex;
         flex-direction: column;
-        background: #fff;
+        background: var(--tz-surface);
         border: 1.5px solid var(--tz-line);
         border-radius: 24px;
         box-shadow: 0 24px 54px rgba(15, 23, 42, 0.24);
@@ -125,8 +125,8 @@
         height: 34px;
         border-radius: 50%;
         border: 1.5px solid var(--tz-line);
-        background: #f8fafc;
-        color: #475569;
+        background: var(--tz-surface-2);
+        color: var(--tz-muted);
         font-weight: 900;
         cursor: pointer;
         display: grid;
@@ -143,8 +143,8 @@
 
     .psb-mtab {
         border: 1.5px solid var(--tz-line);
-        background: #f8fafc;
-        color: #475569;
+        background: var(--tz-surface-2);
+        color: var(--tz-muted);
         border-radius: 999px;
         padding: 6px 14px;
         font: inherit;
@@ -206,7 +206,7 @@
         text-overflow: ellipsis;
     }
     .psb-rname:hover { color: var(--tz-main); }
-    .psb-rsub { font-size: 0.78rem; color: #64748b; font-weight: 600; }
+    .psb-rsub { font-size: 0.78rem; color: var(--tz-muted); font-weight: 600; }
 
     .psb-rbtns { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
 
@@ -225,7 +225,7 @@
     }
 
     .psb-btn.ghost {
-        background: #fff;
+        background: var(--tz-surface);
         color: var(--tz-main);
         border-color: #cbd5e1;
     }
@@ -235,7 +235,7 @@
     .psb-empty {
         text-align: center;
         padding: 26px 12px;
-        color: #64748b;
+        color: var(--tz-muted);
         font-weight: 600;
     }
 </style>
