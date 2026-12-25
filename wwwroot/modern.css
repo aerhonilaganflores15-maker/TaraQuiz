@@ -1,78 +1,99 @@
 /* =====================================================================
-   TaraQuiz 2026 Modern Design System (Batch 11 — aligned with DESIGN.md)
-   Original TaraOwl SVG stays untouched; UI adapts around its warmth.
+   TaraQuiz 2026 Modern Design System — Modern Slate (Batch 12)
+   Gizmo-inspired tactile student UI + lightweight glassmorphism.
+   Original TaraOwl SVG preserved; zero heavy orbs, zero cursor spot.
    ===================================================================== */
 
 :root {
-  /* Light Mode — Soft Jade Frost */
-  --tz-bg: #F3FAF8;
+  /* Light Mode — Modern Slate Daylight */
+  --tz-bg: #F6F8FA;
   --tz-surface: #FFFFFF;
-  --tz-surface-2: #F8FCFB;
-  --tz-glass: rgba(255, 255, 255, 0.82);
-
-  --tz-main: #0F766E;
-  --tz-main-deep: #115E59;
-  --tz-mint: #14B8A6;
-  --tz-mint-soft: rgba(20, 184, 166, 0.12);
-
-  --tz-accent: #F97316;
-  --tz-accent-deep: #EA580C;
-  --tz-accent-soft: rgba(249, 115, 22, 0.12);
-
-  --tz-ink: #0F2424;
-  --tz-muted: #5B7272;
-  --tz-line: rgba(15, 118, 110, 0.13);
-  --tz-line-strong: rgba(15, 118, 110, 0.28);
-
-  --tz-danger: #DC2626;
-  --tz-danger-soft: rgba(220, 38, 38, 0.10);
-  --tz-ok: #059669;
-  --tz-ok-soft: rgba(5, 150, 105, 0.12);
-  --tz-gold: #D97706;
-  --tz-gold-soft: rgba(245, 158, 11, 0.14);
-
-  --tz-shadow-sm: 0 2px 10px rgba(15, 36, 36, 0.04);
-  --tz-shadow-md: 0 10px 28px rgba(15, 118, 110, 0.08);
-  --tz-shadow-lg: 0 18px 46px rgba(15, 36, 36, 0.12);
-
-  --tz-font-display: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
-  --tz-font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --tz-surface-2: #F0F3F6;
+  --tz-glass: rgba(255, 255, 255, 0.84);
+  --tz-main: #0969DA;
+  --tz-main-deep: #0550AE;
+  --tz-mint: #8250DF;
+  --tz-mint-soft: rgba(130, 80, 223, 0.10);
+  --tz-accent: #BF8700;
+  --tz-accent-deep: #9A6700;
+  --tz-accent-soft: rgba(191, 135, 0, 0.12);
+  --tz-ink: #1F2328;
+  --tz-muted: #59636E;
+  --tz-line: #D8DEE4;
+  --tz-line-strong: #BFC7D1;
+  --tz-danger: #CF222E;
+  --tz-danger-soft: rgba(207, 34, 46, 0.10);
+  --tz-ok: #1A7F37;
+  --tz-ok-soft: rgba(46, 160, 67, 0.11);
+  --tz-gold: #9A6700;
+  --tz-gold-soft: rgba(191, 135, 0, 0.12);
+  --tz-shadow-sm: 0 2px 6px rgba(31, 35, 40, 0.04);
+  --tz-shadow-md: 0 8px 24px rgba(31, 35, 40, 0.08);
+  --tz-shadow-lg: 0 18px 42px rgba(31, 35, 40, 0.12);
+  --tz-font-display: "Outfit", system-ui, -apple-system, sans-serif;
+  --tz-font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --tz-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  --tz-radius-card: 16px;
-  --tz-radius-btn: 11px;
-  --tz-radius-chip: 9px;
+  --tz-radius-card: 20px;
+  --tz-radius-btn: 13px;
+  --tz-radius-chip: 10px;
   --tz-ease: cubic-bezier(0.22, 1, 0.36, 1);
-
   --tz-rail-l: 244px;
   --tz-rail-r: 294px;
 }
 
 html[data-theme="dark"] {
-  /* Dark Mode — Pure Neutral Matte Graphite (zero green tint, easy on the eyes) */
-  --tz-bg: #181818;
-  --tz-surface: #212121;
-  --tz-surface-2: #2A2A2A;
-  --tz-glass: #181818;
-  --tz-main: #1E826C;
-  --tz-main-deep: #196D5B;
-  --tz-mint: #6EC4B4;
-  --tz-mint-soft: rgba(110, 196, 180, 0.10);
-  --tz-accent: #E2A164;
-  --tz-accent-deep: #C9894C;
-  --tz-accent-soft: rgba(226, 161, 100, 0.08);
-  --tz-ink: #E4E4E4;
-  --tz-muted: #A0A0A0;
-  --tz-line: rgba(255, 255, 255, 0.08);
-  --tz-line-strong: rgba(255, 255, 255, 0.14);
-  --tz-danger: #FF948A;
-  --tz-danger-soft: rgba(255, 148, 138, 0.14);
-  --tz-ok: #56D9A8;
-  --tz-ok-soft: rgba(86, 217, 168, 0.14);
-  --tz-gold: #F2CC6B;
-  --tz-gold-soft: rgba(242, 204, 107, 0.13);
-  --tz-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --tz-shadow-md: 0 8px 20px rgba(0, 0, 0, 0.30);
+  /* Dark Mode — Modern Slate Midnight */
+  --tz-bg: #0D1117;
+  --tz-surface: #161B22;
+  --tz-surface-2: #1E242D;
+  --tz-glass: rgba(15, 20, 27, 0.84);
+  --tz-main: #2F81F7;
+  --tz-main-deep: #1F6FEB;
+  --tz-mint: #A371F7;
+  --tz-mint-soft: rgba(163, 113, 247, 0.14);
+  --tz-accent: #E3B341;
+  --tz-accent-deep: #C69026;
+  --tz-accent-soft: rgba(227, 179, 65, 0.14);
+  --tz-ink: #F0F6FC;
+  --tz-muted: #8B949E;
+  --tz-line: #30363D;
+  --tz-line-strong: #444C56;
+  --tz-danger: #F85149;
+  --tz-danger-soft: rgba(248, 81, 73, 0.14);
+  --tz-ok: #3FB950;
+  --tz-ok-soft: rgba(63, 185, 80, 0.14);
+  --tz-gold: #E3B341;
+  --tz-gold-soft: rgba(227, 179, 65, 0.14);
+  --tz-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.24);
+  --tz-shadow-md: 0 10px 24px rgba(0, 0, 0, 0.34);
+  --tz-shadow-lg: 0 18px 42px rgba(0, 0, 0, 0.48);
+}
+
+/* Gizmo-style tactile buttons & cards (drop-in upgrade) */
+.tz-cta-study,
+.qz-btn:not(.ghost) {
+  border-radius: 13px;
+  box-shadow: 0 3.5px 0 var(--tz-main-deep);
+  transition: transform 120ms var(--tz-ease), box-shadow 120ms var(--tz-ease);
+}
+.tz-cta-study:active,
+.qz-btn:not(.ghost):active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--tz-main-deep);
+}
+
+/* Live TaraOwl Idle Breathing */
+@keyframes tqOwlBreath {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-2.5px) scaleY(1.02); }
+}
+.tz-owl-alive, .tz-dock-owl svg {
+  animation: tqOwlBreath 3.1s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tz-owl-alive, .tz-dock-owl svg { animation: none !important; }
+}
   --tz-shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.44);
 }
 
