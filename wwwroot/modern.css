@@ -7,6 +7,7 @@
 :root {
   /* Light Mode — Modern Slate Daylight */
   --tz-bg: #F6F8FA;
+  --tz-side: #FFFFFF;
   --tz-surface: #FFFFFF;
   --tz-surface-2: #F0F3F6;
   --tz-glass: rgba(255, 255, 255, 0.84);
@@ -50,6 +51,7 @@
 html[data-theme="dark"] {
   /* Dark Mode — Modern Slate Midnight */
   --tz-bg: #0D1117;
+  --tz-side: #0F141B;
   --tz-surface: #161B22;
   --tz-surface-2: #1E242D;
   --tz-glass: rgba(15, 20, 27, 0.84);

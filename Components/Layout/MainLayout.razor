@@ -70,8 +70,6 @@
 
     <div class="tz-body">
         <header class="tz-top">
-            <TopbarBreadcrumb @rendermode="InteractiveServer" />
-
             @if (_p.IsAuthenticated)
             {
                 <button type="button"
@@ -140,7 +138,12 @@
             </details>
         </header>
 
-        <main class="tz-main">@Body</main>
+        <main class="tz-main">
+            <div class="tz-page-bc-row">
+                <TopbarBreadcrumb @rendermode="InteractiveServer" />
+            </div>
+            @Body
+        </main>
     </div>
 </div>
 

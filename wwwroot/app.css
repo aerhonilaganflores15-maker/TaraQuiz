@@ -1,11 +1,4 @@
-/* Color palette and typography */
-:root {
-  --tz-main: var(--tz-main);
-  --tz-accent: #f97316;
-  --tz-ink: var(--tz-ink);
-  --tz-bg: #f4faf8;
-  --tz-line: var(--tz-line);
-}
+/* Color palette and typography come from modern.css & tara-2026.css */
 
 html {
   overflow-y: auto;

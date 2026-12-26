@@ -6,8 +6,6 @@
 @inject NavigationManager Nav
 @inject Localizer L
 @inject ProgressService Progress
-@inject AiQuizGeneratorService AiGen
-@inject AiProviderRouter AiRouter
 @inject SocialService SocialSvc
 @inject PersistentComponentState ApplicationState
 @implements IDisposable
@@ -332,11 +330,6 @@
         flex-direction: column;
         gap: 11px;
     }
-    .hm-rcard.goal-row {
-        flex-direction: row;
-        align-items: center;
-        gap: 14px;
-    }
     .hm-rcard-head {
         display: flex;
         align-items: center;
@@ -464,20 +457,6 @@
         cursor: pointer;
     }
     .hm-weak-fix:hover { border-color: var(--tz-main); color: var(--tz-main) !important; }
-    .hm-weak-fix.ai {
-        color: var(--tz-warn) !important;
-        background: var(--tz-warn-soft);
-        border-color: color-mix(in srgb, var(--tz-warn) 35%, transparent);
-    }
-    .hm-weak-err {
-        padding: 8px 10px;
-        border-radius: 10px;
-        font-size: 0.76rem;
-        font-weight: 700;
-        background: rgba(207, 34, 46, 0.12);
-        border: 1px solid rgba(207, 34, 46, 0.28);
-        color: #F85149;
-    }
     .hm-weak-viewall {
         width: 100%;
         border: 1.5px dashed var(--tz-line);
@@ -554,71 +533,10 @@
         font-weight: 700; font-size: 0.9rem; padding: 10px 18px; border-radius: 12px; cursor: pointer;
     }
 
-    /* Flying TaraOwl AI Drill Loading Overlay */
-    .hm-gen-modal-bg {
-        position: fixed;
-        inset: 0;
-        z-index: 9400;
-        background: rgba(15, 23, 42, 0.52);
-        backdrop-filter: blur(4px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 16px;
-        perspective: 1100px;
-        animation: hmFadeIn .18s ease-out;
-    }
-    .hm-gen-modal-card {
-        width: 100%;
-        max-width: 450px;
-        background: var(--tz-surface);
-        border: 1px solid var(--tz-line);
-        border-radius: 26px;
-        padding: 34px 28px;
-        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        text-align: center;
-        gap: 14px;
-        will-change: transform, opacity;
-        animation: hmMorphIn .34s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .hm-fly-runner { animation: hmOwlFlight 2s ease-in-out infinite; }
-    .hm-fly-bar { width: 240px; height: 10px; border-radius: 99px; background: var(--tz-line); overflow: hidden; }
-    .hm-fly-fill {
-        width: 45%;
-        height: 100%;
-        border-radius: 99px;
-        background: linear-gradient(90deg, var(--tz-main), #f97316, var(--tz-main));
-        background-size: 200% 100%;
-        animation: hmBarSlide 1.3s ease-in-out infinite;
-    }
-    .hm-fly-title { margin: 0; font-size: 1.22rem; font-weight: 900; color: var(--tz-ink); }
-    .hm-fly-sub { margin: 0; font-size: 0.92rem; font-weight: 600; color: var(--tz-muted); line-height: 1.45; }
-    .hm-fly-pill {
-        padding: 6px 14px;
-        border-radius: 99px;
-        background: var(--tz-main-soft);
-        border: 1px solid #99f6e4;
-        color: var(--tz-main);
-        font-size: 0.82rem;
-        font-weight: 800;
-    }
-    .hm-fly-lock-note { margin: 0; font-size: 0.8rem; font-weight: 600; color: #94a3b8; }
-
     @@keyframes hmFadeIn { from { opacity: 0; } to { opacity: 1; } }
     @@keyframes hmMorphIn {
         from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.95) rotateX(4deg); }
         to { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotateX(0deg); }
-    }
-    @@keyframes hmOwlFlight {
-        0%, 100% { transform: translate(-18px, 0px) rotate(-3deg); }
-        50%      { transform: translate(18px, -10px) rotate(4deg); }
-    }
-    @@keyframes hmBarSlide {
-        0%   { transform: translateX(-80%); }
-        100% { transform: translateX(240%); }
     }
     /* Batch 10 Discovery Rows */
     .hm-disc-wrap {
@@ -761,7 +679,7 @@
         flex-wrap: wrap;
     }
     .hm-disc-viewall-btn {
-        border: 1.5px solid #99f6e4;
+        border: 1.5px solid color-mix(in srgb, var(--tz-main) 28%, transparent);
         background: var(--tz-main-soft);
         color: var(--tz-main);
         border-radius: 99px;
@@ -809,7 +727,7 @@
         box-shadow: 0 3px 0 color-mix(in srgb, var(--tz-line) 75%, transparent);
     }
     @@media (prefers-reduced-motion: reduce) {
-        .tz-modal-backdrop, .tz-modal-card, .hm-gen-modal-bg, .hm-gen-modal-card, .hm-fly-runner, .hm-fly-fill {
+        .tz-modal-backdrop, .tz-modal-card {
             animation: none;
         }
     }
@@ -888,20 +806,10 @@
         text-decoration: none !important; white-space: nowrap;
     }
     .tz-weak-btn:hover { border-color: var(--tz-main); color: var(--tz-main) !important; }
-    .tz-weak-ai-btn {
-        padding: 6px 10px; border-radius: 10px; cursor: pointer;
-        background: var(--tz-warn-soft); border: 1.5px solid color-mix(in srgb, var(--tz-warn) 35%, transparent);
-        color: var(--tz-warn); font-size: 0.75rem; font-weight: 800; white-space: nowrap;
-    }
-    .tz-weak-ai-btn:hover:not(:disabled) { background: #F97316; border-color: #F97316; color: #FFFFFF; }
-    .tz-weak-ai-btn:disabled { opacity: 0.6; cursor: wait; }
 </style>
 
 @if (_ready)
 {
-    <NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigation"
-                    ConfirmExternalNavigation="@IsGeneratingWeakAi" />
-
     if (_p.IsAuthenticated)
     {
         <StreakCelebration UserId="@_p.UserId" IsAuthenticated="true" />
@@ -1186,37 +1094,7 @@
 
             @* ===== RIGHT RAIL — EXACT PREVIEW CARDS + LEITNER MASTERY ===== *@
             <aside class="hm-rail">
-                @* 1. Daily Goal Circular Ring Card *@
-                @if (_p.IsAuthenticated && _dailyGoal is not null)
-                {
-                    var gR = 29.75;
-                    var gCirc = 2.0 * Math.PI * gR;
-                    var gPct = Math.Clamp(_dailyGoal.ProgressPct, 0, 100);
-                    var gOff = gCirc - (gPct / 100.0) * gCirc;
-                    var gLeft = Math.Max(0, _dailyGoal.Target - _dailyGoal.CompletedToday);
-                    <section class="hm-rcard goal-row">
-                        <div class="hm-ring-svg" style="width:68px;height:68px;">
-                            <svg width="68" height="68" viewBox="0 0 68 68">
-                                <circle cx="34" cy="34" r="29.75" fill="none" stroke="var(--tz-surface-2)" stroke-width="6.5" />
-                                <circle cx="34" cy="34" r="29.75" fill="none" stroke="var(--tz-ok)" stroke-width="6.5" stroke-linecap="round"
-                                        stroke-dasharray="@gCirc.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)"
-                                        stroke-dashoffset="@gOff.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)" />
-                            </svg>
-                            <span class="hm-ring-val" style="font-size:0.78rem;">@_dailyGoal.CompletedToday/@_dailyGoal.Target</span>
-                        </div>
-                        <div style="min-width:0;flex:1;">
-                            <p class="hm-rcard-kicker">Daily Goal</p>
-                            <h2 class="hm-rcard-big">
-                                @(_dailyGoal.IsReached ? "Goal complete today!" : $"{gLeft} left today!")
-                            </h2>
-                            <p class="hm-rcard-sub">
-                                @_dailyGoal.CompletedToday / @_dailyGoal.Target done —
-                                <a href="/settings" style="color:var(--tz-main);font-weight:700;text-decoration:none;">Target →</a>
-                            </p>
-                        </div>
-                    </section>
-                }
-                @* 1B. Daily Quests Card (Real TaraQuiz daily progress!) *@
+                @* 1. Daily Quests Card (Real TaraQuiz daily progress!) *@
                 @if (_p.IsAuthenticated && _dailyGoal is not null)
                 {
                     var qGoalPct = Math.Clamp(_dailyGoal.ProgressPct, 0, 100);
@@ -1234,7 +1112,10 @@
 
                         <div class="hm-quest-row">
                             <div class="hm-quest-top @(_dailyGoal.IsReached ? "done" : "")">
-                                <span>@(_dailyGoal.IsReached ? "✓ " : "")Finish today's study goal</span>
+                                <span>
+                                    @(_dailyGoal.IsReached ? "✓ " : "")Finish today's study goal
+                                    <a href="/settings" style="color:var(--tz-main);font-weight:800;font-size:0.7rem;text-decoration:none;margin-left:4px;">Target →</a>
+                                </span>
                                 <span style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--tz-warn);">@_dailyGoal.CompletedToday/@_dailyGoal.Target</span>
                             </div>
                             <div class="hm-quest-bar"><div class="hm-quest-fill @(_dailyGoal.IsReached ? "done" : "")" style="width:@qGoalPct%;"></div></div>
@@ -1377,15 +1258,7 @@
                 <section class="hm-rcard">
                     <div class="hm-rcard-head">
                         <h2 class="hm-rcard-title">Needs a Quick Boost</h2>
-                        @if (_aiQuotaLoaded)
-                        {
-                            <span class="hm-pill-badge warn">@_aiRemaining left</span>
-                        }
                     </div>
-                    @if (!string.IsNullOrEmpty(_weakAiError))
-                    {
-                        <div class="hm-weak-err" role="alert">@_weakAiError</div>
-                    }
                     @if (_weakTopics.Count == 0)
                     {
                         <p class="hm-rcard-sub">@L["home.weak.d"]</p>
@@ -1464,7 +1337,7 @@
                         🎯 @(L.IsFilipino ? $"Lahat ng Weak Topics ({_weakTopics.Count})" : $"All Weak Topics ({_weakTopics.Count})")
                     </h3>
                     <p style="margin:3px 0 0; font-size:0.83rem; color:var(--tz-muted);">
-                        @(L.IsFilipino ? "Piliin ang topic na gusto mong i-practice o i-drill (10 Multiple Choice) gamit ang ✨ AI." : "Pick a topic to practice or launch a focused 10-item Multiple Choice ✨ AI drill.")
+                        @(L.IsFilipino ? "Piliin ang topic na gusto mong i-practice para tumaas ang mastery mo." : "Pick a topic to practice and boost your mastery.")
                     </p>
                 </div>
                 <button type="button" class="tz-modal-close" @onclick="CloseWeakModal" aria-label="Close">✕</button>
@@ -1489,13 +1362,6 @@
                             </div>
                             <span class="tz-weak-acc">@wt.AccuracyPct%</span>
                             <a class="tz-weak-btn" href="@practiceHref" @onclick="CloseWeakModal">@L["home.weak.practice"]</a>
-                            <button type="button"
-                                    class="tz-weak-ai-btn"
-                                    disabled="@IsGeneratingWeakAi"
-                                    title="@(L.IsFilipino ? "Gumawa ng 10-item Multiple Choice AI quiz sa topic na ito" : "Generate a focused 10-question Multiple Choice AI drill")"
-                                    @onclick="() => PracticeWeakWithAiAsync(wt)">
-                                @(_generatingWeakTopicId == wt.TopicId ? "⏳" : "✨ AI")
-                            </button>
                         </div>
                     </div>
                 }
@@ -1505,47 +1371,6 @@
                     @(L.IsFilipino ? "Isara" : "Close")
                 </button>
             </div>
-        </div>
-    </div>
-}
-
-@* Flying TaraOwl Loading Overlay Modal during Weak-Topic AI Drill Generation *@
-@if (IsGeneratingWeakAi)
-{
-    <div class="hm-gen-modal-bg" role="dialog" aria-modal="true" aria-label="Creating AI Practice Drill">
-        <div class="hm-gen-modal-card">
-            <div class="hm-fly-runner">
-                <TaraOwlMascot Pose="fly" Anim="fly" Size="94" />
-            </div>
-            <div class="hm-fly-bar">
-                <div class="hm-fly-fill"></div>
-            </div>
-            <h2 class="hm-fly-title">
-                @(L.IsFilipino ? "Ginagawa na ni TaraOwl ang drill mo…" : "TaraOwl is building your AI drill…")
-            </h2>
-            <p class="hm-fly-sub">
-                @if (_generatingWeakTopic is not null)
-                {
-                    @(L.IsFilipino
-                        ? $"Naghahanda ng 10 Multiple Choice questions para sa “{_generatingWeakTopic.TopicName}”…"
-                        : $"Preparing 10 Multiple Choice questions for “{_generatingWeakTopic.TopicName}”…")
-                }
-                else
-                {
-                    @(L.IsFilipino ? "Saglit lang, ihahanda ang practice quiz mo…" : "Hang tight while we prepare your practice quiz…")
-                }
-            </p>
-            @if (_generatingWeakTopic is not null)
-            {
-                <span class="hm-fly-pill">
-                    📚 @_generatingWeakTopic.SubjectName · 10 MC items
-                </span>
-            }
-            <p class="hm-fly-lock-note">
-                @(L.IsFilipino
-                    ? "Huwag munang umalis — dadalhin ka namin diretso sa quiz pagkatapos."
-                    : "Please stay on this page — you'll be redirected to play as soon as it's ready.")
-            </p>
         </div>
     </div>
 }
@@ -1751,9 +1576,6 @@
         ProgressSummary? Progress,
         DailyGoalSnapshot? DailyGoal = null,
         LeitnerBreakdown? Leitner = null,
-        int AiRemaining = 0,
-        int AiLimit = 0,
-        bool AiQuotaLoaded = false,
         List<DiscoverySubjectRow>? FriendDiscovery = null,
         List<DiscoverySubjectRow>? PopularDiscovery = null,
         List<SocialUserCard>? Friends = null);
@@ -1801,12 +1623,6 @@
     private ProgressSummary? _progress;
     private DailyGoalSnapshot? _dailyGoal;
     private LeitnerBreakdown? _leitner;
-    private int _aiRemaining;
-    private int _aiLimit;
-    private bool _aiQuotaLoaded;
-    private int? _generatingWeakTopicId;
-    private WeakTopicInfo? _generatingWeakTopic;
-    private string? _weakAiError;
     private bool _showWeakModal;
     private bool _showExamModal;
     private bool _savingPlans;
@@ -1814,8 +1630,6 @@
     private readonly Dictionary<int, string?> _modalDateDrafts = new();
     private readonly Dictionary<int, int> _dateInputVersions = new();
     private PersistingComponentStateSubscription _persistSub;
-
-    private bool IsGeneratingWeakAi => _generatingWeakTopicId is not null;
 
     protected override async Task OnInitializedAsync()
     {
@@ -1827,7 +1641,7 @@
             {
                 ApplicationState.PersistAsJson(PersistKey, new PersistedHomeState(
                     _p, _subjects, _weakTopics, _examPlans, _subjectStatuses, _smartReview, _progress,
-                    _dailyGoal, _leitner, _aiRemaining, _aiLimit, _aiQuotaLoaded,
+                    _dailyGoal, _leitner,
                     _friendDiscovery, _popularDiscovery, _friends));
             }
             return Task.CompletedTask;
@@ -1845,9 +1659,6 @@
             _progress = restored.Progress;
             _dailyGoal = restored.DailyGoal;
             _leitner = restored.Leitner;
-            _aiRemaining = restored.AiRemaining;
-            _aiLimit = restored.AiLimit;
-            _aiQuotaLoaded = restored.AiQuotaLoaded;
             _friendDiscovery = restored.FriendDiscovery ?? new();
             _popularDiscovery = restored.PopularDiscovery ?? new();
             _ready = true;
@@ -1870,13 +1681,6 @@
         _ready = true;
     }
 
-    private Task OnBeforeInternalNavigation(LocationChangingContext context)
-    {
-        if (IsGeneratingWeakAi)
-            context.PreventNavigation();
-        return Task.CompletedTask;
-    }
-
     private bool IsPlanFinished(ExamPlanInfo plan) =>
         plan.SubjectId.HasValue
         && _subjectStatuses.Any(s => s.SubjectId == plan.SubjectId.Value && s.IsFinished);
@@ -1892,11 +1696,6 @@
         _smartReview = await Quizzes.GetSmartReviewSummaryAsync(_p.UserId);
         _weakTopics = await Quizzes.GetWeakTopicsAsync(_p.UserId, 50);
         _leitner = await Quizzes.GetLeitnerBreakdownAsync(_p.UserId);
-
-        var (usedToday, dailyLimit, _) = await AiRouter.GetDailyAiCallQuotaAsync(_p.UserId);
-        _aiRemaining = Math.Max(0, dailyLimit - usedToday);
-        _aiLimit = dailyLimit;
-        _aiQuotaLoaded = true;
 
         if (_p.IsAuthenticated)
         {
@@ -2043,55 +1842,6 @@
         if (!_p.IsAuthenticated || string.IsNullOrEmpty(_p.UserId)) return;
         _dailyGoal = await Progress.GetDailyGoalSnapshotAsync(_p.UserId);
         StateHasChanged();
-    }
-
-    private async Task PracticeWeakWithAiAsync(WeakTopicInfo wt)
-    {
-        if (string.IsNullOrEmpty(_p.UserId) || _generatingWeakTopicId is not null) return;
-        _showWeakModal = false;
-        _generatingWeakTopicId = wt.TopicId;
-        _generatingWeakTopic = wt;
-        _weakAiError = null;
-        StateHasChanged();
-
-        try
-        {
-            var res = await AiGen.GenerateTopicQuizFromChatAsync(
-                _p.UserId,
-                wt.TopicName,
-                wt.SubjectName,
-                "multiple_choice",
-                10,
-                L.Lang,
-                lockTopicToInput: true);
-
-            var (usedToday, dailyLimit, _) = await AiRouter.GetDailyAiCallQuotaAsync(_p.UserId);
-            _aiRemaining = Math.Max(0, dailyLimit - usedToday);
-            _aiLimit = dailyLimit;
-            _aiQuotaLoaded = true;
-
-            if (res.Ok && res.QuizId > 0)
-            {
-                _generatingWeakTopicId = null;
-                _generatingWeakTopic = null;
-                Nav.NavigateTo($"/play/{res.QuizId}?direct=1");
-                return;
-            }
-
-            _weakAiError = res.Error == "GUEST_QUIZ_LIMIT"
-                ? (L.IsFilipino ? "Naabot na ang Guest quiz limit. Mag-sign up nang libre!" : "Guest quiz limit reached. Sign up free to create more!")
-                : (res.Error ?? (L.IsFilipino ? "Hindi nakagawa ng AI drill ngayon." : "Could not generate an AI drill right now."));
-        }
-        catch
-        {
-            _weakAiError = L.IsFilipino ? "Nagka-error sa paggawa ng AI drill." : "Failed to generate AI drill right now.";
-        }
-        finally
-        {
-            _generatingWeakTopicId = null;
-            _generatingWeakTopic = null;
-            StateHasChanged();
-        }
     }
 
     private void OnSocialChanged(string affectedUserId)

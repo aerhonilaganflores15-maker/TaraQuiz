@@ -315,14 +315,20 @@ html[data-theme="dark"] {
 }
 #rv-rm-svg { flex-shrink: 0 !important; max-width: none !important; }
 .tz-logo-mark { overflow: visible !important; }
-/* Topbar Breadcrumb (Home / Library / etc.) */
+/* Scrolling Page Breadcrumb (Home / Library / etc.) — scrolls UP with content */
+.tz-page-bc-row {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  margin-bottom: 14px;
+  padding-right: 360px;
+}
 .tz-breadcrumb {
-  margin-right: auto;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  pointer-events: auto;
+  max-width: 100%;
 }
 .tz-bc-home {
   font-size: 0.84rem;
@@ -341,4 +347,11 @@ html[data-theme="dark"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-@media (max-width: 820px) { .tz-breadcrumb { display: none; } }
+@media (min-width: 821px) {
+  .tz-top { margin-bottom: -62px; }
+  .tz-main { padding-top: 12px; }
+}
+@media (max-width: 820px) {
+  .tz-page-bc-row,
+  .tz-breadcrumb { display: none; }
+}
