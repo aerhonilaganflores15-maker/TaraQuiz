@@ -2323,7 +2323,7 @@ else
                         _streakActiveToday = true;
                         _streakJustLitHere = true;
 
-                        var pillText = string.Format(Strings.Get("layout.streak", Lang), res.StreakDays);
+                        var pillText = $"{res.StreakDays}d";
                         try
                         {
                             await JS.InvokeVoidAsync("taraStreakFx.updatePillState", "tzTopStreakPill", pillText, true);

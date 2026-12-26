@@ -128,7 +128,7 @@ var res = await Progress.ConsumePendingStreakCelebrationAsync(UserId);
 if (_disposed) return;
 
 var snap = await Progress.GetStreakSnapshotAsync(UserId);
-var pillText = L.Format("layout.streak", res.JustIncremented ? res.StreakDays : snap.DisplayStreakDays);
+var pillText = $"{(res.JustIncremented ? res.StreakDays : snap.DisplayStreakDays)}d";
 
 if (!res.JustIncremented)
 {
@@ -151,7 +151,7 @@ await TriggerFlightAsync(pillText);
 private Task SkipToFlightAsync()
 {
 if (!_visible || _flightStarted) return Task.CompletedTask;
-return TriggerFlightAsync(L.Format("layout.streak", _streakDays));
+return TriggerFlightAsync($"{_streakDays}d");
 }
 
 private async Task TriggerFlightAsync(string pillText)

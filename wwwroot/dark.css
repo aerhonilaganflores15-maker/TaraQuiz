@@ -1118,11 +1118,21 @@ html[data-theme="dark"] .tz-top {
 .tz-top .tz-icon-btn,
 .tz-top .tz-notif-btn,
 .tz-top .tz-user summary {
-  background: rgba(255, 255, 255, 0.72) !important;
+  background: rgba(255, 255, 255, 0.88) !important;
   backdrop-filter: blur(14px) saturate(140%) !important;
   -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
-  border: 1px solid rgba(9, 105, 218, 0.14) !important;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08) !important;
+  border: 1.5px solid var(--tz-line-soft, #E6EBF1) !important;
+  box-shadow: 0 3px 0 var(--tz-line-soft, #E6EBF1), 0 1px 2px rgba(31, 35, 40, 0.04) !important;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease !important;
+}
+.tz-top .tz-pill:hover,
+.tz-top a.tz-pill:hover,
+.tz-top .tz-icon-btn:hover,
+.tz-top .tz-notif-btn:hover,
+.tz-top .tz-user summary:hover {
+  transform: translateY(-1.5px);
+  border-color: color-mix(in srgb, var(--tz-main) 50%, var(--tz-line)) !important;
+  box-shadow: 0 4.5px 0 color-mix(in srgb, var(--tz-main) 22%, var(--tz-line-soft, #E6EBF1)) !important;
 }
 
 html[data-theme="dark"] .tz-top .tz-pill,
@@ -1130,11 +1140,19 @@ html[data-theme="dark"] .tz-top a.tz-pill,
 html[data-theme="dark"] .tz-top .tz-icon-btn,
 html[data-theme="dark"] .tz-top .tz-notif-btn,
 html[data-theme="dark"] .tz-top .tz-user summary {
-  background: rgba(15, 29, 27, 0.62) !important;
+  background: rgba(22, 27, 34, 0.86) !important;
   backdrop-filter: blur(14px) saturate(150%) !important;
   -webkit-backdrop-filter: blur(14px) saturate(150%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28) !important;
+  border: 1.5px solid var(--tz-line-soft, #232933) !important;
+  box-shadow: 0 3px 0 var(--tz-line-soft, #232933), 0 2px 6px rgba(0, 0, 0, 0.24) !important;
+}
+html[data-theme="dark"] .tz-top .tz-pill:hover,
+html[data-theme="dark"] .tz-top a.tz-pill:hover,
+html[data-theme="dark"] .tz-top .tz-icon-btn:hover,
+html[data-theme="dark"] .tz-top .tz-notif-btn:hover,
+html[data-theme="dark"] .tz-top .tz-user summary:hover {
+  border-color: color-mix(in srgb, var(--tz-main) 58%, var(--tz-line)) !important;
+  box-shadow: 0 4.5px 0 color-mix(in srgb, var(--tz-main) 28%, var(--tz-line-soft, #232933)) !important;
 }
 
 .tz-top .tz-notif-btn {

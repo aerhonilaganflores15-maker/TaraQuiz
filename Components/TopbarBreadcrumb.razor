@@ -1,0 +1,56 @@
+@inject NavigationManager Nav
+@implements IDisposable
+
+<nav class="tz-breadcrumb" aria-label="Breadcrumb">
+    @if (!IsHome)
+    {
+        <a class="tz-bc-home" href="/home">Home</a>
+        <span class="tz-bc-sep" aria-hidden="true">/</span>
+    }
+    <span class="tz-bc-curr">@PageLabel</span>
+</nav>
+
+@code {
+    private string _path = "/home";
+
+    protected override void OnInitialized()
+    {
+        UpdatePath(Nav.Uri);
+        Nav.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        UpdatePath(e.Location);
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void UpdatePath(string uri)
+    {
+        try
+        {
+            var rel = "/" + Nav.ToBaseRelativePath(uri).Split('?', '#')[0].Trim('/');
+            _path = rel.ToLowerInvariant();
+        }
+        catch { _path = "/home"; }
+    }
+
+    private bool IsHome => _path is "/" or "/home";
+
+    private string PageLabel => _path switch
+    {
+        "/" or "/home" => "Home",
+        var p when p.StartsWith("/library") => "Library",
+        var p when p.StartsWith("/duel") => "Duel Arena",
+        var p when p.StartsWith("/chat") => "Chat & Study Groups",
+        var p when p.StartsWith("/profile") => "Profile",
+        var p when p.StartsWith("/settings") => "Settings",
+        var p when p.StartsWith("/reviewers") || p.StartsWith("/reviewer") => "Editorial Reviewer",
+        var p when p.StartsWith("/review") || p.StartsWith("/play") => "Quiz & Review",
+        var p when p.StartsWith("/leaderboard") => "Leaderboard",
+        var p when p.StartsWith("/u/") => "Student Profile",
+        _ => "TaraQuiz"
+    };
+
+    public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
+}

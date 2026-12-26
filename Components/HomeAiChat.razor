@@ -65,11 +65,6 @@
                     <TaraIcon Name="book" Size="18" />
                     <span>Anki / CSV</span>
                 </label>
-                <button type="button" class="hc-src-tile" @onclick="OpenPasteStudio">
-                    <TaraIcon Name="clipboard" Size="18" />
-                    <span>Paste</span>
-                </button>
-            </div>
 
             <form @onsubmit="SubmitBarAsync">
                 @if (_hasAttachment)
@@ -94,20 +89,21 @@
                         </div>
                     </div>
                 }
-                <div class="hc-magic-bar">
-                    <input class="hc-input"
-                           @bind="_input"
-                           @bind:event="oninput"
-                           placeholder="@(IsPh ? "Magtanong o sabihin: \"gawa ka ng 10-item quiz...\"" : "Ask TaraOwl or type a topic to study...")"
-                           aria-label="@(IsPh ? "Ano ang aaralin natin?" : "What do you want to study?")" />
-                    <button type="button"
-                            class="hc-plus-btn"
-                            style="@(_micListening ? "border-color:#cf222e;color:#cf222e;" : "")"
-                            @onclick="ToggleMicAsync"
-                            title="@(_micListening ? "Stop listening" : (IsPh ? "Magsalita (Voice)" : "Voice input"))"
-                            aria-label="Voice input">
-                        <TaraIcon Name="mic" Size="16" />
-                    </button>
+                <div class="hc-magic-row">
+                    <div class="hc-magic-input-box">
+                        <input class="hc-input"
+                               @bind="_input"
+                               @bind:event="oninput"
+                               placeholder="@(IsPh ? "Magtanong o sabihin: \"gawa ka ng 10-item quiz...\"" : "Ask TaraOwl or type a topic to study...")"
+                               aria-label="@(IsPh ? "Ano ang aaralin natin?" : "What do you want to study?")" />
+                        <button type="button"
+                                class="hc-mic-inside @(_micListening ? "on" : "")"
+                                @onclick="ToggleMicAsync"
+                                title="@(_micListening ? "Stop listening" : (IsPh ? "Magsalita (Voice)" : "Voice input"))"
+                                aria-label="Voice input">
+                            <TaraIcon Name="mic" Size="16" />
+                        </button>
+                    </div>
                     <button type="submit"
                             class="hc-magic-cta"
                             disabled="@(_sending || _extracting)">
@@ -741,7 +737,7 @@ else
 }
 
 <style>
-    .hc-command-wrap { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+    .hc-command-wrap { display: flex; flex-direction: column; gap: 18px; margin-bottom: 22px; }
     .hc-command {
         display: block; width: 100%; background: var(--tz-surface);
         border: 1px solid var(--tz-line-strong); border-radius: 16px;
@@ -843,12 +839,18 @@ else
     .hc-recent-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
     .hc-recent-card {
         display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; cursor: pointer;
-        padding: 11px 13px; border-radius: 14px;
-        border: 1px solid var(--tz-line); background: var(--tz-surface);
+        padding: 12px 14px; border-radius: 16px;
+        border: 1.5px solid var(--tq-line-soft, var(--tz-line));
+        box-shadow: 0 3px 0 var(--tq-line-soft, var(--tz-line)), 0 1px 2px rgba(31,35,40,0.04);
+        background: var(--tz-surface);
         color: var(--tz-ink) !important; text-decoration: none;
-        transition: border-color 0.16s, transform 0.16s;
+        transition: border-color 0.17s ease, transform 0.17s cubic-bezier(0.22,1,0.36,1), box-shadow 0.17s ease;
     }
-    .hc-recent-card:hover { border-color: var(--tz-main); transform: translateY(-1px); }
+    .hc-recent-card:hover {
+        border-color: color-mix(in srgb, var(--tz-main) 52%, var(--tz-line));
+        transform: translateY(-2px);
+        box-shadow: 0 6px 0 color-mix(in srgb, var(--tz-main) 22%, var(--tq-line-soft, var(--tz-line))), 0 6px 16px rgba(9,105,218,0.08);
+    }
     .hc-recent-card.running { border-color: var(--tz-main); }
     .hc-recent-ico {
         width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;

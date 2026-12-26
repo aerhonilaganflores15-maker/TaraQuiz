@@ -76,11 +76,12 @@
         white-space: nowrap;
     }
     .hm-xp-track {
-        flex: 1;
+        width: 100%;
         height: 10px;
+        flex-shrink: 0;
         border-radius: 999px;
         background: var(--tz-surface-2);
-        border: 1px solid var(--tz-line);
+        border: 1px solid var(--tz-line-soft);
         overflow: hidden;
     }
     .hm-xp-fill {
@@ -170,14 +171,14 @@
         padding: 16px;
         border-radius: 22px;
         background: var(--tz-surface);
-        border: 1.5px solid var(--tz-line);
-        box-shadow: 0 4px 0 color-mix(in srgb, var(--tz-line) 85%, transparent);
-        transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+        border: 1.5px solid var(--tz-line-soft);
+        box-shadow: 0 3px 0 var(--tz-line-soft), 0 1px 2px rgba(31, 35, 40, 0.04);
+        transition: border-color 0.17s ease, transform 0.17s cubic-bezier(0.22,1,0.36,1), box-shadow 0.17s ease;
     }
     .hm-deck-card:hover {
-        border-color: color-mix(in srgb, var(--tz-main) 55%, var(--tz-line));
-        transform: translateY(-2.5px);
-        box-shadow: 0 6.5px 0 color-mix(in srgb, var(--tz-main) 22%, var(--tz-line));
+        border-color: color-mix(in srgb, var(--tz-main) 52%, var(--tz-line));
+        transform: translateY(-3px);
+        box-shadow: 0 6.5px 0 color-mix(in srgb, var(--tz-main) 22%, var(--tz-line-soft)), 0 8px 18px rgba(9, 105, 218, 0.08);
     }
     .hm-deck-top {
         display: flex;
@@ -325,8 +326,8 @@
         padding: 16px;
         border-radius: 22px;
         background: var(--tz-surface);
-        border: 1.5px solid var(--tz-line);
-        box-shadow: 0 3px 0 color-mix(in srgb, var(--tz-line) 80%, transparent);
+        border: 1.5px solid var(--tz-line-soft);
+        box-shadow: 0 3px 0 var(--tz-line-soft), 0 1px 2px rgba(31, 35, 40, 0.04);
         display: flex;
         flex-direction: column;
         gap: 11px;
@@ -655,17 +656,17 @@
         justify-content: space-between;
         gap: 12px;
         background: var(--tz-surface);
-        border: 1.5px solid var(--tz-line);
+        border: 1.5px solid var(--tz-line-soft);
         border-radius: 20px;
         padding: 15px 16px;
         cursor: pointer;
-        box-shadow: 0 3.5px 0 color-mix(in srgb, var(--tz-line) 85%, transparent);
-        transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        box-shadow: 0 3px 0 var(--tz-line-soft), 0 1px 2px rgba(31, 35, 40, 0.04);
+        transition: transform 0.17s cubic-bezier(0.22,1,0.36,1), border-color 0.17s ease, box-shadow 0.17s ease;
     }
     .hm-disc-card:hover {
-        transform: translateY(-2px);
-        border-color: color-mix(in srgb, var(--tz-main) 55%, var(--tz-line));
-        box-shadow: 0 6px 0 color-mix(in srgb, var(--tz-main) 22%, var(--tz-line));
+        transform: translateY(-3px);
+        border-color: color-mix(in srgb, var(--tz-main) 52%, var(--tz-line));
+        box-shadow: 0 6.5px 0 color-mix(in srgb, var(--tz-main) 22%, var(--tz-line-soft)), 0 8px 18px rgba(9, 105, 218, 0.08);
     }
     .hm-disc-top {
         display: flex;
@@ -812,6 +813,88 @@
             animation: none;
         }
     }
+    /* Daily Quests (Preview Style) */
+    .hm-quest-row {
+        padding: 10px 12px;
+        border-radius: 15px;
+        background: var(--tz-bg);
+        border: 1px solid var(--tz-line-soft);
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+    }
+    .hm-quest-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.79rem;
+        font-weight: 700;
+        color: var(--tz-ink);
+    }
+    .hm-quest-top.done { color: var(--tz-ok); }
+    .hm-quest-bar {
+        height: 7px;
+        border-radius: 999px;
+        background: var(--tz-surface-2);
+        overflow: hidden;
+    }
+    .hm-quest-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: var(--tz-main);
+        transition: width 0.35s ease;
+    }
+    .hm-quest-fill.done { background: var(--tz-ok); }
+
+    /* Friends Live (Preview Style) */
+    .hm-fr-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+    .hm-fr-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+    .hm-fr-name {
+        margin: 0; font-size: 0.82rem; font-weight: 700; color: var(--tz-ink);
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hm-fr-sub {
+        margin: 1px 0 0; font-size: 0.7rem; color: var(--tz-muted);
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* RESTORED: All Weak Topics Modal Styling (fixes image_bbe5a607.png!) */
+    .tz-weak-list { display: flex; flex-direction: column; gap: 10px; max-height: 54vh; overflow-y: auto; padding-right: 4px; }
+    .tz-weak-item {
+        display: flex; flex-direction: column; gap: 8px;
+        padding: 12px 14px; border-radius: 15px;
+        background: var(--tz-bg); border: 1.5px solid var(--tz-line-soft);
+    }
+    .tz-weak-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .tz-weak-topic { font-family: "Outfit", system-ui, sans-serif; font-size: 0.92rem; font-weight: 800; color: var(--tz-ink); }
+    .tz-weak-subj-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+    .tz-weak-dot { width: 8px; height: 8px; border-radius: 99px; flex-shrink: 0; }
+    .tz-weak-subj { font-size: 0.75rem; font-weight: 700; color: var(--tz-muted); }
+    .tz-weak-row { display: flex; align-items: center; gap: 9px; }
+    .tz-weak-bar-wrap { flex: 1; height: 8px; border-radius: 999px; background: var(--tz-surface-2); overflow: hidden; min-width: 60px; }
+    .tz-weak-bar-fill { height: 100%; border-radius: 999px; background: #F97316; }
+    .tz-weak-acc { font-family: "JetBrains Mono", monospace; font-size: 0.76rem; font-weight: 800; color: var(--tz-warn); min-width: 34px; text-align: right; }
+    .tz-weak-btn {
+        padding: 6px 11px; border-radius: 10px;
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line-soft);
+        box-shadow: 0 2px 0 var(--tz-line-soft);
+        color: var(--tz-ink) !important; font-size: 0.75rem; font-weight: 800;
+        text-decoration: none !important; white-space: nowrap;
+    }
+    .tz-weak-btn:hover { border-color: var(--tz-main); color: var(--tz-main) !important; }
+    .tz-weak-ai-btn {
+        padding: 6px 10px; border-radius: 10px; cursor: pointer;
+        background: var(--tz-warn-soft); border: 1.5px solid color-mix(in srgb, var(--tz-warn) 35%, transparent);
+        color: var(--tz-warn); font-size: 0.75rem; font-weight: 800; white-space: nowrap;
+    }
+    .tz-weak-ai-btn:hover:not(:disabled) { background: #F97316; border-color: #F97316; color: #FFFFFF; }
+    .tz-weak-ai-btn:disabled { opacity: 0.6; cursor: wait; }
 </style>
 
 @if (_ready)
@@ -840,34 +923,7 @@
     }
 
     <div class="hm-shell-col">
-        @* ===== 1. FULL-WIDTH GAMIFICATION STRIP (NO HEARTS) ===== *@
-        <section class="hm-gamestrip" aria-label="Study status">
-            <div class="hm-gs-left">
-                <div class="hm-gs-item @(_p.IsStreakActiveToday ? "streak-on" : "streak-off")">
-                    <TaraIcon Name="flame" Size="16" />
-                    <span class="tz-num">@_p.StreakDays</span>
-                    <span class="hm-gs-muted">day streak</span>
-                </div>
-
-                @if (_progress is not null)
-                {
-                    <span class="hm-gs-sep" aria-hidden="true"></span>
-                    <div class="hm-gs-item rank">
-                        <TaraIcon Name="trophy" Size="15" />
-                        <span>@_progress.RankTitle</span>
-                    </div>
-                }
-            </div>
-
-            <div class="hm-gs-xp">
-                <span class="hm-gs-lvl">LVL @(_progress?.Level ?? 1)</span>
-                <div class="hm-xp-track" role="progressbar" aria-valuenow="@(_progress?.LevelProgressPct ?? 0)" aria-valuemin="0" aria-valuemax="100">
-                    <div class="hm-xp-fill" style="width:@(_progress?.LevelProgressPct ?? 0)%;"></div>
-                </div>
-                <span class="hm-gs-xpnum">@((_progress?.TotalXp ?? 0).ToString("N0")) XP</span>
-            </div>
-        </section>
-
+        
         <div class="hm-grid">
             @* ===== LEFT MAIN COLUMN ===== *@
             <div class="hm-main-col">
@@ -1160,6 +1216,47 @@
                         </div>
                     </section>
                 }
+                @* 1B. Daily Quests Card (Real TaraQuiz daily progress!) *@
+                @if (_p.IsAuthenticated && _dailyGoal is not null)
+                {
+                    var qGoalPct = Math.Clamp(_dailyGoal.ProgressPct, 0, 100);
+                    var qStreakDone = _p.IsStreakActiveToday;
+                    var qWeakDone = _weakTopics.Count == 0;
+                    var qDoneCount = (_dailyGoal.IsReached ? 1 : 0) + (qStreakDone ? 1 : 0) + (qWeakDone ? 1 : 0);
+                    <section class="hm-rcard">
+                        <div class="hm-rcard-head">
+                            <h2 class="hm-rcard-title">
+                                <span style="color:var(--tz-main);display:inline-flex;"><TaraIcon Name="target" Size="16" /></span>
+                                <span>Daily Quests</span>
+                            </h2>
+                            <span style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;font-weight:700;color:var(--tz-muted);">@qDoneCount/3 done</span>
+                        </div>
+
+                        <div class="hm-quest-row">
+                            <div class="hm-quest-top @(_dailyGoal.IsReached ? "done" : "")">
+                                <span>@(_dailyGoal.IsReached ? "✓ " : "")Finish today's study goal</span>
+                                <span style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--tz-warn);">@_dailyGoal.CompletedToday/@_dailyGoal.Target</span>
+                            </div>
+                            <div class="hm-quest-bar"><div class="hm-quest-fill @(_dailyGoal.IsReached ? "done" : "")" style="width:@qGoalPct%;"></div></div>
+                        </div>
+
+                        <div class="hm-quest-row">
+                            <div class="hm-quest-top @(qStreakDone ? "done" : "")">
+                                <span>@(qStreakDone ? "✓ " : "")Keep your streak warm</span>
+                                <span style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--tz-warn);">@(qStreakDone ? "1/1" : "0/1")</span>
+                            </div>
+                            <div class="hm-quest-bar"><div class="hm-quest-fill @(qStreakDone ? "done" : "")" style="width:@(qStreakDone ? 100 : 0)%;"></div></div>
+                        </div>
+
+                        <div class="hm-quest-row">
+                            <div class="hm-quest-top @(qWeakDone ? "done" : "")">
+                                <span>@(qWeakDone ? "✓ " : "")Clear weak topics</span>
+                                <span style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--tz-warn);">@(qWeakDone ? "Done" : $"{_weakTopics.Count} left")</span>
+                            </div>
+                            <div class="hm-quest-bar"><div class="hm-quest-fill @(qWeakDone ? "done" : "")" style="width:@(qWeakDone ? 100 : 25)%;"></div></div>
+                        </div>
+                    </section>
+                }
 
                 @* 2. Level & XP Card (Preview Style) *@
                 <section class="hm-rcard">
@@ -1308,13 +1405,6 @@
                                 </div>
                                 <div class="hm-weak-acts">
                                     <a class="hm-weak-fix" href="@practiceHref">Fix it</a>
-                                    <button type="button"
-                                            class="hm-weak-fix ai"
-                                            disabled="@IsGeneratingWeakAi"
-                                            title="Generate 10-question MC AI drill"
-                                            @onclick="() => PracticeWeakWithAiAsync(wt)">
-                                        @(_generatingWeakTopicId == wt.TopicId ? "..." : "AI")
-                                    </button>
                                 </div>
                             </div>
                         }
@@ -1327,6 +1417,37 @@
                         }
                     }
                 </section>
+                @* 6. Friends Live (Real friends list!) *@
+                @if (_p.IsAuthenticated)
+                {
+                    <section class="hm-rcard">
+                        <div class="hm-rcard-head">
+                            <h2 class="hm-rcard-title">Friends Live</h2>
+                            <a href="/profile" style="font-size:0.74rem;font-weight:800;color:var(--tz-main);text-decoration:none;">My Look</a>
+                        </div>
+                        @if (_friends.Count == 0)
+                        {
+                            <p class="hm-rcard-sub">Add study buddies to challenge them to live duels.</p>
+                            <a class="hm-btn-notes" style="width:100%;" href="/profile">Find Friends</a>
+                        }
+                        else
+                        {
+                            @foreach (var f in _friends.Take(4))
+                            {
+                                <div class="hm-fr-row">
+                                    <div class="hm-fr-left">
+                                        <UserAvatarFrame Emoji="@f.AvatarEmoji" BgColor="@f.AvatarBg" FrameKey="@f.FrameKey" Size="30" />
+                                        <div style="min-width:0;flex:1;">
+                                            <p class="hm-fr-name">@f.DisplayName</p>
+                                            <p class="hm-fr-sub">Lvl @f.Level · @f.StreakDays<span>d</span> streak</p>
+                                        </div>
+                                    </div>
+                                    <a class="hm-weak-fix" href="/duel">VS</a>
+                                </div>
+                            }
+                        }
+                    </section>
+                }
             </aside>
         </div>
     </div>
@@ -1634,7 +1755,9 @@
         int AiLimit = 0,
         bool AiQuotaLoaded = false,
         List<DiscoverySubjectRow>? FriendDiscovery = null,
-        List<DiscoverySubjectRow>? PopularDiscovery = null);
+        List<SocialUserCard>? Friends = null,
+        List<DiscoverySubjectRow>? PopularDiscovery = null),
+        private List<SocialUserCard> _friends = new();
 
     private ProfileInfo _p = new();
     private bool _ready;
@@ -1705,13 +1828,14 @@
                 ApplicationState.PersistAsJson(PersistKey, new PersistedHomeState(
                     _p, _subjects, _weakTopics, _examPlans, _subjectStatuses, _smartReview, _progress,
                     _dailyGoal, _leitner, _aiRemaining, _aiLimit, _aiQuotaLoaded,
-                    _friendDiscovery, _popularDiscovery));
+                    _friendDiscovery, _popularDiscovery, _friends));
             }
             return Task.CompletedTask;
         });
 
         if (ApplicationState.TryTakeFromJson<PersistedHomeState>(PersistKey, out var restored) && restored is not null)
-        {
+        {  
+            _friends = restored.Friends ?? new();
             _p = restored.Profile;
             _subjects = restored.Subjects;
             _weakTopics = restored.WeakTopics;
@@ -1776,6 +1900,7 @@
 
         if (_p.IsAuthenticated)
         {
+            _friends = await SocialSvc.GetFriendsListAsync(_p.UserId);
             _progress = await Progress.GetSummaryAsync(_p.UserId, L.IsFilipino);
             _dailyGoal = await Progress.GetDailyGoalSnapshotAsync(_p.UserId);
             _friendDiscovery = await SocialSvc.GetFriendRecentSubjectsAsync(_p.UserId, 50);
@@ -1981,6 +2106,7 @@
             try
             {
                 if (_p.IsAuthenticated && !string.IsNullOrEmpty(_p.UserId))
+                    _friends = await SocialSvc.GetFriendsListAsync(_p.UserId);
                     _friendDiscovery = await SocialSvc.GetFriendRecentSubjectsAsync(_p.UserId, 50);
 
                 _popularDiscovery = await SocialSvc.GetPopularPublicSubjectsAsync(_p.IsAuthenticated ? _p.UserId : null, 50);
