@@ -164,37 +164,67 @@ code, pre, .tz-mono {
 
 .tz-side {
   width: var(--tz-rail-l);
-  padding: 18px 14px;
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  padding: 18px 14px 12px;
   gap: 14px;
-  background: var(--tz-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  background: var(--tz-side);
   border-right: 1px solid var(--tz-line);
-  overflow-y: auto;
+  overflow: hidden;
+}
+
+.tz-side-tree-slot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .tz-logo {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 2px 6px;
-  font-family: var(--tz-font-display);
-  font-weight: 800;
-  font-size: 1.32rem;
-  letter-spacing: -0.03em;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 12px;
+  text-decoration: none !important;
   color: var(--tz-ink) !important;
-}
-
-.tz-logo span {
-  color: var(--tz-accent);
+  flex-shrink: 0;
 }
 
 .tz-logo-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.tz-logo-stack {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+  min-width: 0;
+}
+
+.tz-logo-title {
+  font-family: var(--tz-font-display);
+  font-weight: 800;
+  font-size: 1.14rem;
+  letter-spacing: -0.02em;
+  color: var(--tz-ink);
+}
+
+.tz-logo-sub {
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: var(--tz-main);
+  margin-top: 2px;
 }
 
 .tz-nav {
@@ -405,11 +435,14 @@ html[data-theme="dark"] .tz-theme-btn .tz-icon-moon { display: none; }
 
 /* ---------- Sidebar Subject Tree ---------- */
 .tz-tree-wrap {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-top: 8px;
+  padding-top: 10px;
   border-top: 1px solid var(--tz-line);
+  overflow: hidden;
 }
 
 .tz-tree-head {

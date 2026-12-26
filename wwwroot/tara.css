@@ -1143,8 +1143,3 @@ button:disabled:hover {
         animation: none;
     }
 }
-html:not([data-theme="dark"]) .tz-ico-dark,
-html:not([data-theme="dark"]) .tz-theme-lbl-dark { display: none; }
-html[data-theme="dark"] .tz-ico-light,
-html[data-theme="dark"] .tz-theme-lbl-light { display: none; }
-.tz-theme-toggle { cursor: pointer; font: inherit; }

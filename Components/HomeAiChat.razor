@@ -137,17 +137,6 @@
             </a>
         </div>
 
-        <div class="hc-chips">
-            <button type="button" class="hc-chip" @onclick="QuickSubjectsAsync">
-                <TaraIcon Name="folder" Size="15" />
-                <span>My Subjects</span>
-            </button>
-            <button type="button" class="hc-chip" @onclick="QuickMotivateAsync">
-                <TaraIcon Name="sparkles" Size="15" />
-                <span>Motivate me</span>
-            </button>
-        </div>
-
         @if (!string.IsNullOrWhiteSpace(_inlineError))
         {
             <div class="hc-err" role="alert">
@@ -155,6 +144,8 @@
                 <span>@_inlineError</span>
             </div>
         }
+
+        @BelowHeroContent
         @{
             var mergedRecent = QuizEngine.GetRecentJobs(UserId, int.MaxValue)
                 .Select(j =>
@@ -1010,6 +1001,7 @@ else
     [Parameter] public string? FocusParam { get; set; }
     [Parameter] public string? ActionParam { get; set; }
     [Parameter] public string? JobParam { get; set; }
+    [Parameter] public RenderFragment? BelowHeroContent { get; set; }
     private string? _lastJobParam;
 
     private string? _pendingJsAction;

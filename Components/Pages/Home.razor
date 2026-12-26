@@ -15,174 +15,497 @@
 <PageTitle>TaraQuiz</PageTitle>
 
 <style>
-    .hm-stack { display: flex; flex-direction: column; gap: 12px; }
-    .hm-q-ico {
-        width: 38px; height: 38px; border-radius: 11px;
-        background: var(--tz-mint-soft); color: var(--tz-main);
-        display: inline-grid; place-items: center; margin-bottom: 4px;
+    /* ===== Preview-Exact Homepage System (Zero Hearts) ===== */
+    .hm-shell-col {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        max-width: 1280px;
+        margin: 0 auto;
     }
-    .hm-q-ico.mint { background: var(--tz-ok-soft); color: var(--tz-ok); }
-    .hm-q-ico.ember { background: var(--tz-accent-soft); color: var(--tz-accent); }
-    .tz-shell a.hm-subj-card {
-        display: flex; align-items: stretch; text-decoration: none !important; color: var(--tz-ink) !important;
-        background: var(--tz-surface); border: 1px solid var(--tz-line); border-radius: 20px;
-        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
-        transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+
+    /* 1. Top Gamification Strip (NO hearts) */
+    .hm-gamestrip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 16px;
+        padding: 12px 18px;
+        border-radius: 20px;
+        background: color-mix(in srgb, var(--tz-surface) 82%, transparent);
+        backdrop-filter: blur(14px) saturate(140%);
+        -webkit-backdrop-filter: blur(14px) saturate(140%);
+        border: 1.5px solid color-mix(in srgb, var(--tz-line) 78%, transparent);
+        box-shadow: 0 3px 0 color-mix(in srgb, var(--tz-line) 55%, transparent);
     }
-    .tz-shell a.hm-subj-card:hover {
-        transform: translateY(-2px);
-        border-color: var(--tz-main);
-        box-shadow: 0 12px 26px rgba(15, 23, 42, 0.09);
+    .hm-gs-left {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 16px;
     }
-    .hm-spine {
-        width: 12px; flex-shrink: 0; border-radius: 19px 0 0 19px;
-        background: var(--spine-color, var(--tz-main));
+    .hm-gs-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.84rem;
+        font-weight: 800;
+        color: var(--tz-ink);
+        white-space: nowrap;
     }
-    .hm-body {
-        flex: 1; min-width: 0; display: flex; align-items: center;
-        justify-content: space-between; gap: 14px; padding: 18px 22px;
+    .hm-gs-item.streak-on { color: #F97316; }
+    .hm-gs-item.streak-on svg { fill: #F97316; stroke: #F97316; }
+    .hm-gs-item.streak-off { color: var(--tz-muted); }
+    .hm-gs-item.streak-off svg { fill: none; stroke: var(--tz-muted); }
+    .hm-gs-item.rank { color: var(--tz-ai); }
+    .hm-gs-muted { color: var(--tz-muted); font-weight: 600; }
+    .hm-gs-sep { width: 1.5px; height: 16px; border-radius: 99px; background: var(--tz-line); }
+    .hm-gs-xp {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 220px;
+        flex: 0 1 280px;
     }
-    .hm-main { min-width: 0; flex: 1; }
-    .hm-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
-    .hm-title {
-        margin: 0; font-size: 1.08rem; font-weight: 800;
-        color: var(--tz-ink); line-height: 1.3; overflow-wrap: anywhere;
+    .hm-gs-lvl {
+        font-family: "Outfit", system-ui, sans-serif;
+        font-size: 0.78rem;
+        font-weight: 800;
+        color: var(--tz-main);
+        white-space: nowrap;
     }
-    .hm-sub { margin: 0; color: var(--tz-muted); font-size: 0.88rem; font-weight: 600; }
-    .hm-exam-badge {
-        font-size: 0.75rem; font-weight: 800; padding: 2px 8px; border-radius: 99px;
-        background: #fef3c7; color: #b45309; border: 1px solid #fde68a; flex-shrink: 0;
+    .hm-xp-track {
+        flex: 1;
+        height: 10px;
+        border-radius: 999px;
+        background: var(--tz-surface-2);
+        border: 1px solid var(--tz-line);
+        overflow: hidden;
     }
-    .hm-exam-badge.urgent {
-        background: #fee2e2; color: #dc2626; border-color: #fecaca;
+    .hm-xp-fill {
+        position: relative;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, var(--tz-main), var(--tz-ai));
+        overflow: hidden;
+        transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .hm-reviewed-badge {
-        font-size: 0.75rem; font-weight: 800; padding: 2px 9px; border-radius: 99px;
-        background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; flex-shrink: 0;
+    .hm-xp-fill::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.36), transparent);
+        animation: hmXpSweep 3.2s ease-in-out infinite;
     }
-    .hm-ring {
-        width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
-        background: conic-gradient(var(--tz-main) calc(var(--pct, 0) * 1%), #e2ece9 0);
+    .hm-gs-xpnum {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.74rem;
+        font-weight: 700;
+        color: var(--tz-muted);
+        white-space: nowrap;
+    }
+
+    /* 2. Preview 2-Column Grid */
+    .hm-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 336px;
+        gap: 20px;
+        align-items: start;
+    }
+    @@media (max-width: 1120px) {
+        .hm-grid { grid-template-columns: 1fr; }
+    }
+    .hm-main-col { min-width: 0; }
+    .hm-rail {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding-bottom: 108px;
+    }
+
+    /* Section Header */
+    .hm-sec-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin: 22px 0 12px;
+        flex-wrap: wrap;
+    }
+    .hm-sec-head h2 {
+        margin: 0;
+        font-family: "Outfit", system-ui, sans-serif;
+        font-size: 1.18rem;
+        font-weight: 800;
+        color: var(--tz-ink);
+        letter-spacing: -0.015em;
+    }
+    .hm-sec-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.84rem;
+        font-weight: 800;
+        color: var(--tz-main) !important;
+        text-decoration: none !important;
+    }
+    .hm-sec-link:hover { text-decoration: underline !important; }
+
+    /* 3. Continue Studying 2x2 Tactile Deck Cards */
+    .hm-deck-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+    }
+    @@media (max-width: 720px) {
+        .hm-deck-grid { grid-template-columns: 1fr; }
+    }
+    .hm-deck-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 16px;
+        border-radius: 22px;
+        background: var(--tz-surface);
+        border: 1.5px solid var(--tz-line);
+        box-shadow: 0 4px 0 color-mix(in srgb, var(--tz-line) 85%, transparent);
+        transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .hm-deck-card:hover {
+        border-color: color-mix(in srgb, var(--tz-main) 55%, var(--tz-line));
+        transform: translateY(-2.5px);
+        box-shadow: 0 6.5px 0 color-mix(in srgb, var(--tz-main) 22%, var(--tz-line));
+    }
+    .hm-deck-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .hm-deck-left {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        min-width: 0;
+        flex: 1;
+    }
+    .hm-deck-ico {
+        width: 48px;
+        height: 48px;
+        border-radius: 15px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        background: color-mix(in srgb, var(--deck-c, var(--tz-main)) 14%, transparent);
+        color: var(--deck-c, var(--tz-main));
+    }
+    .hm-deck-meta-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 3px;
+    }
+    .hm-deck-kicker {
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--deck-c, var(--tz-main));
+    }
+    .hm-deck-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 0.64rem;
+        font-weight: 800;
+        background: var(--tz-surface-2);
+        color: var(--tz-muted);
+    }
+    .hm-deck-tag.urgent { background: rgba(207, 34, 46, 0.14); color: #F85149; }
+    .hm-deck-tag.ok { background: var(--tz-ok-soft); color: var(--tz-ok); }
+    .hm-deck-title {
+        margin: 0;
+        font-family: "Outfit", system-ui, sans-serif;
+        font-size: 0.98rem;
+        font-weight: 800;
+        color: var(--tz-ink);
+        line-height: 1.28;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .hm-deck-title a { color: inherit !important; text-decoration: none !important; }
+    .hm-deck-stats {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.77rem;
+        font-weight: 600;
+        color: var(--tz-muted);
+    }
+    .hm-deck-pill {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.7rem;
+        font-weight: 800;
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--deck-c, var(--tz-main)) 14%, transparent);
+        color: var(--deck-c, var(--tz-main));
+        white-space: nowrap;
+    }
+    .hm-deck-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+    .hm-btn-study {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 8px 12px;
+        border-radius: 13px;
+        background: linear-gradient(180deg, color-mix(in srgb, var(--tz-main) 92%, #fff), var(--tz-main));
+        color: #FFFFFF !important;
+        border: 1px solid color-mix(in srgb, var(--tz-main) 78%, #000);
+        box-shadow: 0 3px 0 color-mix(in srgb, var(--tz-main) 68%, #000);
+        font-size: 0.82rem;
+        font-weight: 800;
+        text-decoration: none !important;
+        transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .hm-btn-study:hover { filter: brightness(1.06); transform: translateY(-1px); }
+    .hm-btn-study:active { transform: translateY(1.5px); }
+    .hm-btn-notes {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 8px 12px;
+        border-radius: 13px;
+        background: var(--tz-surface);
+        color: var(--tz-ink) !important;
+        border: 1.5px solid var(--tz-line);
+        box-shadow: 0 3px 0 color-mix(in srgb, var(--tz-line) 85%, transparent);
+        font-size: 0.82rem;
+        font-weight: 700;
+        text-decoration: none !important;
+        cursor: pointer;
+        transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+    }
+    .hm-btn-notes:hover { background: var(--tz-surface-2); border-color: color-mix(in srgb, var(--tz-main) 45%, var(--tz-line)); transform: translateY(-1px); }
+
+    /* SVG Ring Metric */
+    .hm-ring-svg {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .hm-ring-svg svg { transform: rotate(-90deg); display: block; }
+    .hm-ring-val {
+        position: absolute;
+        font-family: "JetBrains Mono", monospace;
+        font-weight: 800;
+        color: var(--tz-ink);
+        line-height: 1;
+    }
+
+    /* 4. Right Rail — Exact Preview Card System */
+    .hm-rcard {
+        padding: 16px;
+        border-radius: 22px;
+        background: var(--tz-surface);
+        border: 1.5px solid var(--tz-line);
+        box-shadow: 0 3px 0 color-mix(in srgb, var(--tz-line) 80%, transparent);
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+    }
+    .hm-rcard.goal-row {
+        flex-direction: row;
+        align-items: center;
+        gap: 14px;
+    }
+    .hm-rcard-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .hm-rcard-title {
+        margin: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-family: "Outfit", system-ui, sans-serif;
+        font-size: 0.96rem;
+        font-weight: 800;
+        color: var(--tz-ink);
+    }
+    .hm-rcard-kicker {
+        margin: 0;
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--tz-ok);
+    }
+    .hm-rcard-big {
+        margin: 2px 0;
+        font-family: "Outfit", system-ui, sans-serif;
+        font-size: 1.06rem;
+        font-weight: 800;
+        color: var(--tz-ink);
+        line-height: 1.2;
+    }
+    .hm-rcard-sub {
+        margin: 0;
+        font-size: 0.78rem;
+        color: var(--tz-muted);
+        line-height: 1.4;
+    }
+    .hm-pill-badge {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.71rem;
+        font-weight: 800;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: var(--tz-main-soft);
+        color: var(--tz-main);
+        white-space: nowrap;
+    }
+    .hm-pill-badge.violet { background: rgba(130, 80, 223, 0.14); color: var(--tz-ai); }
+    .hm-pill-badge.warn { background: var(--tz-warn-soft); color: var(--tz-warn); }
+    .hm-pill-badge.urgent { background: rgba(207, 34, 46, 0.14); color: #F85149; }
+    .hm-pill-badge.ok { background: var(--tz-ok-soft); color: var(--tz-ok); }
+
+    /* Leitner Segmented Bar + Tiles (preview style) */
+    .hm-leitner-bar {
+        display: flex;
+        height: 10px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: var(--tz-surface-2);
+        border: 1px solid var(--tz-line);
+        gap: 1.5px;
+    }
+    .hm-leitner-seg { height: 100%; }
+    .hm-leitner-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .hm-leitner-box {
+        padding: 8px 10px;
+        border-radius: 13px;
+        background: var(--tz-bg);
+        border: 1px solid var(--tz-line);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .hm-leitner-box small { font-size: 0.68rem; font-weight: 700; color: var(--tz-muted); }
+    .hm-leitner-box b { font-family: "JetBrains Mono", monospace; font-size: 0.92rem; font-weight: 800; color: var(--tz-ink); }
+    .hm-leitner-box.learn b { color: #F97316; }
+    .hm-leitner-box.master b { color: var(--tz-ok); }
+
+    /* Weak Topics (Preview "Needs a Quick Boost" nested rows) */
+    .hm-weak-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 14px;
+        background: var(--tz-bg);
         border: 1px solid var(--tz-line);
     }
-    .hm-ring-inner { width: 24px; height: 24px; border-radius: 50%; background: var(--tz-surface); }
-    .hm-ring.done { background: var(--tz-main); border-color: var(--tz-main); color: #fff; }
-
-    /* Ask TaraOwl button hover float */
-    .tz-ask button {
-        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, box-shadow 0.16s ease;
+    .hm-weak-info { min-width: 0; flex: 1; }
+    .hm-weak-name {
+        margin: 0;
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--tz-ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
-    .tz-ask button:hover:not(:disabled) {
-        transform: translateY(-2px);
-        background: var(--tz-main-hover);
-        box-shadow: 0 8px 18px rgba(9, 105, 218, 0.24);
+    .hm-weak-meta {
+        margin: 2px 0 0;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.7rem;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
-    .tz-ask button:active:not(:disabled) {
-        transform: translateY(0);
+    .hm-weak-acts { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .hm-weak-fix {
+        padding: 6px 10px;
+        border-radius: 10px;
+        background: var(--tz-surface);
+        border: 1.5px solid var(--tz-line);
+        box-shadow: 0 2px 0 color-mix(in srgb, var(--tz-line) 80%, transparent);
+        color: var(--tz-ink) !important;
+        font-size: 0.72rem;
+        font-weight: 800;
+        text-decoration: none !important;
+        cursor: pointer;
     }
-
-    /* Smart Review Card Badge */
-    .tz-card { position: relative; }
-    .tz-due-badge {
-        position: absolute; top: 12px; right: 12px;
-        background: #f97316; color: #fff; font-size: 0.75rem; font-weight: 800;
-        padding: 3px 8px; border-radius: 99px; box-shadow: 0 2px 6px rgba(249,115,22,0.35);
-    }
-
-    /* Exam Mode Widget */
-    .tz-exam { display: flex; flex-direction: column; gap: 8px; }
-    .tz-exam-kicker { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; opacity: 0.9; text-transform: uppercase; }
-    .tz-exam-tag-countdown {
-        display: inline-block; font-size: 0.78rem; font-weight: 800;
-        background: var(--tz-main-soft); color: var(--tz-main);
-        padding: 3px 10px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--tz-main) 28%, transparent); width: fit-content;
-    }
-    .tz-exam-urgent {
-        display: inline-block; font-size: 0.78rem; font-weight: 800;
-        background: #fee2e2; color: #dc2626;
-        padding: 3px 10px; border-radius: 99px; border: 1px solid #fecaca; width: fit-content;
-    }
-    .tz-exam-done-tag {
-        display: inline-block; font-size: 0.78rem; font-weight: 800;
-        background: #ecfdf5; color: #047857;
-        padding: 3px 10px; border-radius: 99px; border: 1px solid #a7f3d0; width: fit-content;
-    }
-    .tz-shell .tz-exam a.tz-exam-cta-btn,
-    .tz-exam .tz-exam-cta-btn {
-        display: block; width: 100%; box-sizing: border-box; text-align: center;
-        background: #ffffff !important; color: var(--tz-main) !important;
-        font-size: 0.92rem; font-weight: 800; padding: 10px 16px; border-radius: 12px;
-        text-decoration: none !important; border: none; cursor: pointer;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-        transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
-    }
-    .tz-shell .tz-exam a.tz-exam-cta-btn:hover,
-    .tz-exam .tz-exam-cta-btn:hover {
-        background: var(--tz-main-soft) !important; color: var(--tz-main-hover) !important;
-        text-decoration: none !important; transform: translateY(-2px);
-        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
-    }
-    .tz-exam-manage-btn {
-        background: none; border: none; font-size: 0.82rem; font-weight: 600;
-        color: #ffffff !important; text-decoration: none !important; cursor: pointer;
-        text-align: left; padding: 2px 0; display: inline-block; transition: opacity 0.2s;
-    }
-    .tz-exam-manage-btn:hover { opacity: 0.85; text-decoration: none !important; }
-
-    /* Weak Topics Widget */
-    .tz-weak-list { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
-    .tz-weak-item {
-        background: var(--tz-bg, #f4faf8); border: 1px solid var(--tz-line);
-        border-radius: 14px; padding: 11px 12px; display: flex; flex-direction: column; gap: 7px;
-    }
-    .tz-weak-top { display: flex; flex-direction: column; gap: 3px; }
-    .tz-weak-topic { font-size: 0.9rem; font-weight: 800; color: var(--tz-ink); line-height: 1.28; overflow-wrap: anywhere; }
-    .tz-weak-subj-row { display: flex; align-items: center; gap: 6px; }
-    .tz-weak-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-    .tz-weak-subj { font-size: 0.76rem; font-weight: 700; color: var(--tz-muted); }
-    .tz-weak-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .tz-weak-bar-wrap { flex: 1; height: 6px; background: #e2ece9; border-radius: 99px; overflow: hidden; }
-    .tz-weak-bar-fill { height: 100%; background: #f97316; border-radius: 99px; transition: width 0.3s ease; }
-    .tz-weak-acc { font-size: 0.78rem; font-weight: 800; color: #d97706; min-width: 34px; text-align: right; }
-    .tz-weak-btn {
-        display: inline-block; font-size: 0.75rem; font-weight: 800;
-        background: var(--tz-surface); border: 1px solid var(--tz-line);
-        color: var(--tz-ink) !important; padding: 4px 10px; border-radius: 8px;
-        text-decoration: none !important; transition: all 0.15s; white-space: nowrap;
-    }
-    .tz-weak-btn:hover { background: var(--tz-main-soft); border-color: var(--tz-main); color: var(--tz-main) !important; transform: translateY(-1px); }
-    .tz-weak-ai-btn {
-        display: inline-flex; align-items: center; gap: 4px; font-family: inherit;
-        font-size: 0.74rem; font-weight: 800; padding: 4px 9px; border-radius: 8px;
-        background: linear-gradient(135deg, #fff7ed, #ffedd5); border: 1px solid #fdba74;
-        color: #c2410c; cursor: pointer; transition: all 0.15s; white-space: nowrap;
-    }
-    .tz-weak-ai-btn:hover:not(:disabled) { background: #f97316; border-color: #f97316; color: #fff; transform: translateY(-1px); }
-    .tz-weak-ai-btn:disabled { opacity: 0.6; cursor: wait; }
-    .hm-weak-viewall {
-        margin-top: 10px; width: 100%; border: 1.5px dashed var(--tz-line);
-        background: var(--tz-surface); color: var(--tz-main); border-radius: 12px;
-        padding: 8px 12px; font: inherit; font-size: 0.82rem; font-weight: 800;
-        cursor: pointer; text-align: center; transition: background-color 0.15s ease, border-color 0.15s ease;
-    }
-    .hm-weak-viewall:hover { background: var(--tz-main-soft); border-color: var(--tz-main); }
-    .hm-ai-left {
-        font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 99px;
-        background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;
+    .hm-weak-fix:hover { border-color: var(--tz-main); color: var(--tz-main) !important; }
+    .hm-weak-fix.ai {
+        color: var(--tz-warn) !important;
+        background: var(--tz-warn-soft);
+        border-color: color-mix(in srgb, var(--tz-warn) 35%, transparent);
     }
     .hm-weak-err {
-        margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: 0.78rem; font-weight: 700;
-        background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+        padding: 8px 10px;
+        border-radius: 10px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        background: rgba(207, 34, 46, 0.12);
+        border: 1px solid rgba(207, 34, 46, 0.28);
+        color: #F85149;
     }
-    .hm-goal-bar { height: 9px; border-radius: 99px; background: #e2ece9; overflow: hidden; margin: 8px 0 6px; }
-    .hm-goal-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--tz-main, #0969DA), var(--tz-mint, #8250DF)); transition: width 0.3s ease; }
-    .hm-goal-fill.done { background: linear-gradient(90deg, #f97316, #fb923c); }
-    .hm-leitner-bar { display: flex; height: 9px; border-radius: 99px; overflow: hidden; background: #e2ece9; gap: 1px; margin: 8px 0; }
-    .hm-leitner-seg { height: 100%; }
-    .hm-leitner-legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.73rem; font-weight: 800; color: var(--tz-muted); }
-    .hm-leitner-tag { padding: 2px 7px; border-radius: 8px; background: var(--tz-surface-2); border: 1px solid #e2e8f0; }
-    .hm-leitner-tag.learn { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
-    .hm-leitner-tag.master { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+    .hm-weak-viewall {
+        width: 100%;
+        border: 1.5px dashed var(--tz-line);
+        background: var(--tz-bg);
+        color: var(--tz-main);
+        border-radius: 12px;
+        padding: 8px 12px;
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+    .hm-weak-viewall:hover { background: var(--tz-main-soft); border-color: var(--tz-main); }
+    .hm-exam-manage {
+        border: 0;
+        background: transparent;
+        padding: 2px 0 0;
+        font: inherit;
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: var(--tz-muted);
+        cursor: pointer;
+        text-align: center;
+    }
+    .hm-exam-manage:hover { color: var(--tz-main); text-decoration: underline; }
+    @@keyframes hmXpSweep {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(220%); }
+    }
 
     /* Modal Styling + GPU 3D Morph */
     .tz-modal-backdrop {
@@ -330,41 +653,61 @@
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 10px;
+        gap: 12px;
         background: var(--tz-surface);
         border: 1.5px solid var(--tz-line);
-        border-left: 6px solid var(--spine-color, var(--tz-main));
-        border-radius: 18px;
+        border-radius: 20px;
         padding: 15px 16px;
         cursor: pointer;
-        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.04);
+        box-shadow: 0 3.5px 0 color-mix(in srgb, var(--tz-line) 85%, transparent);
         transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .hm-disc-card:hover {
         transform: translateY(-2px);
-        border-color: var(--tz-main);
-        box-shadow: 0 12px 24px rgba(9, 105, 218, 0.12);
+        border-color: color-mix(in srgb, var(--tz-main) 55%, var(--tz-line));
+        box-shadow: 0 6px 0 color-mix(in srgb, var(--tz-main) 22%, var(--tz-line));
+    }
+    .hm-disc-top {
+        display: flex;
+        align-items: flex-start;
+        gap: 11px;
+    }
+    .hm-disc-ico {
+        width: 40px;
+        height: 40px;
+        border-radius: 13px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        background: color-mix(in srgb, var(--spine-color, var(--tz-main)) 14%, transparent);
+        color: var(--spine-color, var(--tz-main));
     }
     .hm-disc-title {
-        font-size: 1.02rem;
-        font-weight: 900;
+        font-family: "Outfit", system-ui, sans-serif;
+        font-size: 0.96rem;
+        font-weight: 800;
         color: var(--tz-ink);
-        line-height: 1.28;
+        line-height: 1.25;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
     }
     .hm-disc-meta {
-        font-size: 0.8rem;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 0.72rem;
         font-weight: 700;
         color: var(--tz-muted);
-        margin-top: 2px;
+        margin-top: 4px;
     }
     .hm-disc-owner {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding-top: 8px;
-        border-top: 1px solid #eef5f3;
-        font-size: 0.8rem;
+        padding-top: 10px;
+        border-top: 1px solid var(--tz-line);
+        font-size: 0.78rem;
         font-weight: 700;
         color: var(--tz-ink);
     }
@@ -496,439 +839,496 @@
         </div>
     }
 
-    <div class="tz-grid">
-        <section>
-            <div class="tz-hero">
-                <TaraOwlMascot Pose="wave" Anim="wave" Size="86" />
-                <div>
-                    <p>@L.Format("home.hi", _p.Nickname ?? "")</p>
-                    <h1>@L["home.title"]</h1>
+    <div class="hm-shell-col">
+        @* ===== 1. FULL-WIDTH GAMIFICATION STRIP (NO HEARTS) ===== *@
+        <section class="hm-gamestrip" aria-label="Study status">
+            <div class="hm-gs-left">
+                <div class="hm-gs-item @(_p.IsStreakActiveToday ? "streak-on" : "streak-off")">
+                    <TaraIcon Name="flame" Size="16" />
+                    <span class="tz-num">@_p.StreakDays</span>
+                    <span class="hm-gs-muted">day streak</span>
                 </div>
+
+                @if (_progress is not null)
+                {
+                    <span class="hm-gs-sep" aria-hidden="true"></span>
+                    <div class="hm-gs-item rank">
+                        <TaraIcon Name="trophy" Size="15" />
+                        <span>@_progress.RankTitle</span>
+                    </div>
+                }
             </div>
 
-            <HomeAiChat UserId="@_p.UserId"
-                        IsAuthenticated="@_p.IsAuthenticated"
-                        Nickname="@_p.Nickname"
-                        Lang="@L.Lang"
-                        AutoExpand="@(ChatParam == "1")"
-                        FocusParam="@FocusParam"
-                        ActionParam="@ActionParam"
-                        JobParam="@JobParam" />
-
-            <div class="tz-head">
-                <h2>@L["home.subjects"]</h2>
-                <a href="library">@L["home.viewall"]</a>
-            </div>
-
-            @if (_subjects.Count == 0)
-            {
-                <div class="tz-empty">
-                    @L["home.empty"]
-                    <a href="/home?focus=1">@L["home.empty.link"]</a>
+            <div class="hm-gs-xp">
+                <span class="hm-gs-lvl">LVL @(_progress?.Level ?? 1)</span>
+                <div class="hm-xp-track" role="progressbar" aria-valuenow="@(_progress?.LevelProgressPct ?? 0)" aria-valuemin="0" aria-valuemax="100">
+                    <div class="hm-xp-fill" style="width:@(_progress?.LevelProgressPct ?? 0)%;"></div>
                 </div>
-            }
-            else
-            {
-                <div class="hm-stack">
-                    @foreach (var subj in _subjects)
-                    {
-                        var href = string.IsNullOrEmpty(subj.Name)
-                            ? "/library"
-                            : $"/library?subject={Uri.EscapeDataString(subj.Name)}";
-                        <a class="hm-subj-card" href="@href">
-                            <span class="hm-spine" style="--spine-color:@subj.Color" aria-hidden="true"></span>
-                            <div class="hm-body">
-                                <div class="hm-main">
-                                    <div class="hm-title-row">
-                                        <h3 class="hm-title">@(subj.Name.Length == 0 ? L["library.nosubject"] : subj.Name)</h3>
-                                        @if (subj.ExamDays.HasValue)
-                                        {
-                                            <span class="hm-exam-badge @(subj.ExamDays <= 2 ? "urgent" : "")">
-                                                @(subj.ExamDays == 0 ? "🔥 Today" : (subj.ExamDays == 1 ? "🚨 Tomorrow" : $"⏳ {subj.ExamDays}d"))
-                                            </span>
-                                        }
-                                        @if (subj.IsReviewFinished)
-                                        {
-                                            <span class="hm-reviewed-badge">✓ Reviewed</span>
-                                        }
-                                    </div>
-                                    <p class="hm-sub">
-                                        @(subj.TopicCount == 1 ? L["library.topic.one"] : L.Format("library.topics.count", subj.TopicCount))
-                                        · @(subj.QuizCount == 1 ? L["library.quiz.one"] : L.Format("library.quizzes.count", subj.QuizCount))
-                                        · @(subj.QuestionCount == 1 ? L["library.q.one"] : L.Format("library.q.many", subj.QuestionCount))
-                                    </p>
-                                </div>
-                                @if (subj.AllDone)
+                <span class="hm-gs-xpnum">@((_progress?.TotalXp ?? 0).ToString("N0")) XP</span>
+            </div>
+        </section>
+
+        <div class="hm-grid">
+            @* ===== LEFT MAIN COLUMN ===== *@
+            <div class="hm-main-col">
+                <HomeAiChat UserId="@_p.UserId"
+                            IsAuthenticated="@_p.IsAuthenticated"
+                            Nickname="@_p.Nickname"
+                            Lang="@L.Lang"
+                            AutoExpand="@(ChatParam == "1")"
+                            FocusParam="@FocusParam"
+                            ActionParam="@ActionParam"
+                            JobParam="@JobParam">
+                    <BelowHeroContent>
+                        @* ===== 2. CONTINUE STUDYING (EXACT PREVIEW 2x2 GRID, MAX 4) ===== *@
+                        <div class="hm-sec-head">
+                            <h2>@(L.IsFilipino ? "Continue Studying" : "Continue Studying")</h2>
+                            <a class="hm-sec-link" href="library">
+                                <span>All Decks</span>
+                                <TaraIcon Name="arrow-right" Size="14" />
+                            </a>
+                        </div>
+
+                        @if (_subjects.Count == 0)
+                        {
+                            <div class="tz-empty">
+                                @L["home.empty"]
+                                <a href="/home?focus=1">@L["home.empty.link"]</a>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="hm-deck-grid">
+                                @foreach (var subj in _subjects)
                                 {
-                                    <div class="hm-ring done" title="@L["library.done"]">
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <polyline points="17 1 21 5 17 9"></polyline>
-                                            <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
-                                            <polyline points="7 23 3 19 7 15"></polyline>
-                                            <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
-                                        </svg>
+                                    var subjHref = string.IsNullOrEmpty(subj.Name)
+                                        ? "/library"
+                                        : $"/library?subject={Uri.EscapeDataString(subj.Name)}";
+                                    var studyHref = subj.LatestQuizId > 0
+                                        ? $"/play/{subj.LatestQuizId}"
+                                        : (subj.Id.HasValue ? $"/review?subjectId={subj.Id.Value}" : subjHref);
+                                    var notesHref = string.IsNullOrEmpty(subj.Name)
+                                        ? "/reviewers"
+                                        : $"/library?subject={Uri.EscapeDataString(subj.Name)}&tab=reviewers";
+                                    var r = 20.75;
+                                    var circ = 2.0 * Math.PI * r;
+                                    var pctClamped = Math.Clamp(subj.Pct, 0, 100);
+                                    var offset = circ - (pctClamped / 100.0) * circ;
+                                    <article class="hm-deck-card" style="--deck-c:@subj.Color">
+                                        <div class="hm-deck-top">
+                                            <div class="hm-deck-left">
+                                                <span class="hm-deck-ico" aria-hidden="true">
+                                                    <TaraIcon Name="book" Size="21" />
+                                                </span>
+                                                <div style="min-width:0;flex:1;">
+                                                    <div class="hm-deck-meta-row">
+                                                        <span class="hm-deck-kicker">Subject</span>
+                                                        @if (subj.ExamDays.HasValue)
+                                                        {
+                                                            <span class="hm-deck-tag @(subj.ExamDays <= 2 ? "urgent" : "")">
+                                                                @(subj.ExamDays == 0 ? "Exam Today" : (subj.ExamDays == 1 ? "Tomorrow" : $"{subj.ExamDays}d left"))
+                                                            </span>
+                                                        }
+                                                        else if (subj.IsReviewFinished || subj.AllDone)
+                                                        {
+                                                            <span class="hm-deck-tag ok">Reviewed</span>
+                                                        }
+                                                    </div>
+                                                    <h3 class="hm-deck-title">
+                                                        <a href="@subjHref">@(subj.Name.Length == 0 ? L["library.nosubject"] : subj.Name)</a>
+                                                    </h3>
+                                                </div>
+                                            </div>
+                                            <div class="hm-ring-svg" style="width:48px;height:48px;" title="@pctClamped%">
+                                                <svg width="48" height="48" viewBox="0 0 48 48">
+                                                    <circle cx="24" cy="24" r="20.75" fill="none" stroke="var(--tz-surface-2)" stroke-width="4.5" />
+                                                    <circle cx="24" cy="24" r="20.75" fill="none" stroke="@subj.Color" stroke-width="4.5" stroke-linecap="round"
+                                                            stroke-dasharray="@circ.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)"
+                                                            stroke-dashoffset="@offset.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)" />
+                                                </svg>
+                                                <span class="hm-ring-val" style="font-size:0.66rem;">@(pctClamped)%</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="hm-deck-stats">
+                                            <span>@subj.TopicCount @(subj.TopicCount == 1 ? "topic" : "topics") · @subj.QuestionCount Qs</span>
+                                            <span class="hm-deck-pill">@subj.QuizCount @(subj.QuizCount == 1 ? "quiz" : "quizzes")</span>
+                                        </div>
+
+                                        <div class="hm-deck-actions">
+                                            <a class="hm-btn-study" href="@studyHref">
+                                                <TaraIcon Name="play" Size="13" />
+                                                <span>Study</span>
+                                            </a>
+                                            <a class="hm-btn-notes" href="@notesHref">
+                                                <TaraIcon Name="book" Size="13" />
+                                                <span>Notes</span>
+                                            </a>
+                                        </div>
+                                    </article>
+                                }
+                            </div>
+                        }
+
+                        @* ===== 3. FRIENDS STUDIED RECENTLY (REVISED PREVIEW CARDS) ===== *@
+                        @if (_p.IsAuthenticated)
+                        {
+                            <div class="hm-disc-wrap">
+                                <div class="hm-disc-head">
+                                    <h2>@(L.IsFilipino ? "Subjects na inaral ng friends mo recently" : "Subjects your friends studied recently")</h2>
+                                    <div class="hm-disc-actions">
+                                        @if (_friendDiscovery.Count > 0)
+                                        {
+                                            <button type="button" class="hm-disc-viewall-btn" @onclick='() => OpenDiscoveryModal("friends")'>
+                                                View all (@_friendDiscovery.Count)
+                                            </button>
+                                        }
+                                        <a class="hm-disc-more" href="/profile">Find Friends →</a>
+                                    </div>
+                                </div>
+                                @if (_friendDiscovery.Count == 0)
+                                {
+                                    <div class="hm-disc-empty">
+                                        <span>
+                                            @(L.IsFilipino
+                                                ? "Wala pang public friend subjects sa ngayon. Mag-follow ng friends na naka-Public Library!"
+                                                : "Follow mutual friends with Public Libraries to discover subjects they studied recently.")
+                                        </span>
+                                        <a class="qz-btn ghost" href="/profile">@(L.IsFilipino ? "Hanap Kaibigan" : "Find Friends")</a>
                                     </div>
                                 }
                                 else
                                 {
-                                    <div class="hm-ring" style="--pct:@subj.Pct" title="@subj.Pct%">
-                                        <div class="hm-ring-inner"></div>
+                                    <div class="tc-wrap"
+                                         onmouseenter="window.taraCarousel && window.taraCarousel.update(this)"
+                                         onfocusin="window.taraCarousel && window.taraCarousel.update(this)">
+                                        <span class="tc-fade prev" aria-hidden="true"></span>
+                                        <button type="button" class="tc-nav prev" aria-label="Scroll left"
+                                                onclick="window.taraCarousel && window.taraCarousel.scroll(this, -1)">
+                                            <TaraIcon Name="chevron-left" Size="16" />
+                                        </button>
+                                        <div class="tc-track"
+                                             onscroll="window.taraCarousel && window.taraCarousel.update(this.closest('.tc-wrap'))">
+                                            @foreach (var d in _friendDiscovery)
+                                            {
+                                                var topicCount = d.Quizzes.Select(q => q.TopicName ?? "").Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                                                if (topicCount == 0 && d.QuizCount > 0) topicCount = d.QuizCount;
+                                                <button type="button"
+                                                        class="hm-disc-card"
+                                                        style="--spine-color:@d.SubjectColor"
+                                                        @onclick="() => _activeDiscovery = d">
+                                                    <div class="hm-disc-top">
+                                                        <span class="hm-disc-ico" aria-hidden="true">
+                                                            <TaraIcon Name="users" Size="18" />
+                                                        </span>
+                                                        <div style="min-width:0;flex:1;">
+                                                            <div class="hm-disc-title">@d.SubjectName</div>
+                                                            <div class="hm-disc-meta">@topicCount @(topicCount == 1 ? "topic" : "topics") · @d.QuestionCount Qs</div>
+                                                        </div>
+                                                    </div>
+                                                    <div class="hm-disc-owner">
+                                                        <span class="hm-disc-owner-left">
+                                                            <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="24" />
+                                                            <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
+                                                        </span>
+                                                        <span style="color:var(--tz-main);flex-shrink:0;">Play →</span>
+                                                    </div>
+                                                </button>
+                                            }
+                                        </div>
+                                        <button type="button" class="tc-nav next" aria-label="Scroll right"
+                                                onclick="window.taraCarousel && window.taraCarousel.scroll(this, 1)">
+                                            <TaraIcon Name="chevron-right" Size="16" />
+                                        </button>
+                                        <span class="tc-fade next" aria-hidden="true"></span>
                                     </div>
                                 }
                             </div>
-                        </a>
-                    }
-                </div>
-            }
+                        }
 
-            @if (_p.IsAuthenticated)
-            {
-                <div class="hm-disc-wrap">
-                    <div class="hm-disc-head">
-                        <h2>👥 @(L.IsFilipino ? "Subjects na inaral ng friends mo recently" : "Subjects your friends studied recently")</h2>
-                        <div class="hm-disc-actions">
-                            @if (_friendDiscovery.Count > 0)
+                        @* ===== 4. POPULAR SUBJECTS RECENTLY (REVISED PREVIEW CARDS) ===== *@
+                        <div class="hm-disc-wrap" style="margin-bottom:20px;">
+                            <div class="hm-disc-head">
+                                <h2>@(L.IsFilipino ? "Mga sikat na subjects kamakailan" : "Subjects popular recently")</h2>
+                                <div class="hm-disc-actions">
+                                    @if (_popularDiscovery.Count > 0)
+                                    {
+                                        <button type="button" class="hm-disc-viewall-btn" @onclick='() => OpenDiscoveryModal("popular")'>
+                                            View all (@_popularDiscovery.Count)
+                                        </button>
+                                    }
+                                    @if (_p.IsAuthenticated)
+                                    {
+                                        <a class="hm-disc-more" href="/leaderboard">Leaderboard →</a>
+                                    }
+                                </div>
+                            </div>
+                            @if (_popularDiscovery.Count == 0)
                             {
-                                <button type="button" class="hm-disc-viewall-btn" @onclick='() => OpenDiscoveryModal("friends")'>
-                                    @(L.IsFilipino ? $"View all ({_friendDiscovery.Count})" : $"View all ({_friendDiscovery.Count})")
-                                </button>
+                                <div class="hm-disc-empty">
+                                    <span>
+                                        @(L.IsFilipino
+                                            ? "Wala pang naka-publish na Public Libraries. I-open ang sa'yo sa Settings!"
+                                            : "No public libraries published yet. Turn on Public Library in Settings to share yours!")
+                                    </span>
+                                    @if (_p.IsAuthenticated)
+                                    {
+                                        <a class="qz-btn ghost" href="/settings">Settings</a>
+                                    }
+                                </div>
                             }
-                            <a class="hm-disc-more" href="/profile">Find Friends →</a>
-                        </div>
-                    </div>
-                    @if (_friendDiscovery.Count == 0)
-                    {
-                        <div class="hm-disc-empty">
-                            <span>
-                                @(L.IsFilipino
-                                    ? "Wala pang public friend subjects sa ngayon. Mag-follow ng friends na naka-Public Library!"
-                                    : "Follow mutual friends with Public Libraries to discover subjects they studied recently.")
-                            </span>
-                            <a class="qz-btn ghost" href="/profile">🔍 @(L.IsFilipino ? "Hanap Kaibigan" : "Find Friends")</a>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="tc-wrap"
-                             onmouseenter="window.taraCarousel && window.taraCarousel.update(this)"
-                             onfocusin="window.taraCarousel && window.taraCarousel.update(this)">
-                            <span class="tc-fade prev" aria-hidden="true"></span>
-                            <button type="button" class="tc-nav prev" aria-label="Scroll left"
-                                    onclick="window.taraCarousel && window.taraCarousel.scroll(this, -1)">
-                                <TaraIcon Name="chevron-left" Size="16" />
-                            </button>
-                            <div class="tc-track"
-                                 onscroll="window.taraCarousel && window.taraCarousel.update(this.closest('.tc-wrap'))">
-                                @foreach (var d in _friendDiscovery)
-                                {
-                                    <button type="button"
-                                            class="hm-disc-card"
-                                            style="--spine-color:@d.SubjectColor"
-                                            @onclick="() => _activeDiscovery = d">
-                                        <div>
-                                            <div class="hm-disc-title">@d.SubjectName</div>
-                                            <div class="hm-disc-meta">@d.QuizCount @(d.QuizCount == 1 ? "quiz" : "quizzes") · @d.QuestionCount Qs</div>
-                                        </div>
-                                        <div class="hm-disc-owner">
-                                            <span class="hm-disc-owner-left">
-                                                <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
-                                                <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
-                                            </span>
-                                            <span style="color:var(--tz-main);flex-shrink:0;">Play →</span>
-                                        </div>
+                            else
+                            {
+                                <div class="tc-wrap"
+                                     onmouseenter="window.taraCarousel && window.taraCarousel.update(this)"
+                                     onfocusin="window.taraCarousel && window.taraCarousel.update(this)">
+                                    <span class="tc-fade prev" aria-hidden="true"></span>
+                                    <button type="button" class="tc-nav prev" aria-label="Scroll left"
+                                            onclick="window.taraCarousel && window.taraCarousel.scroll(this, -1)">
+                                        <TaraIcon Name="chevron-left" Size="16" />
                                     </button>
-                                }
-                            </div>
-                            <button type="button" class="tc-nav next" aria-label="Scroll right"
-                                    onclick="window.taraCarousel && window.taraCarousel.scroll(this, 1)">
-                                <TaraIcon Name="chevron-right" Size="16" />
-                            </button>
-                            <span class="tc-fade next" aria-hidden="true"></span>
-                        </div>
-                    }
-                </div>
-            }
-
-            <div class="hm-disc-wrap">
-                <div class="hm-disc-head">
-                    <h2>🔥 @(L.IsFilipino ? "Mga sikat na subjects kamakailan" : "Subjects popular recently")</h2>
-                    <div class="hm-disc-actions">
-                        @if (_popularDiscovery.Count > 0)
-                        {
-                            <button type="button" class="hm-disc-viewall-btn" @onclick='() => OpenDiscoveryModal("popular")'>
-                                @(L.IsFilipino ? $"View all ({_popularDiscovery.Count})" : $"View all ({_popularDiscovery.Count})")
-                            </button>
-                        }
-                        @if (_p.IsAuthenticated)
-                        {
-                            <a class="hm-disc-more" href="/leaderboard">🏆 Leaderboard →</a>
-                        }
-                    </div>
-                </div>
-                @if (_popularDiscovery.Count == 0)
-                {
-                    <div class="hm-disc-empty">
-                        <span>
-                            @(L.IsFilipino
-                                ? "Wala pang naka-publish na Public Libraries. I-open ang sa'yo sa Settings!"
-                                : "No public libraries published yet. Turn on Public Library in Settings to share yours!")
-                        </span>
-                        @if (_p.IsAuthenticated)
-                        {
-                            <a class="qz-btn ghost" href="/settings">⚙️ Settings</a>
-                        }
-                    </div>
-                }
-                else
-                {
-                    <div class="tc-wrap"
-                         onmouseenter="window.taraCarousel && window.taraCarousel.update(this)"
-                         onfocusin="window.taraCarousel && window.taraCarousel.update(this)">
-                        <span class="tc-fade prev" aria-hidden="true"></span>
-                        <button type="button" class="tc-nav prev" aria-label="Scroll left"
-                                onclick="window.taraCarousel && window.taraCarousel.scroll(this, -1)">
-                            <TaraIcon Name="chevron-left" Size="16" />
-                        </button>
-                        <div class="tc-track"
-                             onscroll="window.taraCarousel && window.taraCarousel.update(this.closest('.tc-wrap'))">
-                            @foreach (var d in _popularDiscovery)
-                            {
-                                <button type="button"
-                                        class="hm-disc-card"
-                                        style="--spine-color:@d.SubjectColor"
-                                        @onclick="() => _activeDiscovery = d">
-                                    <div>
-                                        <div class="hm-disc-title">@d.SubjectName</div>
-                                        <div class="hm-disc-meta">
-                                            @d.QuizCount @(d.QuizCount == 1 ? "quiz" : "quizzes") · @d.QuestionCount Qs@(d.StudiedCount > 0 ? $" · 🔥 {d.StudiedCount} plays" : "")
-                                        </div>
+                                    <div class="tc-track"
+                                         onscroll="window.taraCarousel && window.taraCarousel.update(this.closest('.tc-wrap'))">
+                                        @foreach (var d in _popularDiscovery)
+                                        {
+                                            var topicCount = d.Quizzes.Select(q => q.TopicName ?? "").Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                                            if (topicCount == 0 && d.QuizCount > 0) topicCount = d.QuizCount;
+                                            <button type="button"
+                                                    class="hm-disc-card"
+                                                    style="--spine-color:@d.SubjectColor"
+                                                    @onclick="() => _activeDiscovery = d">
+                                                <div class="hm-disc-top">
+                                                    <span class="hm-disc-ico" aria-hidden="true">
+                                                        <TaraIcon Name="flame" Size="18" />
+                                                    </span>
+                                                    <div style="min-width:0;flex:1;">
+                                                        <div class="hm-disc-title">@d.SubjectName</div>
+                                                        <div class="hm-disc-meta">@topicCount @(topicCount == 1 ? "topic" : "topics") · @d.QuestionCount Qs@(d.StudiedCount > 0 ? $" · {d.StudiedCount} plays" : "")</div>
+                                                    </div>
+                                                </div>
+                                                <div class="hm-disc-owner">
+                                                    <span class="hm-disc-owner-left">
+                                                        <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="24" />
+                                                        <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
+                                                    </span>
+                                                    <span style="color:var(--tz-main);flex-shrink:0;">Browse →</span>
+                                                </div>
+                                            </button>
+                                        }
                                     </div>
-                                    <div class="hm-disc-owner">
-                                        <span class="hm-disc-owner-left">
-                                            <UserAvatarFrame Emoji="@d.OwnerAvatarEmoji" BgColor="@d.OwnerAvatarBg" FrameKey="@d.OwnerFrameKey" Size="26" />
-                                            <span class="hm-disc-owner-name">@d.OwnerDisplayName</span>
-                                        </span>
-                                        <span style="color:var(--tz-main);flex-shrink:0;">Browse →</span>
-                                    </div>
-                                </button>
+                                    <button type="button" class="tc-nav next" aria-label="Scroll right"
+                                            onclick="window.taraCarousel && window.taraCarousel.scroll(this, 1)">
+                                        <TaraIcon Name="chevron-right" Size="16" />
+                                    </button>
+                                    <span class="tc-fade next" aria-hidden="true"></span>
+                                </div>
                             }
                         </div>
-                        <button type="button" class="tc-nav next" aria-label="Scroll right"
-                                onclick="window.taraCarousel && window.taraCarousel.scroll(this, 1)">
-                            <TaraIcon Name="chevron-right" Size="16" />
-                        </button>
-                        <span class="tc-fade next" aria-hidden="true"></span>
-                    </div>
-                }
+                    </BelowHeroContent>
+                </HomeAiChat>
             </div>
-        </section>
 
-        <aside class="tz-panel">
-            @* Exam Mode Widget *@
-            <div class="tz-box tz-exam">
-                <small class="tz-exam-kicker">EXAM MODE</small>
-                @if (_examPlans.Count > 0)
+            @* ===== RIGHT RAIL — EXACT PREVIEW CARDS + LEITNER MASTERY ===== *@
+            <aside class="hm-rail">
+                @* 1. Daily Goal Circular Ring Card *@
+                @if (_p.IsAuthenticated && _dailyGoal is not null)
                 {
-                    var nextPendingPlan = _examPlans.FirstOrDefault(p => !IsPlanFinished(p));
-                    var finishedPlansCount = _examPlans.Count(p => IsPlanFinished(p));
+                    var gR = 29.75;
+                    var gCirc = 2.0 * Math.PI * gR;
+                    var gPct = Math.Clamp(_dailyGoal.ProgressPct, 0, 100);
+                    var gOff = gCirc - (gPct / 100.0) * gCirc;
+                    var gLeft = Math.Max(0, _dailyGoal.Target - _dailyGoal.CompletedToday);
+                    <section class="hm-rcard goal-row">
+                        <div class="hm-ring-svg" style="width:68px;height:68px;">
+                            <svg width="68" height="68" viewBox="0 0 68 68">
+                                <circle cx="34" cy="34" r="29.75" fill="none" stroke="var(--tz-surface-2)" stroke-width="6.5" />
+                                <circle cx="34" cy="34" r="29.75" fill="none" stroke="var(--tz-ok)" stroke-width="6.5" stroke-linecap="round"
+                                        stroke-dasharray="@gCirc.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)"
+                                        stroke-dashoffset="@gOff.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)" />
+                            </svg>
+                            <span class="hm-ring-val" style="font-size:0.78rem;">@_dailyGoal.CompletedToday/@_dailyGoal.Target</span>
+                        </div>
+                        <div style="min-width:0;flex:1;">
+                            <p class="hm-rcard-kicker">Daily Goal</p>
+                            <h2 class="hm-rcard-big">
+                                @(_dailyGoal.IsReached ? "Goal complete today!" : $"{gLeft} left today!")
+                            </h2>
+                            <p class="hm-rcard-sub">
+                                @_dailyGoal.CompletedToday / @_dailyGoal.Target done —
+                                <a href="/settings" style="color:var(--tz-main);font-weight:700;text-decoration:none;">Target →</a>
+                            </p>
+                        </div>
+                    </section>
+                }
 
-                    if (nextPendingPlan != null)
+                @* 2. Level & XP Card (Preview Style) *@
+                <section class="hm-rcard">
+                    <div class="hm-rcard-head">
+                        <h2 class="hm-rcard-title">
+                            <span style="color:var(--tz-main);display:inline-flex;"><TaraIcon Name="target" Size="16" /></span>
+                            <span>Level @(_progress?.Level ?? 1)</span>
+                        </h2>
+                        <span class="hm-pill-badge">@(_progress?.RankTitle ?? "Learner")</span>
+                    </div>
+                    <div class="hm-xp-track">
+                        <div class="hm-xp-fill" style="width:@(_progress?.LevelProgressPct ?? 0)%;"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.76rem;color:var(--tz-muted);">
+                        <span class="tz-num">@(_progress?.CurrentLevelXp ?? 0) / @(_progress?.XpForNextLevel ?? 100) XP (@(_progress?.TotalXp ?? 0) total)</span>
+                        <a href="/profile?tab=stats" style="color:var(--tz-main);font-weight:800;text-decoration:none;white-space:nowrap;">Stats →</a>
+                    </div>
+                </section>
+
+                @* 3. Next Exam Card (Preview Style — replaces old dark box!) *@
+                <section class="hm-rcard">
+                    @{
+                        var nextPendingPlan = _examPlans.FirstOrDefault(p => !IsPlanFinished(p));
+                        var finishedPlansCount = _examPlans.Count(p => IsPlanFinished(p));
+                    }
+                    <div class="hm-rcard-head">
+                        <h2 class="hm-rcard-title">
+                            <span style="color:var(--tz-ai);display:inline-flex;">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
+                            </span>
+                            <span>Next Exam</span>
+                        </h2>
+                        @if (nextPendingPlan is not null)
+                        {
+                            var badgeCls = nextPendingPlan.DaysRemaining <= 1 ? "urgent" : "violet";
+                            var badgeTxt = nextPendingPlan.DaysRemaining == 0 ? "Today" : (nextPendingPlan.DaysRemaining == 1 ? "Tomorrow" : $"{nextPendingPlan.DaysRemaining} days");
+                            <span class="hm-pill-badge @badgeCls">@badgeTxt</span>
+                        }
+                        else if (_examPlans.Count > 0)
+                        {
+                            <span class="hm-pill-badge ok">All reviewed</span>
+                        }
+                    </div>
+
+                    @if (nextPendingPlan is not null)
                     {
-                        @if (nextPendingPlan.DaysRemaining == 0)
-                        {
-                            <span class="tz-exam-urgent">🔥 Exam is today!</span>
-                        }
-                        else if (nextPendingPlan.DaysRemaining == 1)
-                        {
-                            <span class="tz-exam-urgent">🚨 Exam is tomorrow!</span>
-                        }
-                        else
-                        {
-                            <span class="tz-exam-tag-countdown">⏳ Exam in @nextPendingPlan.DaysRemaining days!</span>
-                        }
-
-                        <h3 style="margin:4px 0 2px; font-weight: 800; font-size: 1.15rem; color: #ffffff;">
-                            @(nextPendingPlan.SubjectName ?? L["library.nosubject"])
-                        </h3>
-
-                        <a class="tz-exam-cta-btn" href="/review?subjectId=@nextPendingPlan.SubjectId">
-                            Review Subject ➔
-                        </a>
-                        <button type="button" class="tz-exam-manage-btn" @onclick="OpenExamModal">
+                        <p class="hm-rcard-big" style="font-size:0.95rem;">@(nextPendingPlan.SubjectName ?? L["library.nosubject"])</p>
+                        <p class="hm-rcard-sub">Stay on track and keep your streak warm before exam day.</p>
+                        <a class="hm-btn-notes" style="width:100%;" href="/review?subjectId=@nextPendingPlan.SubjectId">Open Exam Reviewer</a>
+                        <button type="button" class="hm-exam-manage" @onclick="OpenExamModal">
                             Manage schedule (@(finishedPlansCount > 0 ? $"{finishedPlansCount}/{_examPlans.Count} finished" : $"{_examPlans.Count} scheduled"))
                         </button>
                     }
-                    else
+                    else if (_examPlans.Count > 0)
                     {
                         var nearest = _examPlans[0];
-                        <span class="tz-exam-done-tag">✓ All scheduled reviewed!</span>
-                        <h3 style="margin:4px 0 2px; font-weight: 800; font-size: 1.15rem; color: #ffffff;">
-                            @(nearest.SubjectName ?? L["library.nosubject"])
-                        </h3>
-                        <a class="tz-exam-cta-btn" href="/review?subjectId=@nearest.SubjectId">
-                            Review Again ➔
-                        </a>
-                        <button type="button" class="tz-exam-manage-btn" @onclick="OpenExamModal">
-                            Manage schedule (@_examPlans.Count scheduled)
-                        </button>
+                        <p class="hm-rcard-big" style="font-size:0.95rem;">@(nearest.SubjectName ?? L["library.nosubject"])</p>
+                        <p class="hm-rcard-sub">Every scheduled subject has been reviewed!</p>
+                        <a class="hm-btn-notes" style="width:100%;" href="/review?subjectId=@nearest.SubjectId">Review Again</a>
+                        <button type="button" class="hm-exam-manage" @onclick="OpenExamModal">Manage schedule (@_examPlans.Count scheduled)</button>
                     }
-                }
-                else
-                {
-                    <h3 style="margin:4px 0 2px; font-weight: 800; color: #ffffff;">When is your exam?</h3>
-                    <p style="font-size: 0.85rem; color: #e2e8f0; margin: 0 0 6px 0;">Set target dates to prioritize your review.</p>
-                    <button type="button" class="tz-exam-cta-btn" @onclick="OpenExamModal">
-                        Set exam date
-                    </button>
-                    <button type="button" class="tz-exam-manage-btn" @onclick="OpenExamModal">
-                        Manage schedule (0 scheduled)
-                    </button>
-                }
-            </div>
-
-            <div class="tz-box">
-                @if (_progress is not null)
-                {
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-                        <h3 style="margin:0;">Level @_progress.Level</h3>
-                        <span class="hm-rank-pill" style="font-size:0.78rem;font-weight:800;padding:3px 9px;border-radius:99px;background:var(--tz-mint-soft);color:var(--tz-main);border:1px solid var(--tz-line-strong);">
-                            @_progress.RankTitle
-                        </span>
-                    </div>
-                    <progress value="@_progress.CurrentLevelXp" max="@_progress.XpForNextLevel"></progress>
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;">
-                        <small>@_progress.CurrentLevelXp / @_progress.XpForNextLevel XP (@_progress.TotalXp total)</small>
-                        <a href="/profile?tab=stats" style="font-size:0.78rem;font-weight:800;color:var(--tz-main);text-decoration:none;">
-                            Stats →
-                        </a>
-                    </div>
-                }
-                else
-                {
-                    <h3>@L["home.level"]</h3>
-                    <progress value="0" max="100"></progress>
-                    <small>@L["home.xp"]</small>
-                }
-            </div>
-
-            @* Daily Study Goal Widget *@
-            @if (_p.IsAuthenticated && _dailyGoal is not null)
-            {
-                <div class="tz-box">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                        <h3 style="margin:0;display:inline-flex;align-items:center;gap:6px;"><TaraIcon Name="target" Size="16" /> Daily Study Goal</h3>
-                        <span style="font-size:0.78rem;font-weight:800;padding:3px 9px;border-radius:99px;background:@(_dailyGoal.IsReached ? "rgba(227,179,65,0.16)" : "rgba(47,129,247,0.14)");color:@(_dailyGoal.IsReached ? "#E3B341" : "var(--tz-main)");border:1px solid @(_dailyGoal.IsReached ? "rgba(227,179,65,0.34)" : "rgba(47,129,247,0.32)");">
-                            @_dailyGoal.CompletedToday / @_dailyGoal.Target
-                        </span>
-                    </div>
-                    <div class="hm-goal-bar">
-                        <div class="hm-goal-fill @(_dailyGoal.IsReached ? "done" : "")" style="width:@(_dailyGoal.ProgressPct)%"></div>
-                    </div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                        <small style="margin:0;">
-                            @(_dailyGoal.IsReached
-                                ? (L.IsFilipino ? "🔥 Naabot na ang goal today!" : "🔥 Daily goal reached!")
-                                : (L.IsFilipino ? $"May {Math.Max(0, _dailyGoal.Target - _dailyGoal.CompletedToday)} pa para maabot ang goal." : $"{Math.Max(0, _dailyGoal.Target - _dailyGoal.CompletedToday)} left to reach today's goal."))
-                        </small>
-                        <a href="/settings" style="font-size:0.78rem;font-weight:800;color:var(--tz-main);text-decoration:none;white-space:nowrap;">
-                            @(L.IsFilipino ? "Baguhin →" : "Target →")
-                        </a>
-                    </div>
-                </div>
-            }
-
-            @* Leitner Box 1-5 Mastery Breakdown *@
-            @if (_leitner is not null && _leitner.TotalCount > 0)
-            {
-                <div class="tz-box">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                        <h3 style="margin:0;display:inline-flex;align-items:center;gap:6px;"><TaraIcon Name="layers" Size="16" /> Leitner Mastery</h3>
-                        <a href="/review" style="font-size:0.78rem;font-weight:800;color:var(--tz-main);text-decoration:none;">
-                            Review →
-                        </a>
-                    </div>
-                    <div class="hm-leitner-bar" role="img" aria-label="Leitner mastery summary">
-                        @if (_leitner.NewCount > 0)
-                        {
-                            <div class="hm-leitner-seg" style="width:@((_leitner.NewCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#cbd5e1;" title="New: @_leitner.NewCount"></div>
-                        }
-                        @if (_leitner.LearningCount > 0)
-                        {
-                            <div class="hm-leitner-seg" style="width:@((_leitner.LearningCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#f97316;" title="Learning (Box 1–4): @_leitner.LearningCount"></div>
-                        }
-                        @if (_leitner.MasteredCount > 0)
-                        {
-                            <div class="hm-leitner-seg" style="width:@((_leitner.MasteredCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#10b981;" title="Mastered (Box 5): @_leitner.MasteredCount"></div>
-                        }
-                    </div>
-                    <div class="hm-leitner-legend">
-                        <span class="hm-leitner-tag">🆕 @_leitner.NewCount</span>
-                        <span class="hm-leitner-tag learn">📚 B1–4: @_leitner.LearningCount</span>
-                        <span class="hm-leitner-tag master">🏆 B5: @_leitner.MasteredCount</span>
-                    </div>
-                </div>
-            }
-
-            @* Weak Topics Widget (max 2 cards + View All Modal + 10-Q MC AI Drill) *@
-            <div class="tz-box">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
-                    <h3 style="margin:0;">@L["home.weak"]</h3>
-                    @if (_aiQuotaLoaded)
+                    else
                     {
-                        <span class="hm-ai-left" title="@(L.IsFilipino ? "Natitirang AI drill ngayon" : "Remaining AI calls today")">✨ @_aiRemaining left</span>
+                        <p class="hm-rcard-big" style="font-size:0.95rem;">When is your exam?</p>
+                        <p class="hm-rcard-sub">Set target dates to prioritize your daily review queue.</p>
+                        <button type="button" class="hm-btn-notes" style="width:100%;" @onclick="OpenExamModal">Set exam date</button>
                     }
-                </div>
-                @if (!string.IsNullOrEmpty(_weakAiError))
+                </section>
+
+                @* 4. Leitner Mastery Card (Added in exact preview card style!) *@
+                @if (_leitner is not null && _leitner.TotalCount > 0)
                 {
-                    <div class="hm-weak-err" role="alert">@_weakAiError</div>
+                    <section class="hm-rcard">
+                        <div class="hm-rcard-head">
+                            <h2 class="hm-rcard-title">
+                                <span style="color:var(--tz-main);display:inline-flex;"><TaraIcon Name="layers" Size="16" /></span>
+                                <span>Leitner Mastery</span>
+                            </h2>
+                            <a href="/review" style="font-size:0.76rem;font-weight:800;color:var(--tz-main);text-decoration:none;">Review →</a>
+                        </div>
+                        <div class="hm-leitner-bar" role="img" aria-label="Leitner mastery summary">
+                            @if (_leitner.NewCount > 0)
+                            {
+                                <div class="hm-leitner-seg" style="width:@((_leitner.NewCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:var(--tz-muted);" title="New: @_leitner.NewCount"></div>
+                            }
+                            @if (_leitner.LearningCount > 0)
+                            {
+                                <div class="hm-leitner-seg" style="width:@((_leitner.LearningCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#F97316;" title="Learning (Box 1–4): @_leitner.LearningCount"></div>
+                            }
+                            @if (_leitner.MasteredCount > 0)
+                            {
+                                <div class="hm-leitner-seg" style="width:@((_leitner.MasteredCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:var(--tz-ok);" title="Mastered (Box 5): @_leitner.MasteredCount"></div>
+                            }
+                        </div>
+                        <div class="hm-leitner-grid">
+                            <div class="hm-leitner-box">
+                                <small>New</small>
+                                <b>@_leitner.NewCount</b>
+                            </div>
+                            <div class="hm-leitner-box learn">
+                                <small>Box 1–4</small>
+                                <b>@_leitner.LearningCount</b>
+                            </div>
+                            <div class="hm-leitner-box master">
+                                <small>Box 5</small>
+                                <b>@_leitner.MasteredCount</b>
+                            </div>
+                        </div>
+                    </section>
                 }
-                @if (_weakTopics.Count == 0)
-                {
-                    <small>@L["home.weak.d"]</small>
-                }
-                else
-                {
-                    <div class="tz-weak-list">
+
+                @* 5. Needs a Quick Boost / Weak Topics (Exact Preview Rows) *@
+                <section class="hm-rcard">
+                    <div class="hm-rcard-head">
+                        <h2 class="hm-rcard-title">Needs a Quick Boost</h2>
+                        @if (_aiQuotaLoaded)
+                        {
+                            <span class="hm-pill-badge warn">@_aiRemaining left</span>
+                        }
+                    </div>
+                    @if (!string.IsNullOrEmpty(_weakAiError))
+                    {
+                        <div class="hm-weak-err" role="alert">@_weakAiError</div>
+                    }
+                    @if (_weakTopics.Count == 0)
+                    {
+                        <p class="hm-rcard-sub">@L["home.weak.d"]</p>
+                    }
+                    else
+                    {
                         @foreach (var wt in _weakTopics.Take(2))
                         {
                             var practiceHref = wt.SampleQuizId.HasValue
                                 ? $"/play/{wt.SampleQuizId.Value}"
                                 : (wt.SubjectId.HasValue ? $"/review?subjectId={wt.SubjectId.Value}" : "/review");
-                            <div class="tz-weak-item">
-                                <div class="tz-weak-top">
-                                    <span class="tz-weak-topic">@wt.TopicName</span>
-                                    <div class="tz-weak-subj-row">
-                                        <span class="tz-weak-dot" style="background:@wt.SubjectColor"></span>
-                                        <span class="tz-weak-subj">@wt.SubjectName</span>
-                                    </div>
+                            var accColor = wt.AccuracyPct < 50 ? "#F85149" : "var(--tz-warn)";
+                            <div class="hm-weak-row">
+                                <div class="hm-weak-info">
+                                    <p class="hm-weak-name">@wt.TopicName</p>
+                                    <p class="hm-weak-meta" style="color:@accColor;">@wt.AccuracyPct% · @wt.SubjectName</p>
                                 </div>
-                                <div class="tz-weak-row">
-                                    <div class="tz-weak-bar-wrap">
-                                        <div class="tz-weak-bar-fill" style="width:@wt.AccuracyPct%"></div>
-                                    </div>
-                                    <span class="tz-weak-acc">@wt.AccuracyPct%</span>
-                                    <a class="tz-weak-btn" href="@practiceHref">@L["home.weak.practice"]</a>
+                                <div class="hm-weak-acts">
+                                    <a class="hm-weak-fix" href="@practiceHref">Fix it</a>
                                     <button type="button"
-                                            class="tz-weak-ai-btn"
+                                            class="hm-weak-fix ai"
                                             disabled="@IsGeneratingWeakAi"
-                                            title="@(L.IsFilipino ? "Gumawa ng 10-item Multiple Choice AI quiz sa topic na ito" : "Generate a focused 10-question Multiple Choice AI drill")"
+                                            title="Generate 10-question MC AI drill"
                                             @onclick="() => PracticeWeakWithAiAsync(wt)">
-                                        @(_generatingWeakTopicId == wt.TopicId ? "⏳" : "✨ AI")
+                                        @(_generatingWeakTopicId == wt.TopicId ? "..." : "AI")
                                     </button>
                                 </div>
                             </div>
                         }
-                    </div>
 
-                    @if (_weakTopics.Count > 2)
-                    {
-                        <button type="button" class="hm-weak-viewall" @onclick="OpenWeakModal">
-                            @(L.IsFilipino ? $"Tingnan lahat ng {_weakTopics.Count} weak topics →" : $"View all {_weakTopics.Count} weak topics →")
-                        </button>
+                        @if (_weakTopics.Count > 2)
+                        {
+                            <button type="button" class="hm-weak-viewall" @onclick="OpenWeakModal">
+                                View all @_weakTopics.Count weak topics →
+                            </button>
+                        }
                     }
-                }
-            </div>
-        </aside>
+                </section>
+            </aside>
+        </div>
     </div>
 }
 
@@ -1431,7 +1831,7 @@
             })
             .OrderByDescending(s => s.LatestQuizId)
             .ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Take(3)
+            .Take(4)
             .ToList();
     }
 

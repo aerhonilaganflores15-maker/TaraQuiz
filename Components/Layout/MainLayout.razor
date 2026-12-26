@@ -6,9 +6,12 @@
     <aside class="tz-side" aria-label="Primary navigation">
         <a class="tz-logo" href="home">
             <span class="tz-logo-mark" aria-hidden="true">
-                <TaraOwlMascot Pose="wave" Anim="none" Size="28" />
+                <TaraOwlMascot Pose="wave" Anim="none" Size="34" />
             </span>
-            <span><b style="color:var(--tz-ink);">Tara</b><span>Quiz</span></span>
+            <span class="tz-logo-stack">
+                <b class="tz-logo-title">TaraQuiz</b>
+                <small class="tz-logo-sub">Study with TaraOwl</small>
+            </span>
         </a>
 
         <nav class="tz-nav">
@@ -57,7 +60,7 @@
 
         @if (!string.IsNullOrWhiteSpace(_p.UserId))
         {
-            <div class="tz-side-hide-mobile">
+            <div class="tz-side-hide-mobile tz-side-tree-slot">
                 <SidebarSubjectTree @rendermode="InteractiveServer"
                                     UserId="@_p.UserId"
                                     IsFilipino="@L.IsFilipino" />
@@ -97,16 +100,6 @@
                 <TaraIcon Name="swords" Size="15" />
                 <span>@L["layout.duelroom"].Replace("⚔️", "").Trim()</span>
             </a>
-            <button type="button"
-                    class="tz-pill tz-theme-toggle"
-                    title="Toggle Light / Dark mode"
-                    aria-label="Toggle Light / Dark mode"
-                    onclick="var m = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; if (window.tqTheme) window.tqTheme.set(m);">
-                <span class="tz-ico-light"><TaraIcon Name="moon" Size="15" /></span>
-                <span class="tz-ico-dark"><TaraIcon Name="sun" Size="15" /></span>
-                <span class="tz-theme-lbl-light tz-side-hide-mobile">Dark</span>
-                <span class="tz-theme-lbl-dark tz-side-hide-mobile">Light</span>
-            </button>
 
             @if (_p.IsAuthenticated)
             {
@@ -232,6 +225,5 @@
         }
     }
 
-    private string StreakTextOnly =>
-        L.Format("layout.streak", _p.StreakDays).Replace("🔥", "").Trim();
+    private string StreakTextOnly => $"{_p.StreakDays}d";
 }

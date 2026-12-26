@@ -71,7 +71,6 @@ body {
   color: var(--tz-ink) !important;
   text-decoration: none !important;
 }
-.tz-logo span { color: var(--tz-accent); }
 
 .tz-nav {
   display: flex;

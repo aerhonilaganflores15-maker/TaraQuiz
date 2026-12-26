@@ -665,8 +665,8 @@ html[data-theme="dark"] .cp-hint {
 
 /* Calm matte shell chrome (no glow) */
 html[data-theme="dark"] .tz-side {
-  background: #181A19 !important;
-  border-right: 1px solid #282C2B !important;
+  background: var(--tz-side) !important;
+  border-right: 1px solid var(--tz-line) !important;
   box-shadow: none !important;
 }
 
@@ -978,10 +978,10 @@ html[data-theme="dark"] .tz-shell {
 }
 
 html[data-theme="dark"] .tz-side {
-  background: #181A19 !important;
+  background: var(--tz-side) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-right: 1px solid #282C2B !important;
+  border-right: 1px solid var(--tz-line) !important;
   box-shadow: none !important;
 }
 
@@ -1454,4 +1454,41 @@ html[data-theme="dark"] .rv-meta {
 html[data-theme="dark"] .rv-modal-card:not(.reader) .rv-reader-top {
   background: transparent !important;
   border-bottom: 0 !important;
+}
+/* Exact preview streak pill states (unlit gray / lit burning orange) */
+.tz-top .tz-pill.tz-streak-idle {
+  background: rgba(240, 243, 246, 0.85) !important;
+  border-color: var(--tz-line) !important;
+  color: var(--tz-muted) !important;
+}
+.tz-top .tz-pill.tz-streak-idle .tz-streak-flame svg {
+  fill: none !important;
+  stroke: var(--tz-muted) !important;
+}
+.tz-top .tz-pill.tz-streak-active {
+  background: rgba(249, 115, 22, 0.14) !important;
+  border-color: rgba(249, 115, 22, 0.36) !important;
+  color: #C2410C !important;
+}
+.tz-top .tz-pill.tz-streak-active .tz-streak-flame svg {
+  fill: #F97316 !important;
+  stroke: #F97316 !important;
+}
+html[data-theme="dark"] .tz-top .tz-pill.tz-streak-idle {
+  background: rgba(30, 36, 45, 0.84) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #8B949E !important;
+}
+html[data-theme="dark"] .tz-top .tz-pill.tz-streak-idle .tz-streak-flame svg {
+  fill: none !important;
+  stroke: #8B949E !important;
+}
+html[data-theme="dark"] .tz-top .tz-pill.tz-streak-active {
+  background: rgba(249, 115, 22, 0.18) !important;
+  border-color: rgba(251, 146, 60, 0.42) !important;
+  color: #FDBA74 !important;
+}
+html[data-theme="dark"] .tz-top .tz-pill.tz-streak-active .tz-streak-flame svg {
+  fill: #FB923C !important;
+  stroke: #FB923C !important;
 }

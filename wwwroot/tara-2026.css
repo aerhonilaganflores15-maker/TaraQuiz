@@ -108,7 +108,6 @@ html[data-theme="dark"] {
   color: var(--tq-ink);
   border-radius: 12px;
 }
-.tz-pill.tz-streak-btn { color: var(--tq-amber); }
 .tq-fab-face {
   background: var(--tq-surf);
   border: 1.5px solid var(--tq-line);
@@ -129,7 +128,6 @@ html[data-theme="dark"] {
 }
 
 /* ---------- 4. Home Magic Drop Hero Card ---------- */
-.tz-hero { display: none !important; }
 .hc-magic-card {
   background:
     radial-gradient(110% 140% at 98% -6%, color-mix(in srgb, var(--tq-blue) 14%, transparent) 0%, transparent 56%),
