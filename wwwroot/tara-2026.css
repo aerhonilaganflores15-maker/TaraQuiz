@@ -72,8 +72,8 @@ html[data-theme="dark"] {
 .hc-magic-cta {
   background: linear-gradient(180deg, color-mix(in srgb, var(--tq-blue) 92%, #fff), var(--tq-blue)) !important;
   color: #FFFFFF !important;
-  border: 1px solid var(--tq-blue-deep) !important;
-  box-shadow: 0 3.5px 0 var(--tq-blue-deep) !important;
+  border: 1px solid color-mix(in srgb, var(--tq-blue) 78%, #000) !important;
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--tq-blue) 68%, #000), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
   border-radius: 13px !important;
   font-weight: 800 !important;
   transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease !important;
@@ -107,6 +107,8 @@ html[data-theme="dark"] {
 .tz-nav a.active {
   background: var(--tz-main-soft);
   color: var(--tq-blue);
+  border: 1.5px solid color-mix(in srgb, var(--tq-blue) 28%, transparent);
+  box-shadow: none;
   font-weight: 800;
 }
 .tz-pill {
@@ -138,11 +140,11 @@ html[data-theme="dark"] {
 /* ---------- 4. Home Magic Drop Hero Card ---------- */
 .hc-magic-card {
   background:
-    radial-gradient(110% 150% at 98% -5%, color-mix(in srgb, var(--tq-blue) 12%, transparent) 0%, transparent 56%),
-    radial-gradient(100% 130% at 2% 105%, color-mix(in srgb, var(--tq-violet) 10%, transparent) 0%, transparent 54%),
+    radial-gradient(110% 150% at 98% -5%, color-mix(in srgb, var(--tq-blue) 14%, transparent) 0%, transparent 56%),
+    radial-gradient(100% 130% at 2% 105%, color-mix(in srgb, var(--tq-violet) 11%, transparent) 0%, transparent 54%),
     var(--tq-surf);
-  border: 1.5px solid var(--tq-line-soft);
-  box-shadow: 0 3px 0 var(--tq-line-soft), 0 1px 2px rgba(31, 35, 40, 0.04);
+  border: 1.5px solid var(--tq-line);
+  box-shadow: 0 5px 0 var(--tq-line-lip), 0 2px 6px rgba(0, 0, 0, 0.08);
   border-radius: 26px;
   padding: 22px 24px;
   display: flex; flex-direction: column; gap: 18px;

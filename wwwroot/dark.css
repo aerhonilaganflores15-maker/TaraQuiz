@@ -1033,13 +1033,12 @@ html[data-theme="dark"] .tz-nav a.active {
 }
 
 /* HD crisp readability on small text, muted text, sidebar tree & topbar pills */
-html[data-theme="dark"] .tz-shell small,
+html[data-theme="dark"] .tz-shell small:not(.tz-logo-sub),
 html[data-theme="dark"] .tz-shell p,
 html[data-theme="dark"] .tz-top-greet,
-html[data-theme="dark"] .tz-pill,
 html[data-theme="dark"] .tz-pill.tz-streak-idle,
 html[data-theme="dark"] .tz-tree-child {
-  color: #A1A9A6 !important;
+  color: var(--tz-muted) !important;
 }
 html[data-theme="dark"] .tz-tree-child:hover,
 html[data-theme="dark"] .tz-tree-child.active {
@@ -1184,11 +1183,6 @@ html[data-theme="dark"] .tz-top .tz-coins-pill {
   border-color: rgba(240, 179, 86, 0.30) !important;
 }
 
-html[data-theme="dark"] .tz-top .tz-streak-active {
-  background: rgba(232, 150, 79, 0.18) !important;
-  border-color: rgba(240, 156, 86, 0.32) !important;
-}
-
 /* Sticky calm pill toolbar inside Reviewer (raised half-gap, opaque enough to stop text bleed) */
 .rv-ed-toolbar {
   position: sticky !important;
@@ -1239,43 +1233,48 @@ html[data-theme="dark"] .tq-chat-top-right .qz-btn.ghost {
    Bottom Bar + Transparent Text Canvas + Gizmo-Level Reading Scale
    ===================================================================== */
 
-/* 1. Neutral Graphite Shell, Left Sidebar & Cards (Dark mode only) */
+/* 1. Modern Slate Midnight Shell, Left Sidebar & Cards (Exact Preview Match) */
 html[data-theme="dark"] .tz-shell,
 html[data-theme="dark"] .rv-modal-bg.fs,
 html[data-theme="dark"] .rv-modal-card.reader.fs,
 html[data-theme="dark"] .rv-reader-body {
-  background: #181818 !important;
+  background: var(--tz-bg) !important;
   background-image: none !important;
 }
 
 html[data-theme="dark"] .tz-side {
-  background: #161616 !important;
-  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: var(--tz-side) !important;
+  border-right: 1px solid var(--tz-line-soft) !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
 }
 
-html[data-theme="dark"] .tz-nav a { color: #B4B4B4 !important; }
+html[data-theme="dark"] .tz-logo-sub {
+  color: var(--tz-main) !important;
+}
+
+html[data-theme="dark"] .tz-nav a { color: var(--tz-ink-soft) !important; }
 html[data-theme="dark"] .tz-nav a:hover {
-  background: rgba(255, 255, 255, 0.06) !important;
-  color: #ECECEC !important;
+  background: var(--tz-surface-2) !important;
+  color: var(--tz-ink) !important;
 }
 html[data-theme="dark"] .tz-nav a.active {
-  background: rgba(255, 255, 255, 0.09) !important;
-  color: #FFFFFF !important;
+  background: rgba(47, 129, 247, 0.14) !important;
+  color: var(--tz-main) !important;
+  border: 1.5px solid color-mix(in srgb, var(--tz-main) 28%, transparent) !important;
   box-shadow: none !important;
 }
 
-html[data-theme="dark"] .tz-tree-child { color: #9E9E9E !important; }
+html[data-theme="dark"] .tz-tree-child { color: var(--tz-muted) !important; }
 html[data-theme="dark"] .tz-tree-child:hover,
 html[data-theme="dark"] .tz-tree-child.active,
 html[data-theme="dark"] .tz-tree-name,
-html[data-theme="dark"] .tz-side-label { color: #E8E8E8 !important; }
+html[data-theme="dark"] .tz-side-label { color: var(--tz-ink-soft) !important; }
 
 html[data-theme="dark"] .tz-exam {
-  background: #212121 !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  color: #E8E8E8 !important;
+  background: var(--tz-surface) !important;
+  border: 1.5px solid var(--tz-line-soft) !important;
+  color: var(--tz-ink) !important;
 }
 
 html[data-theme="dark"] .tz-top .tz-pill,
@@ -1283,11 +1282,12 @@ html[data-theme="dark"] .tz-top a.tz-pill,
 html[data-theme="dark"] .tz-top .tz-icon-btn,
 html[data-theme="dark"] .tz-top .tz-notif-btn,
 html[data-theme="dark"] .tz-top .tz-user summary {
-  background: rgba(33, 33, 33, 0.88) !important;
-  border: 1px solid rgba(255, 255, 255, 0.10) !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
-  box-shadow: none !important;
+  background: rgba(22, 27, 34, 0.86) !important;
+  border: 1.5px solid var(--tz-line-soft) !important;
+  color: var(--tz-ink) !important;
+  backdrop-filter: blur(14px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(145%) !important;
+  box-shadow: 0 3px 0 var(--tz-line-soft), 0 2px 6px rgba(0, 0, 0, 0.24) !important;
 }
 
 html[data-theme="dark"] .tq-code-block,
@@ -1457,7 +1457,7 @@ html[data-theme="dark"] .rv-takeaways {
 }
 
 /* Neutralize leftover teal-tinted muted text on Home/Library/etc. */
-html[data-theme="dark"] .tz-shell small,
+html[data-theme="dark"] .tz-shell small:not(.tz-logo-sub),
 html[data-theme="dark"] .tz-shell p,
 html[data-theme="dark"] .tz-top-greet,
 html[data-theme="dark"] .tz-pill.tz-streak-idle,
@@ -1467,7 +1467,7 @@ html[data-theme="dark"] .hm-sub,
 html[data-theme="dark"] .lb-row-meta,
 html[data-theme="dark"] .rv-sub,
 html[data-theme="dark"] .rv-meta {
-  color: #A6A6A6 !important;
+  color: var(--tz-muted) !important;
 }
 html[data-theme="dark"] .rv-modal-card:not(.reader) .rv-reader-top {
   background: transparent !important;
@@ -1502,11 +1502,11 @@ html[data-theme="dark"] .tz-top .tz-pill.tz-streak-idle .tz-streak-flame svg {
   stroke: #8B949E !important;
 }
 html[data-theme="dark"] .tz-top .tz-pill.tz-streak-active {
-  background: rgba(249, 115, 22, 0.18) !important;
-  border-color: rgba(251, 146, 60, 0.42) !important;
-  color: #FDBA74 !important;
+  background: rgba(227, 179, 65, 0.14) !important;
+  border-color: rgba(227, 179, 65, 0.34) !important;
+  color: #E3B341 !important;
 }
 html[data-theme="dark"] .tz-top .tz-pill.tz-streak-active .tz-streak-flame svg {
-  fill: #FB923C !important;
-  stroke: #FB923C !important;
+  fill: #E3B341 !important;
+  stroke: #E3B341 !important;
 }

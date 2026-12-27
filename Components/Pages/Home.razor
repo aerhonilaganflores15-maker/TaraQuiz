@@ -383,36 +383,6 @@
     .hm-pill-badge.urgent { background: rgba(207, 34, 46, 0.14); color: #F85149; }
     .hm-pill-badge.ok { background: var(--tz-ok-soft); color: var(--tz-ok); }
 
-    /* Leitner Segmented Bar + Tiles (preview style) */
-    .hm-leitner-bar {
-        display: flex;
-        height: 10px;
-        border-radius: 999px;
-        overflow: hidden;
-        background: var(--tz-surface-2);
-        border: 1px solid var(--tz-line);
-        gap: 1.5px;
-    }
-    .hm-leitner-seg { height: 100%; }
-    .hm-leitner-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
-    }
-    .hm-leitner-box {
-        padding: 8px 10px;
-        border-radius: 13px;
-        background: var(--tz-bg);
-        border: 1px solid var(--tz-line);
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-    }
-    .hm-leitner-box small { font-size: 0.68rem; font-weight: 700; color: var(--tz-muted); }
-    .hm-leitner-box b { font-family: "JetBrains Mono", monospace; font-size: 0.92rem; font-weight: 800; color: var(--tz-ink); }
-    .hm-leitner-box.learn b { color: #F97316; }
-    .hm-leitner-box.master b { color: var(--tz-ok); }
-
     /* Weak Topics (Preview "Needs a Quick Boost" nested rows) */
     .hm-weak-row {
         display: flex;
@@ -473,7 +443,7 @@
     .hm-exam-manage {
         border: 0;
         background: transparent;
-        padding: 2px 0 0;
+        padding: 4px 0 2px;
         font: inherit;
         font-size: 0.76rem;
         font-weight: 700;
@@ -1212,48 +1182,6 @@
                     }
                 </section>
 
-                @* 4. Leitner Mastery Card (Added in exact preview card style!) *@
-                @if (_leitner is not null && _leitner.TotalCount > 0)
-                {
-                    <section class="hm-rcard">
-                        <div class="hm-rcard-head">
-                            <h2 class="hm-rcard-title">
-                                <span style="color:var(--tz-main);display:inline-flex;"><TaraIcon Name="layers" Size="16" /></span>
-                                <span>Leitner Mastery</span>
-                            </h2>
-                            <a href="/review" style="font-size:0.76rem;font-weight:800;color:var(--tz-main);text-decoration:none;">Review →</a>
-                        </div>
-                        <div class="hm-leitner-bar" role="img" aria-label="Leitner mastery summary">
-                            @if (_leitner.NewCount > 0)
-                            {
-                                <div class="hm-leitner-seg" style="width:@((_leitner.NewCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:var(--tz-muted);" title="New: @_leitner.NewCount"></div>
-                            }
-                            @if (_leitner.LearningCount > 0)
-                            {
-                                <div class="hm-leitner-seg" style="width:@((_leitner.LearningCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:#F97316;" title="Learning (Box 1–4): @_leitner.LearningCount"></div>
-                            }
-                            @if (_leitner.MasteredCount > 0)
-                            {
-                                <div class="hm-leitner-seg" style="width:@((_leitner.MasteredCount * 100.0 / _leitner.TotalCount).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%;background:var(--tz-ok);" title="Mastered (Box 5): @_leitner.MasteredCount"></div>
-                            }
-                        </div>
-                        <div class="hm-leitner-grid">
-                            <div class="hm-leitner-box">
-                                <small>New</small>
-                                <b>@_leitner.NewCount</b>
-                            </div>
-                            <div class="hm-leitner-box learn">
-                                <small>Box 1–4</small>
-                                <b>@_leitner.LearningCount</b>
-                            </div>
-                            <div class="hm-leitner-box master">
-                                <small>Box 5</small>
-                                <b>@_leitner.MasteredCount</b>
-                            </div>
-                        </div>
-                    </section>
-                }
-
                 @* 5. Needs a Quick Boost / Weak Topics (Exact Preview Rows) *@
                 <section class="hm-rcard">
                     <div class="hm-rcard-head">
@@ -1575,7 +1503,6 @@
         SmartReviewSummary? SmartReview,
         ProgressSummary? Progress,
         DailyGoalSnapshot? DailyGoal = null,
-        LeitnerBreakdown? Leitner = null,
         List<DiscoverySubjectRow>? FriendDiscovery = null,
         List<DiscoverySubjectRow>? PopularDiscovery = null,
         List<SocialUserCard>? Friends = null);
@@ -1622,7 +1549,6 @@
     private SmartReviewSummary? _smartReview;
     private ProgressSummary? _progress;
     private DailyGoalSnapshot? _dailyGoal;
-    private LeitnerBreakdown? _leitner;
     private bool _showWeakModal;
     private bool _showExamModal;
     private bool _savingPlans;
@@ -1641,7 +1567,7 @@
             {
                 ApplicationState.PersistAsJson(PersistKey, new PersistedHomeState(
                     _p, _subjects, _weakTopics, _examPlans, _subjectStatuses, _smartReview, _progress,
-                    _dailyGoal, _leitner,
+                    _dailyGoal,
                     _friendDiscovery, _popularDiscovery, _friends));
             }
             return Task.CompletedTask;
@@ -1658,7 +1584,6 @@
             _smartReview = restored.SmartReview;
             _progress = restored.Progress;
             _dailyGoal = restored.DailyGoal;
-            _leitner = restored.Leitner;
             _friendDiscovery = restored.FriendDiscovery ?? new();
             _popularDiscovery = restored.PopularDiscovery ?? new();
             _ready = true;
@@ -1695,7 +1620,6 @@
         _subjectStatuses = await Quizzes.GetSmartReviewSubjectStatusesAsync(_p.UserId);
         _smartReview = await Quizzes.GetSmartReviewSummaryAsync(_p.UserId);
         _weakTopics = await Quizzes.GetWeakTopicsAsync(_p.UserId, 50);
-        _leitner = await Quizzes.GetLeitnerBreakdownAsync(_p.UserId);
 
         if (_p.IsAuthenticated)
         {

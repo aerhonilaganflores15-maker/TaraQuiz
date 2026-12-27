@@ -629,9 +629,10 @@ html[data-theme="dark"] .tz-cta-study:hover {
   box-shadow: 0 4.5px 0 var(--tz-main-deep), 0 10px 24px rgba(47, 129, 247, 0.32) !important;
 }
 html[data-theme="dark"] .tz-nav a.active {
-  background: rgba(47, 129, 247, 0.15) !important;
-  color: #79C0FF !important;
-  box-shadow: inset 3px 0 0 var(--tz-main) !important;
+  background: rgba(47, 129, 247, 0.14) !important;
+  color: var(--tz-main) !important;
+  border: 1.5px solid color-mix(in srgb, var(--tz-main) 28%, transparent) !important;
+  box-shadow: none !important;
 }
 .tz-aside, .tz-rail-r, .tz-grid > aside {
   padding-bottom: 92px;
