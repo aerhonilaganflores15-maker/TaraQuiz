@@ -261,7 +261,7 @@ html[data-theme="dark"] .da-choice.wrong {
 html[data-theme="dark"] .da-choice:hover:not(:disabled) {
   background: var(--tz-surface-2) !important;
 }
-html[data-theme="dark"] .da-timer-track { background: #24363C !important; }
+html[data-theme="dark"] .da-timer-track { background: var(--tz-surface-2) !important; }
 html[data-theme="dark"] .da-xp-pill,
 html[data-theme="dark"] .da-coin-pill {
   background: var(--tz-gold-soft) !important;
@@ -1002,7 +1002,7 @@ html[data-theme="dark"] .tz-nav a.active {
 
 /* HD crisp readability on small text, muted text, sidebar tree & topbar pills */
 html[data-theme="dark"] .tz-shell small:not(.tz-logo-sub),
-html[data-theme="dark"] .tz-shell p:not(.hm-rcard-big):not(.hm-weak-name):not(.hm-weak-meta):not(.hm-fr-name):not([style*="color"]),
+html[data-theme="dark"] .tz-shell p:where(:not(.hm-rcard-big):not(.hm-weak-name):not(.hm-weak-meta):not(.hm-fr-name):not(.hc-owl-msg):not([style*="color"])),
 html[data-theme="dark"] .tz-top-greet,
 html[data-theme="dark"] .tz-pill.tz-streak-idle,
 html[data-theme="dark"] .tz-tree-child {
@@ -1271,7 +1271,7 @@ html[data-theme="dark"] .tq-inline-code {
 }
 
 html[data-theme="dark"] .rv-reader-top {
-  background: #181818 !important;
+  background: var(--tz-surface) !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 
@@ -1431,7 +1431,7 @@ html[data-theme="dark"] .rv-takeaways {
 
 /* Neutralize leftover teal-tinted muted text on Home/Library/etc. */
 html[data-theme="dark"] .tz-shell small:not(.tz-logo-sub),
-html[data-theme="dark"] .tz-shell p:not(.hm-rcard-big):not(.hm-weak-name):not(.hm-weak-meta):not(.hm-fr-name):not([style*="color"]),
+html[data-theme="dark"] .tz-shell p:where(:not(.hm-rcard-big):not(.hm-weak-name):not(.hm-weak-meta):not(.hm-fr-name):not(.hc-owl-msg):not([style*="color"])),
 html[data-theme="dark"] .tz-top-greet,
 html[data-theme="dark"] .tz-pill.tz-streak-idle,
 html[data-theme="dark"] .tz-tree-count,
@@ -1517,5 +1517,28 @@ html[data-theme="dark"] .tz-shell .hc-user-bubble {
 html[data-theme="dark"] .tz-shell .hc-owl-msg strong,
 html[data-theme="dark"] .tz-shell .hc-owl-msg b,
 html[data-theme="dark"] .tz-shell .hc-md strong {
+  color: #FFFFFF !important;
+}
+/* Crisp bright white text for TaraOwl chat replies & user bubbles */
+html[data-theme="dark"] .hc-studio .hc-owl-msg,
+html[data-theme="dark"] .hc-studio .hc-owl-msg p,
+html[data-theme="dark"] .hc-studio .hc-owl-msg li,
+html[data-theme="dark"] .hc-studio .hc-owl-msg td,
+html[data-theme="dark"] .hc-studio .hc-md p,
+html[data-theme="dark"] .hc-studio .hc-md li,
+html[data-theme="dark"] .hc-studio .hc-md h4,
+html[data-theme="dark"] .hc-studio .hc-user-bubble,
+html[data-theme="dark"] .tz-shell .hc-owl-msg,
+html[data-theme="dark"] .tz-shell .hc-owl-msg p,
+html[data-theme="dark"] .tz-shell .hc-owl-msg li,
+html[data-theme="dark"] .tz-shell .hc-md p,
+html[data-theme="dark"] .tz-shell .hc-md li,
+html[data-theme="dark"] .tz-shell .hc-user-bubble {
+  color: #F0F6FC !important;
+}
+html[data-theme="dark"] .hc-studio .hc-owl-msg strong,
+html[data-theme="dark"] .hc-studio .hc-owl-msg b,
+html[data-theme="dark"] .tz-shell .hc-owl-msg strong,
+html[data-theme="dark"] .tz-shell .hc-owl-msg b {
   color: #FFFFFF !important;
 }

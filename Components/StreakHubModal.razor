@@ -372,7 +372,7 @@
     .shm-tutor-ask {
         display: flex; gap: 8px;
         padding: 5px; border-radius: 16px;
-        border: 1.5px solid #99f6e4; background: var(--tz-main-soft);
+        border: 1.5px solid color-mix(in srgb, var(--tz-main) 40%, transparent); background: var(--tz-main-soft);
     }
     .shm-tutor-ask input {
         flex: 1; border: 0; background: transparent; outline: none;
@@ -383,7 +383,7 @@
         background: var(--tz-main); color: #fff; font-family: inherit; font-weight: 800; font-size: 0.85rem;
         cursor: pointer; transition: transform 0.12s ease, background-color 0.12s ease;
     }
-    .shm-tutor-ask button:hover:not(:disabled) { transform: translateY(-1px); background: #0c5c56; }
+    .shm-tutor-ask button:hover:not(:disabled) { transform: translateY(-1px); background: var(--tz-main-deep); }
     .shm-tutor-ask button:active:not(:disabled) { transform: scale(0.97); }
 
     .shm-quick-sources { display: flex; flex-wrap: wrap; gap: 8px; }

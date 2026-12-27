@@ -34,17 +34,17 @@
 }
 
 html[data-theme="dark"] {
-  --tq-bg: #0D1117;
-  --tq-side: #0F141B;
-  --tq-surf: #161B22;
-  --tq-surf2: #1E242D;
-  --tq-line: #30363D;
-  --tq-line-soft: #232933;
-  --tq-line-lip: #232933;
+  --tq-bg: #111720;
+  --tq-side: #141B25;
+  --tq-surf: #1A222E;
+  --tq-surf2: #222B3A;
+  --tq-line: #313C4D;
+  --tq-line-soft: #252E3D;
+  --tq-line-lip: #252E3D;
   --tq-ink: #F0F6FC;
   --tq-ink-soft: #DCE3EA;
   --tq-muted: #8B949E;
-  --tz-line-soft: #232933;
+  --tz-line-soft: #252E3D;
   --tz-ink-soft: #DCE3EA;
   --tq-blue: #2F81F7;
   --tq-blue-deep: #1F6FEB;

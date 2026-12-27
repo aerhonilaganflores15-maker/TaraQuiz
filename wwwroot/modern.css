@@ -699,7 +699,7 @@ html[data-theme="dark"] .tz-box small {
 html[data-theme="dark"] .hm-goal-bar,
 html[data-theme="dark"] .hm-leitner-bar,
 html[data-theme="dark"] .tz-weak-bar-wrap {
-  background: #24363C !important;
+  background: var(--tz-surface-2) !important;
 }
 html[data-theme="dark"] .tz-box progress {
   accent-color: var(--tz-main);
