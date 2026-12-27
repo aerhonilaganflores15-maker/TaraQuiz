@@ -486,54 +486,25 @@ html[data-theme="dark"] .pq-clue-box,
 html[data-theme="dark"] .pq-timer-pill,
 html[data-theme="dark"] .pq-speed-pill,
 html[data-theme="dark"] .pq-sr-banner,
-html[data-theme="dark"] .pq-review-alert-box,
-html[data-theme="dark"] .rev-header-card,
-html[data-theme="dark"] .rev-card,
-html[data-theme="dark"] .rev-choice,
-html[data-theme="dark"] .rev-key,
-html[data-theme="dark"] .rev-chip,
-html[data-theme="dark"] .rev-action,
-html[data-theme="dark"] .rev-ghost,
-html[data-theme="dark"] .rev-ghost-btn,
-html[data-theme="dark"] .tz-shell a.rev-ghost,
-html[data-theme="dark"] .rev-back,
-html[data-theme="dark"] .tz-shell a.rev-back,
-html[data-theme="dark"] .rev-clue,
-html[data-theme="dark"] .rev-box-chip,
-html[data-theme="dark"] .rev-box-tag,
-html[data-theme="dark"] .rev-leitner-pill,
-html[data-theme="dark"] .rev-stat-pill,
-html[data-theme="dark"] .rev-practice-tag,
-html[data-theme="dark"] .rev-finished-pill {
+html[data-theme="dark"] .pq-review-alert-box {
   background: var(--tz-surface) !important;
   color: var(--tz-ink) !important;
   border-color: var(--tz-line-strong) !important;
 }
 html[data-theme="dark"] .pq-bar,
-html[data-theme="dark"] .pq-timer-bar,
-html[data-theme="dark"] .rev-leitner-bar,
-html[data-theme="dark"] .rev-progress-bar {
-  background: #24363C !important;
+html[data-theme="dark"] .pq-timer-bar {
+  background: var(--tz-surface-2) !important;
 }
 html[data-theme="dark"] .pq-opt:hover:not(:disabled),
-html[data-theme="dark"] .rev-choice:hover:not(:disabled),
 html[data-theme="dark"] .pq-action:hover:not(:disabled),
-html[data-theme="dark"] .rev-action:hover:not(:disabled),
 html[data-theme="dark"] .pq-mode-choice:hover,
-html[data-theme="dark"] .pq-smart-btn:hover,
-html[data-theme="dark"] .rev-chip:hover,
-html[data-theme="dark"] .rev-ghost:hover,
-html[data-theme="dark"] .rev-ghost-btn:hover {
+html[data-theme="dark"] .pq-smart-btn:hover {
   background: var(--tz-surface-2) !important;
   border-color: var(--tz-mint) !important;
 }
 html[data-theme="dark"] .pq-xp,
 html[data-theme="dark"] .pq-feedback.ok,
 html[data-theme="dark"] .pq-opt.correct,
-html[data-theme="dark"] .rev-choice.correct,
-html[data-theme="dark"] .rev-feedback.good,
-html[data-theme="dark"] .rev-status-badge.done,
-html[data-theme="dark"] .rev-leitner-pill.master,
 html[data-theme="dark"] .pq-fc-stat.got {
   background: var(--tz-ok-soft) !important;
   border-color: rgba(52, 211, 153, 0.35) !important;
@@ -541,26 +512,18 @@ html[data-theme="dark"] .pq-fc-stat.got {
 }
 html[data-theme="dark"] .pq-feedback.bad,
 html[data-theme="dark"] .pq-opt.incorrect,
-html[data-theme="dark"] .rev-choice.incorrect,
-html[data-theme="dark"] .rev-feedback.bad,
 html[data-theme="dark"] .pq-fc-stat.need,
-html[data-theme="dark"] .pq-text-input.wrong,
-html[data-theme="dark"] .rev-input.wrong {
+html[data-theme="dark"] .pq-text-input.wrong {
   background: var(--tz-danger-soft) !important;
   border-color: rgba(248, 113, 113, 0.35) !important;
   color: #FECACA !important;
 }
 html[data-theme="dark"] .pq-save-warn,
-html[data-theme="dark"] .rev-feedback.warn,
-html[data-theme="dark"] .rev-status-badge.due,
-html[data-theme="dark"] .rev-leitner-pill.learn,
 html[data-theme="dark"] .pq-timer-pill.warn {
   background: var(--tz-accent-soft) !important;
   border-color: rgba(245, 158, 86, 0.32) !important;
   color: #F6B27A !important;
 }
-html[data-theme="dark"] .rev-choice.selected,
-html[data-theme="dark"] .rev-chip.active,
 html[data-theme="dark"] .pq-modal-reason.selected {
   background: var(--tz-mint-soft) !important;
   border-color: var(--tz-mint) !important;
@@ -757,9 +720,9 @@ html[data-theme="dark"] .rv-ed-btn.on {
 
 html[data-theme="dark"] .tq-code-block,
 html[data-theme="dark"] .tq-inline-code {
-  background: #081311 !important;
-  color: #DCECE6 !important;
-  border-color: var(--tz-line-strong) !important;
+  background: var(--tz-surface-2) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line) !important;
 }
 
 html[data-theme="dark"] .tq-table td {
@@ -1034,11 +997,16 @@ html[data-theme="dark"] .tz-nav a.active {
 
 /* HD crisp readability on small text, muted text, sidebar tree & topbar pills */
 html[data-theme="dark"] .tz-shell small:not(.tz-logo-sub),
-html[data-theme="dark"] .tz-shell p,
+html[data-theme="dark"] .tz-shell p:not(.hm-rcard-big):not(.hm-weak-name):not(.hm-weak-meta):not(.hm-fr-name):not([style*="color"]),
 html[data-theme="dark"] .tz-top-greet,
 html[data-theme="dark"] .tz-pill.tz-streak-idle,
 html[data-theme="dark"] .tz-tree-child {
   color: var(--tz-muted) !important;
+}
+html[data-theme="dark"] .hm-rcard-big,
+html[data-theme="dark"] .hm-weak-name,
+html[data-theme="dark"] .hm-fr-name {
+  color: var(--tz-ink) !important;
 }
 html[data-theme="dark"] .tz-tree-child:hover,
 html[data-theme="dark"] .tz-tree-child.active {
@@ -1117,9 +1085,9 @@ html[data-theme="dark"] .tz-top {
 .tz-top .tz-icon-btn,
 .tz-top .tz-notif-btn,
 .tz-top .tz-user summary {
-  background: rgba(255, 255, 255, 0.88) !important;
-  backdrop-filter: blur(14px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
+  background: rgba(255, 255, 255, 0.54) !important;
+  backdrop-filter: blur(22px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
   border: 1.5px solid var(--tz-line-soft, #E6EBF1) !important;
   box-shadow: 0 3px 0 var(--tz-line-soft, #E6EBF1), 0 1px 2px rgba(31, 35, 40, 0.04) !important;
   transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease !important;
@@ -1139,9 +1107,9 @@ html[data-theme="dark"] .tz-top a.tz-pill,
 html[data-theme="dark"] .tz-top .tz-icon-btn,
 html[data-theme="dark"] .tz-top .tz-notif-btn,
 html[data-theme="dark"] .tz-top .tz-user summary {
-  background: rgba(22, 27, 34, 0.86) !important;
-  backdrop-filter: blur(14px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(150%) !important;
+  background: rgba(22, 27, 34, 0.54) !important;
+  backdrop-filter: blur(22px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
   border: 1.5px solid var(--tz-line-soft, #232933) !important;
   box-shadow: 0 3px 0 var(--tz-line-soft, #232933), 0 2px 6px rgba(0, 0, 0, 0.24) !important;
 }
@@ -1282,19 +1250,19 @@ html[data-theme="dark"] .tz-top a.tz-pill,
 html[data-theme="dark"] .tz-top .tz-icon-btn,
 html[data-theme="dark"] .tz-top .tz-notif-btn,
 html[data-theme="dark"] .tz-top .tz-user summary {
-  background: rgba(22, 27, 34, 0.86) !important;
-  border: 1.5px solid var(--tz-line-soft) !important;
+  background: rgba(22, 27, 34, 0.54) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.09) !important;
   color: var(--tz-ink) !important;
-  backdrop-filter: blur(14px) saturate(145%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(145%) !important;
+  backdrop-filter: blur(22px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
   box-shadow: 0 3px 0 var(--tz-line-soft), 0 2px 6px rgba(0, 0, 0, 0.24) !important;
 }
 
 html[data-theme="dark"] .tq-code-block,
 html[data-theme="dark"] .tq-inline-code {
-  background: #141414 !important;
-  color: #EFEFEF !important;
-  border-color: rgba(255, 255, 255, 0.10) !important;
+  background: var(--tz-surface-2) !important;
+  color: var(--tz-ink) !important;
+  border-color: var(--tz-line) !important;
 }
 
 html[data-theme="dark"] .rv-reader-top {
@@ -1458,7 +1426,7 @@ html[data-theme="dark"] .rv-takeaways {
 
 /* Neutralize leftover teal-tinted muted text on Home/Library/etc. */
 html[data-theme="dark"] .tz-shell small:not(.tz-logo-sub),
-html[data-theme="dark"] .tz-shell p,
+html[data-theme="dark"] .tz-shell p:not(.hm-rcard-big):not(.hm-weak-name):not(.hm-weak-meta):not(.hm-fr-name):not([style*="color"]),
 html[data-theme="dark"] .tz-top-greet,
 html[data-theme="dark"] .tz-pill.tz-streak-idle,
 html[data-theme="dark"] .tz-tree-count,
@@ -1474,8 +1442,28 @@ html[data-theme="dark"] .rv-modal-card:not(.reader) .rv-reader-top {
   border-bottom: 0 !important;
 }
 /* Exact preview streak pill states (unlit gray / lit burning orange) */
+.tz-top .tz-pill.tz-streak-btn,
+.tz-top .tz-pill.tz-streak-idle,
+.tz-top .tz-pill.tz-streak-active {
+  border-radius: 999px !important;
+  min-height: 29px !important;
+  height: 29px !important;
+  padding: 0 11px !important;
+  font-size: 0.78rem !important;
+  font-family: var(--tz-font-mono) !important;
+  font-weight: 800 !important;
+  gap: 5px !important;
+  border-width: 1px !important;
+  box-shadow: none !important;
+}
+.tz-top .tz-pill.tz-streak-btn:hover,
+.tz-top .tz-pill.tz-streak-idle:hover,
+.tz-top .tz-pill.tz-streak-active:hover {
+  transform: translateY(-1px) !important;
+  box-shadow: none !important;
+}
 .tz-top .tz-pill.tz-streak-idle {
-  background: rgba(240, 243, 246, 0.85) !important;
+  background: rgba(240, 243, 246, 0.72) !important;
   border-color: var(--tz-line) !important;
   color: var(--tz-muted) !important;
 }
@@ -1502,8 +1490,8 @@ html[data-theme="dark"] .tz-top .tz-pill.tz-streak-idle .tz-streak-flame svg {
   stroke: #8B949E !important;
 }
 html[data-theme="dark"] .tz-top .tz-pill.tz-streak-active {
-  background: rgba(227, 179, 65, 0.14) !important;
-  border-color: rgba(227, 179, 65, 0.34) !important;
+  background: rgba(227, 179, 65, 0.15) !important;
+  border-color: rgba(227, 179, 65, 0.32) !important;
   color: #E3B341 !important;
 }
 html[data-theme="dark"] .tz-top .tz-pill.tz-streak-active .tz-streak-flame svg {

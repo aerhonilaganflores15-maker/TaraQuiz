@@ -108,8 +108,6 @@ html[data-theme="dark"] {
 @media (prefers-reduced-motion: reduce) {
   .tz-owl-alive, .tz-dock-owl svg { animation: none !important; }
 }
-  --tz-shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.44);
-}
 
 /* ---------- Base Typography & Accessibility ---------- */
 html, body {

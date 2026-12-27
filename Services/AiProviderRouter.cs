@@ -913,6 +913,15 @@ public sealed class AiProviderRouter
             var firstNewline = t.IndexOf('\n');
             if (firstNewline >= 0) t = t[(firstNewline + 1)..];
             if (t.EndsWith("```")) t = t[..^3];
+            return t.Trim();
+        }
+        var fenceMatch = System.Text.RegularExpressions.Regex.Match(
+            t, @"```(?:json)?\s*\r?\n([\s\S]*?)```", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (fenceMatch.Success)
+        {
+            var inner = fenceMatch.Groups[1].Value.Trim();
+            if (inner.StartsWith('{') || inner.StartsWith('['))
+                return inner;
         }
         return t.Trim();
     }

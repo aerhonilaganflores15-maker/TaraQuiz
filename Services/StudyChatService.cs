@@ -365,7 +365,14 @@ public sealed class StudyChatService
             _session.PendingReviewerSubject = payload.PendingReviewerSubject;
             _session.PendingReviewerTitle = payload.PendingReviewerTitle;
             if (payload.Messages is not null)
+            {
+                foreach (var m in payload.Messages)
+                {
+                    if (string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase))
+                        m.Text = SanitizeAssistantReply(m.Text);
+                }
                 _session.Messages.AddRange(payload.Messages);
+            }
 
             _session.Notify();
             return true;
@@ -514,7 +521,8 @@ public sealed class StudyChatService
             const int recentTurnCap = 10;
             var history = priorMessages
                 .TakeLast(recentTurnCap)
-                .Select(m => new ChatTurn(m.Role, Clamp(m.Text, 420)))
+                .Select(m => new ChatTurn(m.Role, Clamp(m.Role == "assistant" ? SanitizeAssistantReply(m.Text) : m.Text, 420)))
+                .Where(h => !string.IsNullOrWhiteSpace(h.Content))
                 .ToList();
             var olderUserQuestions = priorMessages
                 .Take(Math.Max(0, priorMessages.Count - recentTurnCap))
@@ -571,8 +579,7 @@ public sealed class StudyChatService
                 return;
             }
 
-            ChatJson? parsed = null;
-            try { parsed = JsonSerializer.Deserialize<ChatJson>(res.Json, JsonOpts); } catch { }
+            var parsed = TryParseChatJson(res.Json);
 
             // On-demand 2nd pass: if AI asks for web search for an unfamiliar topic or new quiz/reviewer
             if (parsed is { NeedsWebSearch: true } && !webSearched && _webSearch.IsConfigured)
@@ -604,8 +611,7 @@ public sealed class StudyChatService
                         if (res2.Ok)
                         {
                             res = res2;
-                            parsed = null;
-                            try { parsed = JsonSerializer.Deserialize<ChatJson>(res2.Json, JsonOpts); } catch { }
+                            parsed = TryParseChatJson(res2.Json);
                         }
                     }
                 }
@@ -613,7 +619,10 @@ public sealed class StudyChatService
 
             if (parsed is null)
             {
-                var safeText = ContentSafetyFilter.CheckOutput(res.Json, lang);
+                var cleanedFallback = SanitizeAssistantReply(res.Json);
+                var safeText = string.IsNullOrWhiteSpace(cleanedFallback)
+                    ? Strings.Get("chat.err.ai", lang)
+                    : ContentSafetyFilter.CheckOutput(cleanedFallback, lang);
                 _session.Messages.Add(new StudyChatMessage
                 {
                     Role = "assistant",
@@ -625,7 +634,10 @@ public sealed class StudyChatService
                 return;
             }
 
-            var replyText = ContentSafetyFilter.CheckOutput(parsed.Reply, lang);
+            var cleanedReply = SanitizeAssistantReply(parsed.Reply);
+            var replyText = string.IsNullOrWhiteSpace(cleanedReply)
+                ? Strings.Get("chat.err.ai", lang)
+                : ContentSafetyFilter.CheckOutput(cleanedReply, lang);
             var intent = (parsed.Intent ?? "chat").ToLowerInvariant();
             var webSources = ToSourceRefs(webResult);
 
@@ -932,7 +944,7 @@ public sealed class StudyChatService
 
             Return STRICT JSON only:
             {
-              "reply": "string (Markdown allowed)",
+              "reply": "string (Markdown allowed; ONLY the student-facing answer - NEVER include JSON, intent, needsWebSearch, quizRequest, or reviewerRequest inside reply)",
               "intent": "chat" | "search_library" | "search_reviewers" | "ask_quiz_type" | "create_quiz" | "ask_reviewer_depth" | "create_reviewer" | "update_reviewer",
               "needsWebSearch": false,
               "searchQuery": "string",
@@ -1853,6 +1865,175 @@ public sealed class StudyChatService
         }
 
         return list.Take(5).ToList();
+    }
+
+    private static bool LooksLikeOwlEnvelope(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return false;
+        var hasIntent = s.Contains("\"intent\"", StringComparison.OrdinalIgnoreCase);
+        var hasOther =
+            s.Contains("\"needsWebSearch\"", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("\"quizRequest\"", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("\"reviewerRequest\"", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("\"matchedSubjects\"", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("\"matchedQuizIds\"", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("\"matchedReviewerIds\"", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("\"suggestedActions\"", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("\"reply\"", StringComparison.OrdinalIgnoreCase);
+        return hasIntent && hasOther;
+    }
+
+    private static string? TryExtractReplyString(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var t = raw.Trim();
+        if (t.StartsWith('{'))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(t);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                    doc.RootElement.TryGetProperty("reply", out var rp) &&
+                    rp.ValueKind == JsonValueKind.String)
+                    return rp.GetString();
+            }
+            catch { }
+        }
+        var first = t.IndexOf('{');
+        var last = t.LastIndexOf('}');
+        if (first >= 0 && last > first)
+        {
+            var slice = t[first..(last + 1)];
+            if (LooksLikeOwlEnvelope(slice))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(slice);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                        doc.RootElement.TryGetProperty("reply", out var rp) &&
+                        rp.ValueKind == JsonValueKind.String)
+                        return rp.GetString();
+                }
+                catch { }
+            }
+        }
+        var m = Regex.Match(t, @"""reply""\s*:\s*""((?:\\.|[^""\\])*)(?:""|$)", RegexOptions.Singleline);
+        if (m.Success)
+        {
+            var body = m.Groups[1].Value;
+            try { return JsonSerializer.Deserialize<string>("\"" + body + "\""); }
+            catch
+            {
+                return body
+                    .Replace("\\r\\n", "\n")
+                    .Replace("\\n", "\n")
+                    .Replace("\\t", "\t")
+                    .Replace("\\\"", "\"")
+                    .Replace("\\\\", "\\");
+            }
+        }
+        return null;
+    }
+
+    private static ChatJson? TryParseChatJson(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var t = raw.Trim();
+        try
+        {
+            var direct = JsonSerializer.Deserialize<ChatJson>(t, JsonOpts);
+            if (direct is not null && (direct.Reply is not null || direct.Intent is not null))
+                return direct;
+        }
+        catch { }
+        var fence = Regex.Match(t, @"```(?:json)?\s*\r?\n([\s\S]*?)```", RegexOptions.IgnoreCase);
+        if (fence.Success)
+        {
+            try
+            {
+                var fromFence = JsonSerializer.Deserialize<ChatJson>(fence.Groups[1].Value.Trim(), JsonOpts);
+                if (fromFence is not null && (fromFence.Reply is not null || fromFence.Intent is not null))
+                    return fromFence;
+            }
+            catch { }
+        }
+        var first = t.IndexOf('{');
+        var last = t.LastIndexOf('}');
+        if (first >= 0 && last > first)
+        {
+            var slice = t[first..(last + 1)];
+            try
+            {
+                var fromSlice = JsonSerializer.Deserialize<ChatJson>(slice, JsonOpts);
+                if (fromSlice is not null && (fromSlice.Reply is not null || fromSlice.Intent is not null))
+                    return fromSlice;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    public static string SanitizeAssistantReply(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        var t = Regex.Replace(raw.Replace("\r\n", "\n"), @"<think>[\s\S]*?</think>", "", RegexOptions.IgnoreCase).Trim();
+        for (var pass = 0; pass < 3; pass++)
+        {
+            var changed = false;
+            var trimmed = t.Trim();
+            if ((trimmed.StartsWith('{') || trimmed.StartsWith("```")) && LooksLikeOwlEnvelope(trimmed))
+            {
+                var inner = trimmed;
+                if (inner.StartsWith("```"))
+                {
+                    var fm = Regex.Match(inner, @"^```(?:json)?\s*\n([\s\S]*?)(?:```|$)", RegexOptions.IgnoreCase);
+                    if (fm.Success) inner = fm.Groups[1].Value.Trim();
+                }
+                var extracted = TryExtractReplyString(inner);
+                if (!string.IsNullOrWhiteSpace(extracted))
+                {
+                    t = extracted.Trim();
+                    changed = true;
+                    continue;
+                }
+                return "";
+            }
+            var strippedFence = Regex.Replace(t, @"```[a-zA-Z0-9_+-]*\s*\n([\s\S]*?)(?:```|$)", m =>
+                LooksLikeOwlEnvelope(m.Groups[1].Value) ? "" : m.Value);
+            if (strippedFence != t)
+            {
+                t = strippedFence.Trim();
+                changed = true;
+            }
+            var searchFrom = 0;
+            while (searchFrom < t.Length)
+            {
+                var bIdx = t.IndexOf('{', searchFrom);
+                if (bIdx < 0) break;
+                var tail = t[bIdx..];
+                var headProbe = tail.Length > 120 ? tail[..120] : tail;
+                var isEnvelopeStart = Regex.IsMatch(
+                    headProbe,
+                    @"^\{\s*""(?:reply|intent|needsWebSearch|searchQuery|quizRequest|reviewerRequest|suggestedActions)""\s*:",
+                    RegexOptions.IgnoreCase) && LooksLikeOwlEnvelope(tail);
+                if (isEnvelopeStart)
+                {
+                    var before = t[..bIdx].TrimEnd();
+                    if (before.Length > 0)
+                        t = before;
+                    else
+                    {
+                        var ext = TryExtractReplyString(tail);
+                        t = !string.IsNullOrWhiteSpace(ext) ? ext.Trim() : "";
+                    }
+                    changed = true;
+                    break;
+                }
+                searchFrom = bIdx + 1;
+            }
+            if (!changed) break;
+        }
+        return Regex.Replace(t, @"\n{3,}", "\n\n").Trim();
     }
 
     private sealed class PersistedChatPayload

@@ -866,7 +866,7 @@ else
     .hc-md ul, .hc-md ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
     .hc-md li { line-height: 1.48; }
     .hc-inline-code { padding: 1px 6px; border-radius: 6px; background: var(--tz-surface-2); border: 1px solid var(--tz-line); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.85em; }
-    .hc-md-code { margin: 2px 0; padding: 12px 14px; border-radius: 12px; background: #141414; border: 1px solid var(--tz-line-strong); overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.84rem; line-height: 1.48; color: #f1f5f9; }
+    .hc-md-code { margin: 2px 0; padding: 12px 14px; border-radius: 12px; background: var(--tz-surface-2); border: 1px solid var(--tz-line); overflow-x: auto; font-family: var(--tz-font-mono, ui-monospace, SFMono-Regular, Consolas, monospace); font-size: 0.84rem; line-height: 1.48; color: var(--tz-ink); }
     .hc-md-code code { font-family: inherit; }
     .hc-md-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--tz-line-strong); border-radius: 12px; background: var(--tz-surface); }
     .hc-md-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
@@ -1817,6 +1817,7 @@ else
 
     private static string FormatChatMarkdown(string? raw)
     {
+        raw = StudyChatService.SanitizeAssistantReply(raw);
         if (string.IsNullOrWhiteSpace(raw)) return "";
 
         var codeBlocks = new List<string>();
