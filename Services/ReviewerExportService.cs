@@ -150,6 +150,51 @@ public sealed class ReviewerExportService
         return (true, null);
     }
 
+
+
+    public async Task<(bool Ok, SavedReviewerDetail? Detail, string? Error)> UpdateContentAsync(
+        string userId,
+        int reviewerId,
+        string title,
+        string overview,
+        List<ReviewerSection> sections,
+        string lang = "en")
+    {
+        var isPh = string.Equals(lang, "ph", StringComparison.OrdinalIgnoreCase);
+        var cleanTitle = (title ?? "").Trim();
+        if (cleanTitle.Length < 2)
+            return (false, null, isPh ? "Maglagay ng mas mahabang pamagat (min 2 letters)." : "Please enter a title (at least 2 characters).");
+        if (ContentSafetyFilter.CheckInput(cleanTitle) != SafetyOutcome.Safe)
+            return (false, null, isPh ? "May hindi angkop na salita sa pamagat." : "Please use an appropriate title.");
+        if (cleanTitle.Length > 180) cleanTitle = cleanTitle[..180];
+
+        var safeSections = (sections ?? new())
+            .Where(s => !string.IsNullOrWhiteSpace(s.Topic) || !string.IsNullOrWhiteSpace(s.Summary) || (s.KeyPoints?.Count ?? 0) > 0 || (s.Figures?.Count ?? 0) > 0 || (s.Takeaways?.Count ?? 0) > 0)
+            .Select(s => new ReviewerSection(
+                string.IsNullOrWhiteSpace(s.Topic) ? "Section" : s.Topic.Trim(),
+                (s.Summary ?? "").Trim(),
+                (s.KeyPoints ?? new()).Select(k => new ReviewerKeyPoint((k.Term ?? "").Trim(), (k.Detail ?? "").Trim())).Where(k => !string.IsNullOrWhiteSpace(k.Term) || !string.IsNullOrWhiteSpace(k.Detail)).ToList(),
+                (s.Takeaways ?? new()).Select(t => (t ?? "").Trim()).Where(t => !string.IsNullOrWhiteSpace(t)).ToList(),
+                s.Figures is { Count: > 0 } ? s.Figures : null))
+            .ToList();
+
+        var onlineNow = await _router.GetOnlineUtcNowAsync();
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var row = await db.StudyReviewers
+            .FirstOrDefaultAsync(r => r.Id == reviewerId && r.UserId == userId);
+        if (row is null)
+            return (false, null, isPh ? "Hindi nahanap ang reviewer." : "Reviewer not found.");
+
+        row.Title = cleanTitle;
+        row.Overview = (overview ?? "").Trim();
+        row.SectionsJson = JsonSerializer.Serialize(safeSections, JsonOpts);
+        row.UpdatedAt = onlineNow;
+        await db.SaveChangesAsync();
+        scope.ServiceProvider.GetService<LibraryRefreshService>()?.Notify(userId);
+        return (true, ToDetail(row), null);
+    }
+
     public async Task<bool> DeleteAsync(string userId, int reviewerId)
     {
         using var scope = _scopes.CreateScope();
@@ -2812,6 +2857,13 @@ public sealed class ReviewerExportService
         if (s.Contains('\u221A'))
             s = Regex.Replace(s, @"\u221A([A-Za-z0-9]+)", "sqrt($1)");
 
+        if (s.Contains("__") || s.Contains("~~"))
+        {
+            s = Regex.Replace(s, @"__([^_\r\n]+?)__", "$1");
+            s = Regex.Replace(s, @"~~([^~\r\n]+?)~~", "$1");
+        }
+        if (s.Contains("### ") || s.Contains("## ") || s.Contains("> "))
+            s = Regex.Replace(s, @"(?m)^(?:#{2,3}|>)\s+", "");
         var sb = new StringBuilder(s.Length);
         foreach (var ch in s)
         {

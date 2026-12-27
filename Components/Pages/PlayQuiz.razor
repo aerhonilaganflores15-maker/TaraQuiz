@@ -502,8 +502,8 @@ html:not([data-theme="dark"]) .pq-q-badge.bad{color:#dc2626}
 /* 4 by 1 Choices Stack */
 .pq-options{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
 .pq-opt{display:flex;align-items:center;gap:12px;width:100%;padding:13px 16px;border:1.5px solid var(--tz-line);border-radius:15px;background:var(--tz-surface);color:var(--tz-ink);font:inherit;text-align:left;cursor:pointer;box-shadow:0 3px 0 color-mix(in srgb,var(--tz-line) 85%,transparent);transition:transform .13s,box-shadow .13s,border-color .14s,background-color .14s}
-.pq-opt:hover:not(:disabled){border-color:var(--tz-main);background:var(--tz-main-soft);transform:translateY(-1.5px);box-shadow:0 4.5px 0 color-mix(in srgb,var(--tz-main) 26%,var(--tz-line))}
-.pq-opt:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--tz-line)}
+.pq-opt:hover:not(:disabled):not(.gone){border-color:var(--tz-main);background:var(--tz-main-soft);transform:translateY(-1.5px);box-shadow:0 4.5px 0 color-mix(in srgb,var(--tz-main) 26%,var(--tz-line))}
+.pq-opt:active:not(:disabled):not(.gone){transform:translateY(2px);box-shadow:0 1px 0 var(--tz-line)}
 .pq-opt-key{width:28px;height:28px;border-radius:9px;font-size:.82rem;font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:800;display:grid;place-items:center;flex-shrink:0;background:var(--tz-main-soft);color:var(--tz-main);border:1px solid color-mix(in srgb,var(--tz-main) 26%,transparent)}
 html[data-theme="dark"] .pq-opt-key{background:var(--tz-main-soft)!important;color:var(--tz-main)!important;border:1px solid color-mix(in srgb,var(--tz-main) 28%,transparent)!important}
 html[data-theme="dark"] .pq-opt.correct .pq-opt-key{background:#10b981!important;border-color:#10b981!important;color:#fff!important}
@@ -1010,7 +1010,8 @@ else
       {
        var c = currentItem.Choices[i];
        <button type="button" class="pq-opt @OptionClass(c)"
-               disabled="@(_checked || _gone.Contains(c.Id) || _wrongIds.Contains(c.Id))"
+               disabled="@(_checked || _wrongIds.Contains(c.Id))"
+               aria-disabled="@(_gone.Contains(c.Id) ? "true" : null)"
                @onclick="() => Pick(c)">
         <span class="pq-opt-key">@((char)('A' + i))</span>
         <span class="pq-opt-text">@c.Text</span>

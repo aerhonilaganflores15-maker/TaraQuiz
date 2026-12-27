@@ -2,6 +2,7 @@
 @using System.Text
 @using System.Text.Json
 @using System.Text.RegularExpressions
+@using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.EntityFrameworkCore
 @using global::TaraQuiz.Data
 @using global::TaraQuiz.Services
@@ -177,6 +178,301 @@
     }
     .rv-modal-icon:hover { background: var(--tz-mint-soft); border-color: var(--tz-main); color: var(--tz-main); }
     .rv-modal-icon.danger:hover { background: var(--tz-danger-soft); border-color: var(--tz-danger); color: var(--tz-danger); }
+    /* Quiz-Aligned Transparent Reviewer Header & Floating Morph Toolbar */
+    .rv-reader-top.rv-gz-top,
+    html[data-theme="dark"] .rv-reader-top.rv-gz-top {
+        position: sticky; top: 0; z-index: 40;
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 8px 22px 6px !important;
+        background: color-mix(in srgb, var(--tz-bg) 82%, transparent) !important;
+        backdrop-filter: blur(16px) saturate(150%);
+        -webkit-backdrop-filter: blur(16px) saturate(150%);
+        border-bottom: 0 !important;
+    }
+    .rv-gz-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; overflow: hidden; }
+    .rv-gz-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
+    .rv-fs-back {
+        display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 12px;
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line);
+        box-shadow: 0 2.5px 0 color-mix(in srgb, var(--tz-line) 85%, transparent);
+        color: var(--tz-ink) !important; text-decoration: none !important;
+        font-size: 0.84rem; font-weight: 700; white-space: nowrap; flex-shrink: 0; cursor: pointer;
+        transition: transform .14s, border-color .14s, color .14s;
+    }
+    .rv-fs-back:hover { border-color: var(--tz-main); color: var(--tz-main) !important; transform: translateY(-1px); }
+    .rv-fs-subj-pill {
+        display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 999px;
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line); color: var(--tz-ink);
+        font-size: 0.82rem; font-weight: 700; min-width: 0; max-width: 520px; overflow: hidden;
+    }
+    .rv-fs-subj-pill span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rv-ed-toggle-btn {
+        display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 12px;
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line);
+        box-shadow: 0 2.5px 0 color-mix(in srgb, var(--tz-line) 85%, transparent);
+        color: var(--tz-ink); font: inherit; font-size: 0.84rem; font-weight: 700; cursor: pointer;
+        white-space: nowrap; transition: transform .14s, border-color .14s, color .14s, background-color .14s;
+    }
+    .rv-ed-toggle-btn:hover { border-color: var(--tz-main); color: var(--tz-main); transform: translateY(-1px); }
+    .rv-ed-toggle-btn.on {
+        background: linear-gradient(180deg, color-mix(in srgb, var(--tz-main) 92%, #fff), var(--tz-main));
+        border-color: color-mix(in srgb, var(--tz-main) 78%, #000);
+        box-shadow: 0 2.5px 0 color-mix(in srgb, var(--tz-main) 62%, #000);
+        color: #fff;
+    }
+    .rv-save-badge {
+        display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px;
+        font-size: 0.74rem; font-weight: 700; color: var(--tz-muted);
+        background: var(--tz-surface); border: 1px solid var(--tz-line); white-space: nowrap;
+    }
+    .rv-save-badge.ok { color: #34d399; border-color: color-mix(in srgb, #10b981 35%, transparent); background: color-mix(in srgb, #10b981 12%, transparent); }
+    html:not([data-theme="dark"]) .rv-save-badge.ok { color: #059669; }
+    #rv-reader-scroll.rv-reader-body,
+    html[data-theme="dark"] #rv-reader-scroll.rv-reader-body {
+        position: relative;
+        padding: 4px 24px 96px !important;
+    }
+    .rv-toolbar-dock {
+        position: sticky; top: 4px; z-index: 30;
+        width: min(920px, 100%); min-height: 48px; margin: 0 auto 14px;
+        display: flex; align-items: center; justify-content: center;
+    }
+    .rv-ed-toolbar.rv-dock-bar,
+    html[data-theme="dark"] .rv-ed-toolbar.rv-dock-bar {
+        position: static !important; margin: 0 !important;
+        width: 100% !important; max-width: 100% !important; min-height: 48px !important;
+        display: flex !important; align-items: center !important; justify-content: center !important;
+        flex-wrap: nowrap !important; gap: 4px !important; padding: 6px 10px !important;
+        border-radius: 16px !important; box-sizing: border-box !important;
+        animation: rvToolMorph 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+        overflow: visible !important;
+    }
+    .rv-dock-scroll {
+        display: flex; align-items: center; justify-content: center; gap: 4px;
+        flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none;
+    }
+    .rv-dock-scroll::-webkit-scrollbar { display: none; }
+    .rv-ed-btn.dimmed { opacity: 0.42; }
+    @@keyframes rvToolMorph {
+        from { opacity: 0; transform: translateY(-4px) scale(0.975); filter: blur(2px); }
+        to   { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+    }
+    .rv-gz-ed-dd { position: relative; display: inline-flex; flex-shrink: 0; }
+    .rv-gz-ed-menu {
+        position: absolute; left: 0; top: calc(100% + 8px); z-index: 60; min-width: 192px;
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line-strong, var(--tz-line));
+        border-radius: 14px; padding: 6px; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
+        display: flex; flex-direction: column; gap: 2px;
+    }
+    .rv-gz-ed-opt {
+        width: 100%; border: 0; background: transparent; color: var(--tz-ink); text-align: left;
+        padding: 7px 10px; border-radius: 9px; font: inherit; font-size: 0.83rem; font-weight: 600;
+        cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+    }
+    .rv-gz-ed-opt:hover { background: var(--tz-main-soft); color: var(--tz-main); }
+    .rv-doc-title-ed {
+        margin: 4px 0 18px !important; font-family: var(--tz-font-display) !important;
+        font-size: 2.1rem !important; font-weight: 800 !important; line-height: 1.24 !important;
+        letter-spacing: -0.02em !important; color: var(--tz-ink); outline: none;
+        border-radius: 10px; padding: 4px 8px; margin-left: -8px !important;
+        transition: background-color 0.15s, box-shadow 0.15s;
+    }
+    .rv-doc-title-ed:focus { background: color-mix(in srgb, var(--tz-main) 7%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tz-main) 32%, transparent); }
+    .rv-doc-editor {
+        outline: none; min-height: 460px; font-size: 1.07rem; line-height: 1.76; color: var(--tz-ink);
+        padding: 8px 10px 40px; margin: 0 -10px; border-radius: 14px;
+        transition: box-shadow 0.15s, background-color 0.15s;
+    }
+    .rv-doc-editor:focus { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tz-line) 75%, transparent); }
+    .rv-doc-editor h1,.rv-doc-editor h2,.rv-doc-editor h4 {
+        font-family: var(--tz-font-display, "Outfit", system-ui, sans-serif);
+        font-size: 1.4rem; font-weight: 800; line-height: 1.35;
+        margin: 24px 0 10px; padding-top: 14px; border-top: 1px solid var(--tz-line); color: var(--tz-ink);
+    }
+    .rv-doc-editor h2:first-child,.rv-doc-editor h1:first-child { margin-top: 4px; padding-top: 0; border-top: 0; }
+    .rv-doc-editor h3 { font-size: 1.12rem; font-weight: 700; margin: 16px 0 8px; color: var(--tz-ink); }
+    .rv-doc-editor p { margin: 0 0 12px; color: inherit; font-size: 1.06rem; line-height: 1.74; }
+    .rv-doc-editor ul,.rv-doc-editor ol { margin: 6px 0 14px; padding-left: 24px; }
+    .rv-doc-editor li { margin-bottom: 10px; line-height: 1.68; }
+    .rv-doc-editor blockquote.rv-ed-tip,
+    .rv-doc-editor .rv-ed-tip {
+        margin: 12px 0; padding: 12px 16px; border-radius: 12px;
+        background: rgba(130, 80, 223, 0.10); border: 1px solid rgba(163, 113, 247, 0.30);
+        border-left: 3.5px solid #A371F7; color: var(--tz-ink);
+    }
+    .rv-doc-editor blockquote.rv-ed-tip strong,
+    .rv-doc-editor .rv-ed-tip strong {
+        background: rgba(163, 113, 247, 0.22) !important; color: #D2A8FF !important;
+        padding: 1px 7px; border-radius: 6px; margin-right: 4px;
+    }
+    .rv-doc-editor .rv-takeaways,
+    html[data-theme="dark"] .rv-doc-editor .rv-takeaways {
+        margin: 10px 0; padding: 11px 15px; border-radius: 12px;
+        background: rgba(227, 179, 65, 0.10) !important; border: 1px solid rgba(227, 179, 65, 0.28) !important;
+        border-left: 3.5px solid #E3B341 !important; color: #F0F6FC !important;
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.92rem; line-height: 1.56;
+    }
+    .rv-doc-editor pre.tq-code-block,
+    html[data-theme="dark"] .rv-doc-editor pre.tq-code-block {
+        margin: 10px 0; padding: 14px 16px; border-radius: 12px;
+        background: var(--tz-surface-2, #1C232E) !important; border: 1.5px solid var(--tz-line) !important;
+        color: #E6EDF3 !important; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 0.88rem; line-height: 1.56; white-space: pre-wrap; overflow-x: auto;
+    }
+    .rv-doc-editor pre.tq-code-block code { background: transparent !important; border: 0 !important; padding: 0 !important; color: inherit !important; }
+    .rv-doc-editor table { width: 100%; border-collapse: collapse; margin: 14px 0; }
+    .rv-doc-editor th,.rv-doc-editor td {
+        border: 1px solid var(--tz-line-strong, var(--tz-line)); padding: 8px 11px; text-align: left; min-width: 60px;
+    }
+    .rv-doc-editor th { background: var(--tz-surface-2); font-weight: 700; }
+    .rv-reader-inner.paper-on .rv-doc-title-ed,
+    .rv-reader-inner.paper-on .rv-doc-editor,
+    .rv-reader-inner.paper-on .rv-doc-editor h1,
+    .rv-reader-inner.paper-on .rv-doc-editor h2,
+    .rv-reader-inner.paper-on .rv-doc-editor h3,
+    .rv-reader-inner.paper-on .rv-doc-editor p,
+    .rv-reader-inner.paper-on .rv-doc-editor li,
+    .rv-reader-inner.paper-on .rv-doc-editor div:not(.rv-takeaways):not(.rv-ed-tip),
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-title-ed,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor h1,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor h2,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor h3,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor p,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor li,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor div:not(.rv-takeaways):not(.rv-ed-tip) {
+        font-family: "Lora", Georgia, serif !important; color: #2B241B !important; border-color: rgba(92, 74, 48, 0.2) !important;
+    }
+    .rv-reader-inner.paper-on .rv-doc-editor .rv-ed-tip,
+    .rv-reader-inner.paper-on .rv-doc-editor blockquote.rv-ed-tip,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor .rv-ed-tip {
+        background: #EFE4CC !important; border-color: rgba(138, 90, 43, 0.25) !important;
+        border-left-color: #8A5A2B !important; color: #2E2922 !important;
+    }
+    .rv-reader-inner.paper-on .rv-doc-editor .rv-ed-tip strong,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor .rv-ed-tip strong {
+        background: rgba(138, 90, 43, 0.16) !important; color: #6B3F14 !important;
+    }
+    .rv-reader-inner.paper-on .rv-doc-editor .rv-takeaways,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor .rv-takeaways {
+        background: #F4E6C8 !important; border: 1px solid rgba(180, 114, 32, 0.30) !important;
+        border-left: 3.5px solid #B86B1D !important; color: #2B2114 !important;
+    }
+    .rv-reader-inner.paper-on .rv-doc-editor pre.tq-code-block,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor pre.tq-code-block {
+        background: #EFE4CC !important; border-color: rgba(92, 74, 48, 0.28) !important;
+        color: #221D16 !important;
+    }
+    .rv-reader-inner.paper-on .rv-doc-editor th,
+    .rv-reader-inner.paper-on .rv-doc-editor td,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor th,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor td {
+        color: #2B241B !important; border-color: rgba(92, 74, 48, 0.24) !important;
+    }
+    .rv-reader-inner.paper-on .rv-doc-editor th,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-doc-editor th { background: #EFE4CC !important; }
+    /* Gizmo-Style 3-Dots Floating Table Controls */
+    .rv-tbl-ctl {
+        position: absolute; z-index: 35; transform: translateX(-50%);
+        display: none; flex-direction: column; align-items: center; pointer-events: auto;
+    }
+    .rv-tbl-dots {
+        display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+        height: 24px; padding: 0 9px; border-radius: 999px;
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line);
+        color: var(--tz-ink); font-size: 0.9rem; font-weight: 900; line-height: 1;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28); cursor: pointer;
+    }
+    .rv-tbl-dots:hover { border-color: var(--tz-main); color: var(--tz-main); }
+    .rv-tbl-menu {
+        margin-top: 6px; min-width: 184px; padding: 6px; border-radius: 14px;
+        background: var(--tz-surface); border: 1.5px solid var(--tz-line);
+        box-shadow: 0 16px 34px rgba(0, 0, 0, 0.36); display: none; flex-direction: column; gap: 2px;
+    }
+    .rv-tbl-item {
+        width: 100%; border: 0; background: transparent; color: var(--tz-ink);
+        padding: 8px 10px; border-radius: 9px; font: inherit; font-size: 0.84rem; font-weight: 600;
+        display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer;
+    }
+    .rv-tbl-item:hover { background: var(--tz-main-soft); color: var(--tz-main); }
+    .rv-tbl-item.danger:hover { background: var(--tz-danger-soft); color: var(--tz-danger); }
+    /* Gizmo-Layout / TaraQuiz-Themed Floating Equation Modal */
+    .rv-eq-backdrop {
+        position: fixed; inset: 0; z-index: 80;
+        background: rgba(11, 16, 23, 0.62); backdrop-filter: blur(5px);
+        display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .rv-eq-modal {
+        width: min(690px, 100%); background: var(--tz-surface);
+        border: 1.5px solid var(--tz-line); border-radius: 22px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); padding: 20px 22px 20px;
+        display: flex; flex-direction: column; gap: 14px; animation: rvToolMorph 0.2s ease both;
+    }
+    .rv-eq-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .rv-eq-head b { font-family: "Outfit", system-ui, sans-serif; font-size: 1.04rem; font-weight: 800; color: var(--tz-ink); }
+    .rv-eq-box {
+        border: 1.5px solid var(--tz-line); border-radius: 14px;
+        background: var(--tz-bg); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .rv-eq-input {
+        width: 100%; min-height: 54px; resize: none; border: 0; outline: none; background: transparent;
+        color: var(--tz-ink); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 1.1rem; line-height: 1.45;
+    }
+    .rv-eq-hint { font-size: 0.78rem; color: var(--tz-muted); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .rv-eq-preview { font-family: "Cambria Math", "Times New Roman", serif; font-size: 1rem; color: var(--tz-main); font-weight: 700; }
+    .rv-eq-tabs { display: flex; align-items: center; justify-content: center; gap: 14px; border-bottom: 1px solid var(--tz-line); overflow-x: auto; }
+    .rv-eq-tab {
+        border: 0; background: transparent; color: var(--tz-muted); padding: 8px 6px 10px;
+        font-family: "Cambria Math", "Outfit", system-ui, sans-serif; font-size: 0.96rem; font-weight: 700;
+        cursor: pointer; border-bottom: 2.5px solid transparent; white-space: nowrap; transition: color .14s, border-color .14s;
+    }
+    .rv-eq-tab.on { color: var(--tz-main); border-bottom-color: var(--tz-main); }
+    .rv-eq-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; max-height: 196px; overflow-y: auto; padding: 4px 2px; }
+    .rv-eq-key {
+        min-width: 46px; height: 42px; padding: 0 10px; border-radius: 11px;
+        background: var(--tz-surface-2); border: 1.5px solid var(--tz-line);
+        box-shadow: 0 2px 0 color-mix(in srgb, var(--tz-line) 85%, transparent);
+        color: var(--tz-ink); font-family: "Cambria Math", "JetBrains Mono", system-ui, sans-serif;
+        font-size: 0.94rem; font-weight: 600; cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center;
+        transition: transform .1s, border-color .14s, color .14s, background-color .14s;
+    }
+    .rv-eq-key:hover { border-color: var(--tz-main); color: var(--tz-main); background: var(--tz-main-soft); transform: translateY(-1px); }
+    .rv-eq-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 4px; }
+    .rv-eq-confirm {
+        border: 1px solid color-mix(in srgb, var(--tz-main) 78%, #000); border-radius: 999px;
+        padding: 9px 22px; background: linear-gradient(180deg, color-mix(in srgb, var(--tz-main) 92%, #fff), var(--tz-main));
+        box-shadow: 0 3px 0 color-mix(in srgb, var(--tz-main) 64%, #000);
+        color: #fff; font: inherit; font-size: 0.88rem; font-weight: 800; cursor: pointer;
+    }
+    .rv-eq-confirm:disabled { opacity: 0.45; cursor: not-allowed; }
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-doc-title,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec h4,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-reader-overview,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-reader-overview div,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec div,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec h3,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec p,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec ul,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec ol,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec li,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-sec span:not(.rv-cite),
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-takeaways,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-takeaways li,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-gl-sec-head span:not(.rv-mm-num),
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-glossary-card p,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-glossary-card .rv-takeaways,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-gl-tip,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-gl-tip-line,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-doc-title-ed,
+    html[data-theme="dark"] .rv-reader-inner:not(.paper-on) .rv-doc-editor {
+        color: #F0F6FC !important;
+    }
+    @@media (max-width: 640px) {
+        .rv-reader-top.rv-gz-top { padding: 8px 14px !important; }
+        .rv-fs-subj-pill { max-width: 170px; padding: 5px 10px; }
+    }
     .rv-undo-toast {
         position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1200;
         display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 12px;
@@ -285,12 +581,20 @@
         color: #221D16 !important;
     }
     .rv-reader-inner.paper-on .rv-reader-overview,
+    .rv-reader-inner.paper-on .rv-reader-overview div,
+    .rv-reader-inner.paper-on .rv-sec,
+    .rv-reader-inner.paper-on .rv-sec div,
+    .rv-reader-inner.paper-on .rv-sec h3,
     .rv-reader-inner.paper-on .rv-sec p,
     .rv-reader-inner.paper-on .rv-sec ul,
     .rv-reader-inner.paper-on .rv-sec ol,
     .rv-reader-inner.paper-on .rv-sec li,
     .rv-reader-inner.paper-on .rv-sec span,
     html[data-theme="dark"] .rv-reader-inner.paper-on .rv-reader-overview,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-reader-overview div,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec div,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec h3,
     html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec p,
     html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec ul,
     html[data-theme="dark"] .rv-reader-inner.paper-on .rv-sec ol,
@@ -337,22 +641,142 @@
         border-color: rgba(40, 105, 131, 0.26) !important;
     }
     .rv-reader-inner.paper-on .rv-takeaways,
+    .rv-reader-inner.paper-on .rv-takeaways div,
+    .rv-reader-inner.paper-on .rv-takeaways p,
+    .rv-reader-inner.paper-on .rv-takeaways span,
+    .rv-reader-inner.paper-on .rv-glossary-card .rv-takeaways,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways div,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways p,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways span,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-glossary-card .rv-takeaways {
+        font-family: "Lora", Georgia, serif !important;
+        background: #F4E6C8 !important;
+        border-color: rgba(180, 114, 32, 0.28) !important;
+        color: #2B2114 !important;
+    }
+    .rv-reader-inner.paper-on pre.tq-code-block,
+    html[data-theme="dark"] .rv-reader-inner.paper-on pre.tq-code-block {
+        background: #EFE4CC !important;
+        color: #2B2114 !important;
+        border: 1px solid rgba(138, 90, 43, 0.26) !important;
+        border-radius: 10px !important;
+    }
+    .rv-reader-inner.paper-on pre.tq-code-block code,
+    html[data-theme="dark"] .rv-reader-inner.paper-on pre.tq-code-block code {
+        background: transparent !important;
+        border: 0 !important;
+        color: #2B2114 !important;
+        padding: 0 !important;
+    }
+    .rv-reader-inner.paper-on .rv-takeaways,
     html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways {
-        background: #F3EAD6 !important;
-        border: 1px solid rgba(92, 74, 48, 0.18) !important;
-        border-left: 3px solid #8A5A2B !important;
+        border: 1px solid rgba(180, 114, 32, 0.28) !important;
+        border-left: 3.5px solid #B86B1D !important;
     }
     .rv-reader-inner.paper-on .rv-takeaways b,
     .rv-reader-inner.paper-on .rv-takeaways li,
     html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways b,
     html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways li {
-        color: #352C22 !important;
+        color: #2B2114 !important;
     }
+    .rv-reader-inner.paper-on .tq-table td,
+    .rv-reader-inner.paper-on .tq-table th,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .tq-table td,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .tq-table th {
+        color: #2B241B !important;
+        border-color: rgba(92, 74, 48, 0.24) !important;
+    }
+    .rv-reader-inner.paper-on .tq-table th,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .tq-table th { background: #EFE4CC !important; }
     .rv-ed-btn.paper-btn.on {
         background: #F3E8D2 !important;
         color: #2E2922 !important;
         border-color: rgba(92, 74, 48, 0.36) !important;
     }
+    .rv-reader-inner.mm-wide.paper-on,
+    html[data-theme="dark"] .rv-reader-inner.mm-wide.paper-on {
+        max-width: 1220px !important; width: 100% !important;
+        padding: 0 !important; margin: 0 auto !important;
+        background: transparent !important; border: 0 !important; box-shadow: none !important;
+    }
+    .rv-reader-inner.mm-wide.paper-on .rv-doc-title,
+    html[data-theme="dark"] .rv-reader-inner.mm-wide.paper-on .rv-doc-title {
+        color: var(--tz-ink) !important;
+    }
+    .rv-reader-inner.paper-on .rv-rm-shell,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-rm-shell {
+        background-color: #FBF6EC !important;
+        background-image: radial-gradient(rgba(92, 74, 48, 0.17) 1px, transparent 1px) !important;
+        border-color: rgba(92, 74, 48, 0.30) !important;
+        border-bottom-color: rgba(92, 74, 48, 0.38) !important;
+    }
+    .rv-reader-inner.paper-on .rv-rm-pill,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-rm-pill {
+        background: rgba(251, 246, 236, 0.94) !important;
+        border-color: rgba(92, 74, 48, 0.25) !important;
+        color: #221D16 !important;
+    }
+    .rv-reader-inner.paper-on .rv-rm-btn,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-rm-btn { color: #221D16 !important; }
+    .rv-reader-inner.paper-on .rv-rm-btn:hover,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-rm-btn:hover { background: #EFE4CC !important; color: #7C4A1D !important; }
+    .rv-rm-inspector b { color: var(--tz-ink); }
+    html[data-theme="dark"] .rv-rm-inspector { background: rgba(22, 27, 34, 0.96) !important; color: #E6EDF3 !important; }
+    html[data-theme="dark"] .rv-rm-inspector b { color: #FFFFFF !important; }
+    html[data-theme="dark"] .rv-rm-inspector p { color: #B6C2CF !important; }
+    .rv-reader-inner.paper-on .rv-rm-inspector,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-rm-inspector {
+        background: rgba(255, 253, 248, 0.97) !important;
+        border-color: rgba(92, 74, 48, 0.28) !important;
+        color: #221D16 !important;
+    }
+    .rv-reader-inner.paper-on .rv-rm-inspector b,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-rm-inspector b { color: #1F1A14 !important; }
+    .rv-reader-inner.paper-on .rv-rm-inspector p,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-rm-inspector p { color: #4A4034 !important; }
+    .rv-reader-inner.paper-on .rv-gl-sec-head,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-gl-sec-head {
+        font-family: "Lora", Georgia, serif !important;
+        color: #221D16 !important;
+        border-bottom-color: rgba(92, 74, 48, 0.24) !important;
+    }
+    .rv-reader-inner.paper-on .rv-gl-sec-head span,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-gl-sec-head span { color: #221D16 !important; }
+    .rv-reader-inner.paper-on .rv-gl-sec-head .rv-mm-num,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-gl-sec-head .rv-mm-num {
+        background: rgba(138, 90, 43, 0.14) !important;
+        color: #7C4A1D !important;
+        border: 1px solid rgba(138, 90, 43, 0.28) !important;
+    }
+    .rv-reader-inner.paper-on .rv-glossary-card,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-glossary-card {
+        background: #F4ECDC !important;
+        border: 1.5px solid rgba(92, 74, 48, 0.22) !important;
+        border-bottom: 3px solid rgba(92, 74, 48, 0.30) !important;
+        box-shadow: none !important;
+    }
+    .rv-reader-inner.paper-on .rv-glossary-card b,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-glossary-card b {
+        font-family: "Lora", Georgia, serif !important; color: #7C4A1D !important;
+    }
+    .rv-reader-inner.paper-on .rv-glossary-card p,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-glossary-card p {
+        font-family: "Lora", Georgia, serif !important; color: #2E2922 !important;
+    }
+    .rv-gl-tip-line { margin-top: 4px; line-height: 1.48; }
+    .rv-reader-inner.paper-on .rv-gl-tip,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-gl-tip {
+        font-family: "Lora", Georgia, serif !important;
+        background: #EFE4CC !important;
+        border: 1px solid rgba(138, 90, 43, 0.24) !important;
+        border-left: 3.5px solid #8A5A2B !important;
+        color: #2E2922 !important;
+    }
+    .rv-reader-inner.paper-on .rv-gl-tip strong,
+    .rv-reader-inner.paper-on .rv-gl-tip .rv-gl-tip-line,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-gl-tip strong,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-gl-tip .rv-gl-tip-line { color: #221D16 !important; }
 
     /* Custom Modern Slate Interactive Mind Map Tree */
     .rv-mm-root {
@@ -450,29 +874,47 @@
         to   { transform: translateX(0); opacity: 1; }
     }
     .rv-tutor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--tz-line); }
-    .rv-tutor-head b { display: inline-flex; align-items: center; gap: 7px; font-size: 0.96rem; }
-    .rv-tutor-notes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 12px 0; }
-    .rv-tutor-note {
-        border: 1px solid var(--tz-line, #D0D7DE);
-        border-radius: 13px; padding: 10px 13px;
-        background: var(--tz-surface-2, #F6F8FA);
-        font-size: 0.85rem; line-height: 1.55;
+    .rv-tutor-head-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .rv-tutor-head-title b { display: block; font-family: "Outfit", system-ui, sans-serif; font-size: 0.98rem; font-weight: 800; color: var(--tz-ink); line-height: 1.15; }
+    .rv-tutor-head-title small { display: block; font-size: 0.72rem; color: var(--tz-muted); font-weight: 600; }
+    .rv-tutor-notes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding: 14px 2px; }
+    .rv-tutor-empty { margin: auto 0; text-align: center; padding: 20px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--tz-muted); font-size: 0.85rem; }
+    .rv-tutor-msg-user {
+        align-self: flex-end; max-width: 84%;
+        padding: 10px 14px; border-radius: 16px 16px 4px 16px;
+        background: var(--tz-main, #2F81F7); color: #FFFFFF !important;
+        box-shadow: 0 2.5px 0 color-mix(in srgb, var(--tz-main) 62%, #000);
+        font-size: 0.88rem; font-weight: 600; line-height: 1.48; overflow-wrap: anywhere;
     }
-    .rv-tutor-note .q { font-weight: 800; color: var(--tz-main, #0969DA); margin-bottom: 5px; }
-    .rv-tutor-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; border-top: 1px solid var(--tz-line); margin-bottom: 8px; }
+    .rv-tutor-msg-owl {
+        align-self: flex-start; max-width: 92%;
+        display: flex; align-items: flex-start; gap: 8px;
+    }
+    .rv-tutor-msg-owl-body {
+        border: 1.5px solid var(--tz-line); border-radius: 16px 16px 16px 4px;
+        padding: 10px 14px; background: var(--tz-surface-2); color: var(--tz-ink);
+        font-size: 0.87rem; line-height: 1.56; overflow-wrap: anywhere;
+    }
+    .rv-tutor-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--tz-line); margin-bottom: 10px; }
     .rv-tutor-chip {
-        border: 1px solid var(--tz-line-strong, #BFC7D1); background: var(--tz-surface-2, #F6F8FA);
-        color: var(--tz-ink); border-radius: 999px; padding: 5px 11px;
-        font-size: 0.77rem; font-weight: 700; cursor: pointer;
+        border: 1.5px solid var(--tz-line); background: var(--tz-surface-2);
+        color: var(--tz-ink); border-radius: 999px; padding: 5px 12px;
+        font-size: 0.77rem; font-weight: 700; cursor: pointer; transition: border-color .14s, color .14s, background-color .14s;
     }
-    .rv-tutor-chip:hover { border-color: var(--tz-main, #0969DA); color: var(--tz-main, #0969DA); }
+    .rv-tutor-chip:hover:not(:disabled) { border-color: var(--tz-main); color: var(--tz-main); background: var(--tz-main-soft); }
     .rv-tutor-form { display: flex; gap: 8px; align-items: center; }
     .rv-tutor-form input {
-        flex: 1; min-width: 0; border-radius: 11px;
-        border: 1.5px solid var(--tz-line-strong, #BFC7D1);
-        padding: 9px 12px; font-size: 0.87rem;
-        background: var(--tz-bg, #F6F8FA); color: var(--tz-ink);
+        flex: 1; min-width: 0; border-radius: 999px;
+        border: 1.5px solid var(--tz-line); padding: 9px 14px;
+        font-size: 0.87rem; background: var(--tz-bg); color: var(--tz-ink); outline: none;
     }
+    .rv-tutor-form input:focus { border-color: var(--tz-main); }
+    .rv-tutor-send {
+        border: 0; border-radius: 999px; padding: 9px 15px;
+        background: var(--tz-main); color: #fff; font: inherit; font-size: 0.84rem; font-weight: 800;
+        display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+    }
+    .rv-tutor-send:disabled { opacity: 0.45; cursor: not-allowed; }
     .rv-reader-inner { max-width: 760px; margin: 0 auto; }
     .rv-reader-inner.hl-on strong,
     .rv-reader-inner.hl-on .rv-sec > ul > li > b {
@@ -790,23 +1232,35 @@ else
 
 @if (_openReviewer is not null)
 {
+    var mapInk = _paperMode ? "#221D16" : "var(--tq-ink, #E6EDF3)";
+    var leafFill = _paperMode ? "#F3EAD6" : "var(--tq-surf2, #1C232E)";
+    var branchFill = _paperMode ? "#FFFDF8" : "var(--tq-surf, #161B22)";
     <div class="rv-modal-bg fs" role="dialog" aria-modal="true" aria-label="@_openReviewer.Title">
         <div class="rv-modal-card reader fs" @onclick:stopPropagation="true">
-            <div class="rv-reader-top">
-                <div class="rv-reader-title-wrap">
-                    <h2>@_openReviewer.Title</h2>
-                    <small>
-                        @_openReviewer.SubjectName · @_openReviewer.Sections.Count @(IsPh ? "paksa" : "topics")
-                        · @(_openReviewer.DetailLevel == "detailed" ? "Detailed Study Guide" : "Concise Key Points")
-                    </small>
+            <div class="rv-reader-top rv-gz-top">
+                <div class="rv-gz-left">
+                    <button type="button" class="rv-fs-back" @onclick="CloseReaderAsync">
+                        &larr; @(IsPh ? "Balik" : "Back")
+                    </button>
+                    <div class="rv-fs-subj-pill" title="@_openReviewer.Title">
+                        <TaraOwlMascot Pose="read" Anim="idle" Size="22" />
+                        <span>@_openReviewer.Title</span>
+                    </div>
                 </div>
-                <div class="rv-head-btns">
+                <div class="rv-gz-right">
+                    @if (_editorMode)
+                    {
+                        <span class="rv-save-badge @(_docSaving ? "" : "ok")">
+                            @(_docSaving ? (IsPh ? "Sine-save..." : "Saving...") : (IsPh ? "Naka-save" : "Saved"))
+                        </span>
+                    }
                     <button type="button"
-                            class="rv-modal-icon"
-                            title="@Tr("rev.edit.meta")"
-                            aria-label="Rename reviewer"
-                            @onclick="OpenRenameFromReaderAsync">
-                        <TaraIcon Name="edit" Size="15" />
+                            class="rv-ed-toggle-btn @(_editorMode ? "on" : "")"
+                            disabled="@_docSaving"
+                            @onclick="ToggleEditorModeAsync"
+                            title="@(_editorMode ? "Save and exit editor" : "Edit reviewer like Word")">
+                        <TaraIcon Name="@(_editorMode ? "check" : "edit")" Size="14" />
+                        <span>@(_editorMode ? (IsPh ? "Tapos" : "Done") : (IsPh ? "I-edit" : "Editor"))</span>
                     </button>
                     <button type="button"
                             class="rv-modal-icon danger"
@@ -815,111 +1269,239 @@ else
                             @onclick="QueueDeleteFromReader">
                         <TaraIcon Name="trash" Size="15" />
                     </button>
-                    <button type="button" class="rv-modal-icon" @onclick="CloseReader" aria-label="Close">
-                        <TaraIcon Name="x" Size="15" />
-                    </button>
                 </div>
             </div>
             <div class="rv-read-progress" aria-hidden="true">
                 <div id="rv-read-progress-fill" class="rv-read-progress-fill"></div>
             </div>
             <div id="rv-reader-scroll" class="rv-reader-body">
-                <div class="rv-ed-toolbar tz-glass" role="toolbar" aria-label="Editorial reader controls">
-                    <button type="button"
-                            class="rv-ed-btn @(_viewMode == "reader" ? "on" : "")"
-                            @onclick='() => _viewMode = "reader"'
-                            title="Editorial reader">
-                        <TaraIcon Name="book" Size="14" />
-                        <span>Reader</span>
-                    </button>
-                    <button type="button"
-                            class="rv-ed-btn @(_viewMode == "mindmap" ? "on" : "")"
-                            @onclick="OpenMindMapAsync"
-                            title="Auto mind map from sections">
-                        <TaraIcon Name="layers" Size="14" />
-                        <span>Mind Map</span>
-                    </button>
-                    <button type="button"
-                            class="rv-ed-btn @(_viewMode == "glossary" ? "on" : "")"
-                            @onclick='() => _viewMode = "glossary"'
-                            title="All key terms & exam tips">
-                        <TaraIcon Name="list" Size="14" />
-                        <span>Glossary</span>
-                    </button>
-                    <span class="rv-ed-sep" aria-hidden="true"></span>
-                    <button type="button"
-                            class="rv-ed-btn paper-btn @(_paperMode ? "on" : "")"
-                            @onclick="() => _paperMode = !_paperMode"
-                            title="Paper reading theme (Lora serif)">
-                        <TaraIcon Name="file" Size="14" />
-                        <span>Paper</span>
-                    </button>
-                    <button type="button"
-                            class="rv-ed-btn @(_highlightsOn ? "on" : "")"
-                            @onclick="() => _highlightsOn = !_highlightsOn"
-                            title="Toggle keyword highlights">
-                        <TaraIcon Name="sparkles" Size="14" />
-                        <span>Highlights</span>
-                    </button>
-                    <button type="button"
-                            class="rv-ed-btn @(_tutorOpen ? "on" : "")"
-                            @onclick="ToggleTutorDrawerAsync"
-                            title="Ask TaraOwl inline & save notes">
-                        <TaraIcon Name="chat" Size="14" />
-                        <span>@(IsPh ? "Tanong" : "Ask Tutor")@(_tutorNotes.Count > 0 ? $" ({_tutorNotes.Count})" : "")</span>
-                    </button>
-                    @if (!_speaking)
+                <div class="rv-toolbar-dock">
+                    @if (_editorMode)
                     {
-                        <button type="button"
-                                class="rv-ed-btn"
-                                @onclick="ToggleReadAloudAsync"
-                                title="Read reviewer aloud (or selected text)">
-                            <TaraIcon Name="volume" Size="14" />
-                            <span>Read Aloud</span>
-                        </button>
+                        <div @key="@("bar-editor")" class="rv-ed-toolbar rv-dock-bar tz-glass" role="toolbar" aria-label="Document editor formatting tools">
+                            <div class="rv-gz-ed-dd">
+                                <button type="button"
+                                        class="rv-ed-btn @(_edTextMenuOpen ? "on" : "")"
+                                        @onclick="() => _edTextMenuOpen = !_edTextMenuOpen">
+                                    <span>@_edBlockLabel</span>
+                                    <span style="font-size:0.7rem;opacity:0.75;">▾</span>
+                                </button>
+                                @if (_edTextMenuOpen)
+                                {
+                                    <div class="rv-gz-ed-menu" role="menu">
+                                        <button type="button" class="rv-gz-ed-opt" @onclick='() => EditorFormatBlockAsync("H1", "Title")'>Title (H1)</button>
+                                        <button type="button" class="rv-gz-ed-opt" @onclick='() => EditorFormatBlockAsync("H2", "Heading")'>Section Heading (H2)</button>
+                                        <button type="button" class="rv-gz-ed-opt" @onclick='() => EditorFormatBlockAsync("H3", "Subheading")'>Subheading (H3)</button>
+                                        <button type="button" class="rv-gz-ed-opt" @onclick='() => EditorFormatBlockAsync("P", "Text")'>Normal text</button>
+                                        <button type="button" class="rv-gz-ed-opt" @onclick='() => EditorInsertCalloutAsync("quote")'>Example / Callout</button>
+                                        <button type="button" class="rv-gz-ed-opt" @onclick='() => EditorInsertCalloutAsync("tip")'>Exam Tip</button>
+                                    </div>
+                                }
+                            </div>
+                            <span class="rv-ed-sep" aria-hidden="true"></span>
+                            <div class="rv-dock-scroll">
+                                <button type="button"
+                                        class="rv-ed-btn @(_edCanUndo ? "" : "dimmed")"
+                                        title="Undo (Ctrl+Z)"
+                                        aria-label="Undo"
+                                        @onclick="EditorUndoAsync">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+                                </button>
+                                <button type="button"
+                                        class="rv-ed-btn @(_edCanRedo ? "" : "dimmed")"
+                                        title="Repeat / Redo (Ctrl+Y)"
+                                        aria-label="Redo"
+                                        @onclick="EditorRedoAsync">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>
+                                </button>
+                                <span class="rv-ed-sep" aria-hidden="true"></span>
+                                <button type="button" class="rv-ed-btn @(_edBold ? "on" : "")" title="Bold (Ctrl+B)" @onclick='() => EditorExecAsync("bold")'>
+                                    <b style="font-size:0.92rem;">B</b>
+                                </button>
+                                <button type="button" class="rv-ed-btn @(_edItalic ? "on" : "")" title="Italic (Ctrl+I)" @onclick='() => EditorExecAsync("italic")'>
+                                    <i style="font-family:Georgia,serif;font-size:0.94rem;">I</i>
+                                </button>
+                                <button type="button" class="rv-ed-btn @(_edUnderline ? "on" : "")" title="Underline (Ctrl+U)" @onclick='() => EditorExecAsync("underline")'>
+                                    <u style="font-size:0.92rem;">U</u>
+                                </button>
+                                <button type="button" class="rv-ed-btn @(_edStrike ? "on" : "")" title="Strikethrough" @onclick='() => EditorExecAsync("strikeThrough")'>
+                                    <s style="font-size:0.92rem;">S</s>
+                                </button>
+                                <span class="rv-ed-sep" aria-hidden="true"></span>
+                                <button type="button" class="rv-ed-btn @(_edUl ? "on" : "")" title="Bulleted list" @onclick='() => EditorExecAsync("insertUnorderedList")'>
+                                    <TaraIcon Name="list" Size="14" />
+                                </button>
+                                <button type="button" class="rv-ed-btn @(_edOl ? "on" : "")" title="Numbered list" @onclick='() => EditorExecAsync("insertOrderedList")'>
+                                    <span style="font-family:monospace;font-weight:800;font-size:0.82rem;">1.</span>
+                                </button>
+                                <button type="button" class="rv-ed-btn" title="Insert equation" @onclick="OpenEquationModalAsync">
+                                    <span style="font-family:Georgia,serif;font-weight:700;font-size:0.98rem;">Σ</span>
+                                </button>
+                                <button type="button" class="rv-ed-btn" title="Insert table" @onclick="EditorInsertTableAsync">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+                                </button>
+                                <label class="rv-ed-btn" style="margin:0;" title="Insert image">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                                    <InputFile OnChange="HandleEditorImageUploadAsync" accept="image/*" style="display:none;" />
+                                </label>
+                                <span class="rv-ed-sep" aria-hidden="true"></span>
+                                <button type="button" class="rv-ed-btn paper-btn @(_paperMode ? "on" : "")" title="Paper mode" @onclick="() => _paperMode = !_paperMode">
+                                    <TaraIcon Name="file" Size="14" />
+                                </button>
+                                <button type="button" class="rv-ed-btn" title="Add new section" @onclick="EditorAddSectionAsync">
+                                    <span>+ Section</span>
+                                </button>
+                            </div>
+                        </div>
                     }
                     else
                     {
-                        <button type="button"
-                                class="rv-ed-btn on"
-                                @onclick="TogglePauseReadAloudAsync"
-                                title="@(_paused ? "Resume reading" : "Pause reading")">
-                            @if (_paused)
-                            {
-                                <TaraIcon Name="play" Size="14" />
-                                <span>Resume</span>
-                            }
-                            else
-                            {
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-                                <span>Pause</span>
-                            }
-                        </button>
-                        <button type="button"
-                                class="rv-ed-btn"
-                                @onclick="StopReadAloudAsync"
-                                title="Stop reading"
-                                aria-label="Stop reading">
-                            <TaraIcon Name="x" Size="14" />
-                        </button>
-                    }
-                    <button type="button"
-                            class="rv-ed-btn"
-                            disabled="@_startingQuiz"
-                            @onclick="HandlePracticeQuizAsync"
-                            title="@(IsPh ? "Buksan ang quizzes o gumawa mula sa reviewer" : "Open subject quizzes or auto-generate from this reviewer")">
-                        <TaraIcon Name="layers" Size="14" />
-                        <span>@(_startingQuiz ? (IsPh ? "Gumagawa..." : "Starting...") : "Practice Quiz")</span>
-                    </button>
-                    @if (_isStreamingReveal)
-                    {
-                        <button type="button" class="rv-ed-btn" @onclick="RevealAllNow">
-                            <TaraIcon Name="zap" Size="14" />
-                            <span>Show All</span>
-                        </button>
+                        <div @key="@("bar-reader")" class="rv-ed-toolbar rv-dock-bar tz-glass" role="toolbar" aria-label="Editorial reader controls">
+                            <div class="rv-dock-scroll">
+                                <button type="button"
+                                        class="rv-ed-btn @(_viewMode == "reader" ? "on" : "")"
+                                        @onclick='() => _viewMode = "reader"'
+                                        title="Editorial reader">
+                                    <TaraIcon Name="book" Size="14" />
+                                    <span>Reader</span>
+                                </button>
+                                <button type="button"
+                                        class="rv-ed-btn @(_viewMode == "mindmap" ? "on" : "")"
+                                        @onclick="OpenMindMapAsync"
+                                        title="Auto mind map from sections">
+                                    <TaraIcon Name="layers" Size="14" />
+                                    <span>Mind Map</span>
+                                </button>
+                                <button type="button"
+                                        class="rv-ed-btn @(_viewMode == "glossary" ? "on" : "")"
+                                        @onclick='() => _viewMode = "glossary"'
+                                        title="All key terms & exam tips">
+                                    <TaraIcon Name="list" Size="14" />
+                                    <span>Glossary</span>
+                                </button>
+                                <span class="rv-ed-sep" aria-hidden="true"></span>
+                                <button type="button"
+                                        class="rv-ed-btn paper-btn @(_paperMode ? "on" : "")"
+                                        @onclick="() => _paperMode = !_paperMode"
+                                        title="Paper reading theme (Lora serif)">
+                                    <TaraIcon Name="file" Size="14" />
+                                    <span>Paper</span>
+                                </button>
+                                <button type="button"
+                                        class="rv-ed-btn @(_highlightsOn ? "on" : "")"
+                                        @onclick="() => _highlightsOn = !_highlightsOn"
+                                        title="Toggle keyword highlights">
+                                    <TaraIcon Name="sparkles" Size="14" />
+                                    <span>Highlights</span>
+                                </button>
+                                <button type="button"
+                                        class="rv-ed-btn @(_tutorOpen ? "on" : "")"
+                                        @onclick="ToggleTutorDrawerAsync"
+                                        title="Ask TaraOwl inline & save notes">
+                                    <TaraIcon Name="chat" Size="14" />
+                                    <span>@(IsPh ? "Tanong" : "Ask Tutor")@(_tutorNotes.Count > 0 ? $" ({_tutorNotes.Count})" : "")</span>
+                                </button>
+                                @if (!_speaking)
+                                {
+                                    <button type="button"
+                                            class="rv-ed-btn"
+                                            @onclick="ToggleReadAloudAsync"
+                                            title="Read reviewer aloud (or selected text)">
+                                        <TaraIcon Name="volume" Size="14" />
+                                        <span>Read Aloud</span>
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="button"
+                                            class="rv-ed-btn on"
+                                            @onclick="TogglePauseReadAloudAsync"
+                                            title="@(_paused ? "Resume reading" : "Pause reading")">
+                                        @if (_paused)
+                                        {
+                                            <TaraIcon Name="play" Size="14" />
+                                            <span>Resume</span>
+                                        }
+                                        else
+                                        {
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                                            <span>Pause</span>
+                                        }
+                                    </button>
+                                    <button type="button"
+                                            class="rv-ed-btn"
+                                            @onclick="StopReadAloudAsync"
+                                            title="Stop reading"
+                                            aria-label="Stop reading">
+                                        <TaraIcon Name="x" Size="14" />
+                                    </button>
+                                }
+                                <button type="button"
+                                        class="rv-ed-btn"
+                                        disabled="@_startingQuiz"
+                                        @onclick="HandlePracticeQuizAsync"
+                                        title="@(IsPh ? "Buksan ang quizzes o gumawa mula sa reviewer" : "Open subject quizzes or auto-generate from this reviewer")">
+                                    <TaraIcon Name="layers" Size="14" />
+                                    <span>@(_startingQuiz ? (IsPh ? "Gumagawa..." : "Starting...") : "Practice Quiz")</span>
+                                </button>
+                                @if (_isStreamingReveal)
+                                {
+                                    <button type="button" class="rv-ed-btn" @onclick="RevealAllNow">
+                                        <TaraIcon Name="zap" Size="14" />
+                                        <span>Show All</span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
                     }
                 </div>
-                <div class="rv-reader-inner @(_highlightsOn ? "hl-on" : "") @(_paperMode ? "paper-on" : "") @(_viewMode == "mindmap" ? "mm-wide" : "")">
+
+                <div class="rv-reader-inner @(_highlightsOn ? "hl-on" : "") @(_paperMode ? "paper-on" : "") @(!_editorMode && _viewMode == "mindmap" ? "mm-wide" : "")">
+                    @if (_editorMode)
+                    {
+                        <div id="rv-tbl-ctl" class="rv-tbl-ctl" style="display:none;">
+                            <button type="button"
+                                    class="rv-tbl-dots"
+                                    title="Table options"
+                                    aria-label="Table options"
+                                    onmousedown="event.preventDefault()"
+                                    onclick="window.taraEditor && window.taraEditor.toggleTableMenu()">
+                                &bull;&bull;&bull;
+                            </button>
+                            <div id="rv-tbl-menu" class="rv-tbl-menu" role="menu" style="display:none;">
+                                <button type="button" class="rv-tbl-item" onmousedown="event.preventDefault()" onclick="window.taraEditor.tableAction('insertAbove')">
+                                    <span>Insert above</span><span>&uarr;</span>
+                                </button>
+                                <button type="button" class="rv-tbl-item" onmousedown="event.preventDefault()" onclick="window.taraEditor.tableAction('insertBelow')">
+                                    <span>Insert below</span><span>&darr;</span>
+                                </button>
+                                <button type="button" class="rv-tbl-item" onmousedown="event.preventDefault()" onclick="window.taraEditor.tableAction('insertLeft')">
+                                    <span>Insert left</span><span>&larr;</span>
+                                </button>
+                                <button type="button" class="rv-tbl-item" onmousedown="event.preventDefault()" onclick="window.taraEditor.tableAction('insertRight')">
+                                    <span>Insert right</span><span>&rarr;</span>
+                                </button>
+                                <button type="button" class="rv-tbl-item" onmousedown="event.preventDefault()" onclick="window.taraEditor.tableAction('deleteRow')">
+                                    <span>Delete row</span>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18M9 6l6 12M15 6l-6 12"/></svg>
+                                </button>
+                                <button type="button" class="rv-tbl-item" onmousedown="event.preventDefault()" onclick="window.taraEditor.tableAction('deleteCol')">
+                                    <span>Delete column</span>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18M6 9l12 6M6 15l12-6"/></svg>
+                                </button>
+                                <button type="button" class="rv-tbl-item danger" onmousedown="event.preventDefault()" onclick="window.taraEditor.tableAction('deleteTable')">
+                                    <span>Delete table</span>
+                                    <TaraIcon Name="trash" Size="14" />
+                                </button>
+                            </div>
+                        </div>
+                        <div @key="@($"ed-canvas-{_editorSessionKey}")">
+                            <h1 id="rv-doc-title-ed" class="rv-doc-title-ed" contenteditable="true" spellcheck="true"></h1>
+                            <div id="rv-doc-editor" class="rv-doc-editor" contenteditable="true" spellcheck="true"></div>
+                        </div>
+                    }
+                    else
+                    {
                     <h1 class="rv-doc-title">@_openReviewer.Title</h1>
                     @if (_viewMode == "mindmap")
                     {
@@ -937,14 +1519,12 @@ else
                                     <button type="button" class="rv-rm-btn" @onclick='() => ZoomMapAsync("reset")'>Fit</button>
                                 </span>
                             </div>
-
                             <div id="rv-rm-vp" class="rv-rm-viewport">
                                 <svg id="rv-rm-svg"
                                      viewBox="0 0 @F1(mapData.Width) @F1(mapData.Height)"
                                      width="@F1(mapData.Width)"
                                      height="@F1(mapData.Height)"
                                      style="overflow:visible;max-width:none;">
-                                    @* Curved Organic Colored Main Branches *@
                                     @foreach (var b in mapData.Branches)
                                     {
                                         <path d="@b.BranchPath" fill="none" stroke="@b.Color" stroke-width="5.5" stroke-linecap="round" opacity="0.92" />
@@ -953,8 +1533,6 @@ else
                                             <path d="@leaf.Path" fill="none" stroke="@b.Color" stroke-width="2.4" stroke-linecap="round" opacity="0.68" />
                                         }
                                     }
-
-                                    @* Sub-branch Leaf Labels *@
                                     @foreach (var b in mapData.Branches)
                                     {
                                         @foreach (var leaf in b.Leaves)
@@ -963,32 +1541,28 @@ else
                                             var curColor = b.Color;
                                             <g class="rv-rm-node" @onclick="() => SelectMapNode(curLeaf.Title, curLeaf.Detail, b.Topic, curColor)">
                                                 <rect x="@F1(leaf.X)" y="@F1(leaf.Y - 13)" width="@F1(leaf.W)" height="26" rx="9"
-                                                      fill="var(--tq-surf2, #1C232E)" stroke="@b.Color" stroke-width="1.3" opacity="0.96" />
+                                                      fill="@leafFill" stroke="@b.Color" stroke-width="1.4" opacity="0.98" />
                                                 <circle cx="@F1(b.IsRight ? leaf.X + 10 : leaf.X + leaf.W - 10)" cy="@F1(leaf.Y)" r="3.4" fill="@b.Color" />
                                                 <text x="@F1(b.IsRight ? leaf.X + 20 : leaf.X + leaf.W - 20)" y="@F1(leaf.Y + 4)"
                                                       text-anchor="@(b.IsRight ? "start" : "end")"
-                                                      fill="var(--tq-ink, #E6EDF3)" font-size="11.5" font-weight="600"
+                                                      fill="@mapInk" font-size="11.5" font-weight="600"
                                                       font-family="Public Sans, system-ui, sans-serif">@leaf.Label</text>
                                             </g>
                                         }
                                     }
-
-                                    @* Main Branch Topic Nodes *@
                                     @foreach (var b in mapData.Branches)
                                     {
                                         var curB = b;
                                         <g class="rv-rm-node" @onclick="() => SelectMapNode(curB.Topic, curB.Summary, curB.SubCountLabel, curB.Color)">
                                             <rect x="@F1(b.X)" y="@F1(b.Y - 21)" width="@F1(b.W)" height="42" rx="14"
-                                                  fill="var(--tq-surf, #161B22)" stroke="@b.Color" stroke-width="2.4" />
+                                                  fill="@branchFill" stroke="@b.Color" stroke-width="2.4" />
                                             <circle cx="@F1(b.IsRight ? b.X + 16 : b.X + b.W - 16)" cy="@F1(b.Y)" r="5.5" fill="@b.Color" />
                                             <text x="@F1(b.IsRight ? b.X + 28 : b.X + b.W - 28)" y="@F1(b.Y + 4.5)"
                                                   text-anchor="@(b.IsRight ? "start" : "end")"
-                                                  fill="var(--tq-ink, #E6EDF3)" font-size="13" font-weight="800"
+                                                  fill="@mapInk" font-size="13" font-weight="800"
                                                   font-family="Outfit, system-ui, sans-serif">@b.Label</text>
                                         </g>
                                     }
-
-                                    @* Central Root Hub (Modern Slate Cobalt->Violet) *@
                                     <defs>
                                         <linearGradient id="rvRmHubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                                             <stop offset="0%" stop-color="#2F81F7" />
@@ -1012,7 +1586,6 @@ else
                                     </g>
                                 </svg>
                             </div>
-
                             @if (_selectedMapTitle is not null)
                             {
                                 <div class="rv-rm-inspector">
@@ -1024,7 +1597,7 @@ else
                                         <button type="button" class="rv-rm-btn" @onclick="() => _selectedMapTitle = null" aria-label="Close">✕</button>
                                     </div>
                                     <b style="display:block;font-size:0.95rem;margin-bottom:4px;">@_selectedMapTitle</b>
-                                    <p style="margin:0;font-size:0.83rem;line-height:1.5;color:var(--tq-muted);">
+                                    <p style="margin:0;font-size:0.83rem;line-height:1.5;">
                                         @(string.IsNullOrWhiteSpace(_selectedMapDetail) ? "Click any connected branch or term to inspect details." : _selectedMapDetail)
                                     </p>
                                 </div>
@@ -1039,7 +1612,6 @@ else
                             .ToList();
                         if (orderedSecs.Count == 0) orderedSecs = _openReviewer.Sections.ToList();
                         var secCounter = 0;
-
                         <div class="rv-stream-reveal">
                             @foreach (var sec in orderedSecs)
                             {
@@ -1050,7 +1622,6 @@ else
                                     .ToList();
                                 if (items.Count == 0 && sec.Takeaways.Count == 0) continue;
                                 secCounter++;
-
                                 <div class="rv-gl-group">
                                     <div class="rv-gl-sec-head">
                                         <span class="rv-mm-num">@secCounter</span>
@@ -1068,10 +1639,14 @@ else
                                             }
                                         </div>
                                     }
-                                    @foreach (var tip in sec.Takeaways)
+                                    @if (sec.Takeaways.Count > 0)
                                     {
                                         <div class="rv-gl-tip">
-                                            <strong>Exam tip:</strong> @((MarkupString)FormatInlineCode(tip))
+                                            <strong>Exam tip:</strong>
+                                            @foreach (var tip in sec.Takeaways)
+                                            {
+                                                <div class="rv-gl-tip-line">@((MarkupString)FormatInlineCode(tip))</div>
+                                            }
                                         </div>
                                     }
                                 </div>
@@ -1100,7 +1675,6 @@ else
                             <div>@((MarkupString)FormatInlineCode(_openReviewer.Overview))</div>
                         </div>
                     }
-
                     var secNum = 0;
                     @for (var i = 0; i < _openReviewer.Sections.Count; i++)
                     {
@@ -1160,51 +1734,63 @@ else
                         </div>
                     }
                     }
+                    }
                 </div>
-
                 @if (_tutorOpen)
                 {
                     <div class="rv-tutor-backdrop" @onclick="() => _tutorOpen = false"></div>
                     <aside class="rv-tutor-drawer" aria-label="Inline TaraTutor">
                         <div class="rv-tutor-head">
-                            <b><TaraIcon Name="sparkles" Size="15" /> TaraTutor · @(IsPh ? "Saved Notes" : "Saved Notes")</b>
-                            <div style="display:flex;gap:6px;">
+                            <div class="rv-tutor-head-title">
+                                <TaraOwlMascot Pose="read" Anim="idle" Size="30" />
+                                <div>
+                                    <b>TaraOwl Tutor</b>
+                                    <small>@(IsPh ? "Naka-save sa reviewer na ito" : "Saved to this reviewer")</small>
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:6px;align-items:center;">
                                 @if (_tutorNotes.Count > 0)
                                 {
                                     <button type="button" class="rv-ed-btn" @onclick="ClearTutorNotesAsync" title="Clear saved notes">
                                         <span>Clear</span>
                                     </button>
                                 }
-                                <button type="button" class="rv-ed-btn" @onclick="() => _tutorOpen = false" aria-label="Close tutor">
-                                    <TaraIcon Name="x" Size="13" />
+                                <button type="button" class="rv-modal-icon" @onclick="() => _tutorOpen = false" aria-label="Close tutor">
+                                    <TaraIcon Name="x" Size="14" />
                                 </button>
                             </div>
                         </div>
-
-                        @if (_tutorNotes.Count > 0)
-                        {
-                            <div class="rv-tutor-notes">
-                                @foreach (var n in _tutorNotes)
-                                {
-                                    <div class="rv-tutor-note">
-                                        <div class="q">@n.Question</div>
-                                        <div>@((MarkupString)FormatInlineCode(n.Answer))</div>
-                                    </div>
-                                }
-                            </div>
-                        }
-                        else
-                        {
-                            <p style="margin:0 0 10px;font-size:0.83rem;opacity:0.7;">
-                                @(IsPh ? "Magtanong tungkol sa reviewer na ito — naka-save ang sagot sa reviewer mo." : "Ask anything about this reviewer — answers auto-save to this reviewer.")
-                            </p>
-                        }
-
+                        <div id="rv-tutor-scroll" class="rv-tutor-notes">
+                            @if (_tutorNotes.Count == 0 && string.IsNullOrWhiteSpace(_pendingTutorQuestion))
+                            {
+                                <div class="rv-tutor-empty">
+                                    <TaraOwlMascot Pose="read" Anim="idle" Size="48" />
+                                    <p style="margin:0;">
+                                        @(IsPh ? "Magtanong kahit ano tungkol sa reviewer na ito — naka-save bawat usapan ninyo ni TaraOwl." : "Ask anything about this reviewer — your conversation auto-saves here.")
+                                    </p>
+                                </div>
+                            }
+                            @foreach (var n in _tutorNotes)
+                            {
+                                <div class="rv-tutor-msg-user">@n.Question</div>
+                                <div class="rv-tutor-msg-owl">
+                                    <TaraOwlMascot Pose="read" Anim="idle" Size="24" />
+                                    <div class="rv-tutor-msg-owl-body">@((MarkupString)FormatInlineCode(n.Answer))</div>
+                                </div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(_pendingTutorQuestion))
+                            {
+                                <div class="rv-tutor-msg-user">@_pendingTutorQuestion</div>
+                                <div class="rv-tutor-msg-owl">
+                                    <TaraOwlMascot Pose="think" Anim="think" Size="24" />
+                                    <div class="rv-tutor-msg-owl-body" style="color:var(--tz-muted);">@(IsPh ? "Nag-iisip si TaraOwl..." : "TaraOwl is thinking...")</div>
+                                </div>
+                            }
+                        </div>
                         @if (!string.IsNullOrWhiteSpace(_tutorError))
                         {
-                            <p style="margin:0 0 8px;font-size:0.82rem;color:#cf222e;">@_tutorError</p>
+                            <p style="margin:0 0 8px;font-size:0.82rem;color:#f87171;">@_tutorError</p>
                         }
-
                         <div class="rv-tutor-chips">
                             <button type="button" class="rv-tutor-chip" disabled="@_tutorLoading"
                                     @onclick='() => AskReviewerTutorAsync("Explain the hardest concept in this reviewer in 3 simple sentences with one everyday analogy.")'>
@@ -1219,13 +1805,12 @@ else
                                 Mnemonic
                             </button>
                         </div>
-
                         <form class="rv-tutor-form" @onsubmit="SubmitTutorQuestionAsync">
                             <input @bind="_tutorInput"
                                    @bind:event="oninput"
                                    disabled="@_tutorLoading"
                                    placeholder="@(IsPh ? "Magtanong kay TaraOwl..." : "Ask TaraOwl about this topic...")" />
-                            <button type="submit" class="rv-ed-btn on" disabled="@(_tutorLoading || string.IsNullOrWhiteSpace(_tutorInput))">
+                            <button type="submit" class="rv-tutor-send" disabled="@(_tutorLoading || string.IsNullOrWhiteSpace(_tutorInput))">
                                 <TaraIcon Name="send" Size="14" />
                                 <span>@(_tutorLoading ? "..." : "Ask")</span>
                             </button>
@@ -1233,7 +1818,68 @@ else
                     </aside>
                 }
             </div>
-
+            @if (_eqModalOpen)
+            {
+                <div class="rv-eq-backdrop" role="dialog" aria-modal="true" aria-label="Insert equation" @onclick="() => _eqModalOpen = false">
+                    <div class="rv-eq-modal" @onclick:stopPropagation="true">
+                        <div class="rv-eq-head">
+                            <b>@(IsPh ? "Maglagay ng equation" : "Insert equation")</b>
+                            <button type="button" class="rv-modal-icon" @onclick="() => _eqModalOpen = false" aria-label="Close">
+                                <TaraIcon Name="x" Size="15" />
+                            </button>
+                        </div>
+                        <div class="rv-eq-box">
+                            <textarea id="rv-eq-input"
+                                      class="rv-eq-input"
+                                      @bind="_eqInput"
+                                      @bind:event="oninput"
+                                      placeholder="Type equation or LaTeX here, or tap the keys below..."></textarea>
+                            <div class="rv-eq-hint">
+                                <span>Supports math shorthand &amp; LaTeX (e.g. \frac, \sqrt, ^2, \pi)</span>
+                                @if (!string.IsNullOrWhiteSpace(_eqInput))
+                                {
+                                    <span class="rv-eq-preview">@FormatEquationPreview(_eqInput)</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="rv-eq-tabs" role="tablist">
+                            @foreach (var tab in _eqTabs)
+                            {
+                                var curTab = tab;
+                                <button type="button"
+                                        role="tab"
+                                        class="rv-eq-tab @(_eqTab == curTab.Key ? "on" : "")"
+                                        @onclick="() => _eqTab = curTab.Key">
+                                    @curTab.Label
+                                </button>
+                            }
+                        </div>
+                        <div class="rv-eq-keys">
+                            @foreach (var k in GetEquationKeys(_eqTab))
+                            {
+                                var curKey = k;
+                                <button type="button"
+                                        class="rv-eq-key"
+                                        title="@curKey.Title"
+                                        @onclick="() => AppendEquationTokenAsync(curKey.Insert)">
+                                    @curKey.Label
+                                </button>
+                            }
+                        </div>
+                        <div class="rv-eq-foot">
+                            <button type="button" class="rv-ed-btn" @onclick="() => _eqModalOpen = false">
+                                @(IsPh ? "Kanselahin" : "Cancel")
+                            </button>
+                            <button type="button"
+                                    class="rv-eq-confirm"
+                                    disabled="@string.IsNullOrWhiteSpace(_eqInput)"
+                                    @onclick="ConfirmEquationAsync">
+                                @(IsPh ? "Ilagay" : "Confirm")
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
             <div class="rv-reader-foot">
                 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
                     <span class="qz-tag" style="display:inline-flex;align-items:center;gap:5px;font-size:0.78rem;padding:4px 9px;">
@@ -1370,6 +2016,26 @@ else
     private string? _tutorError;
     private int _tutorLoadedReviewerId;
     private List<ReviewerTutorNote> _tutorNotes = new();
+    private string? _pendingTutorQuestion;
+    private bool _scrollTutorPending;
+    private bool _editorMode;
+    private bool _editorNeedsInit;
+    private int _editorSessionKey;
+    private bool _docSaving;
+    private bool _edBold;
+    private bool _edItalic;
+    private bool _edUnderline;
+    private bool _edStrike;
+    private bool _edUl;
+    private bool _edOl;
+    private bool _edTextMenuOpen;
+    private string _edBlockLabel = "Text";
+    private DotNetObjectReference<ReviewerBrowser>? _edRef;
+    private bool _edCanUndo;
+    private bool _edCanRedo;
+    private bool _eqModalOpen;
+    private string _eqInput = "";
+    private string _eqTab = "basic";
     private bool _speaking;
     private bool _paused;
     private DotNetObjectReference<ReviewerBrowser>? _ttsRef;
@@ -1424,11 +2090,13 @@ else
 
         var blocks = new List<string>();
         var sanitized = SanitizeEntities(text);
-        var raw = Regex.Replace(sanitized.Trim(), @"```[a-zA-Z0-9_+#-]*\r?\n?([\s\S]*?)```", m =>
+        var raw = Regex.Replace(sanitized.Trim(), @"```([a-zA-Z0-9_+#-]*)\r?\n?([\s\S]*?)```", m =>
         {
             var idx = blocks.Count;
-            var codeBody = SanitizeEntities(m.Groups[1].Value).Trim();
-            blocks.Add($"<pre class=\"tq-code-block\"><code>{WebUtility.HtmlEncode(codeBody)}</code></pre>");
+            var lang = m.Groups[1].Value.Trim();
+            var attr = string.IsNullOrEmpty(lang) ? "" : $" data-lang=\"{WebUtility.HtmlEncode(lang)}\"";
+            var codeBody = SanitizeEntities(m.Groups[2].Value).Trim();
+            blocks.Add($"<pre class=\"tq-code-block\"{attr}><code>{WebUtility.HtmlEncode(codeBody)}</code></pre>");
             return $"\n@@CODEBLOCK_{idx}@@\n";
         });
 
@@ -1500,6 +2168,24 @@ else
                 continue;
             }
 
+            if (trimmed.StartsWith("### ", StringComparison.Ordinal))
+            {
+                sb.Append("<h3 style=\"margin:12px 0 6px;font-size:1.06rem;font-weight:700;\">").Append(FormatInlineFragment(trimmed[4..])).Append("</h3>");
+                i++;
+                continue;
+            }
+            if (trimmed.StartsWith("## ", StringComparison.Ordinal))
+            {
+                sb.Append("<h4 style=\"margin:14px 0 8px;\">").Append(FormatInlineFragment(trimmed[3..])).Append("</h4>");
+                i++;
+                continue;
+            }
+            if (trimmed.StartsWith("> ", StringComparison.Ordinal))
+            {
+                sb.Append("<div class=\"rv-takeaways\" style=\"margin:8px 0;\">").Append(FormatInlineFragment(trimmed[2..])).Append("</div>");
+                i++;
+                continue;
+            }
             if (trimmed.Length == 0)
             {
                 sb.Append("<br/>");
@@ -1534,6 +2220,9 @@ else
         var encoded = WebUtility.HtmlEncode(SanitizeEntities(raw));
         encoded = Regex.Replace(encoded, @"`([^`\r\n]+)`", "<code class=\"tq-inline-code\">$1</code>");
         encoded = Regex.Replace(encoded, @"\*\*([^*\r\n]+?)\*\*", "<strong>$1</strong>");
+        encoded = Regex.Replace(encoded, @"__([^_\r\n]+?)__", "<u>$1</u>");
+        encoded = Regex.Replace(encoded, @"~~([^~\r\n]+?)~~", "<s>$1</s>");
+        encoded = Regex.Replace(encoded, @"(?<!\*)\*([^*\r\n]+?)\*(?!\*)", "<em>$1</em>");
         encoded = Regex.Replace(encoded, @"\[((?:p|pp|page)\.?\s*\d+(?:\s*[-–]\s*\d+)?)\]", "<span class=\"rv-cite\">[$1]</span>", RegexOptions.IgnoreCase);
         return encoded;
     }
@@ -1932,11 +2621,20 @@ else
 
     private void ToggleFullscreen() => _isFullscreen = !_isFullscreen;
 
+    private async Task CloseReaderAsync()
+    {
+        if (_editorMode)
+            await SaveEditorContentAsync(exitAfter: true);
+        CloseReader();
+    }
+
     private void CloseReader()
     {
         var subj = _openReviewer?.SubjectName;
         _ = StopReadAloudAsync();
         StopStudyTimer();
+        _editorMode = false;
+        _edTextMenuOpen = false;
         _openReviewer = null;
         _isFullscreen = false;
         _viewMode = "reader";
@@ -1951,19 +2649,6 @@ else
                 : $"/library?subject={Uri.EscapeDataString(subj)}&tab=reviewers";
             Nav.NavigateTo(dest);
         }
-    }
-
-    private async Task OpenRenameFromReaderAsync()
-    {
-        if (_openReviewer is null) return;
-        var summary = _items.FirstOrDefault(i => i.Id == _openReviewer.Id);
-        if (summary is null)
-        {
-            _items = await ReviewerExporter.GetAllAsync(UserId);
-            summary = _items.FirstOrDefault(i => i.Id == _openReviewer.Id);
-        }
-        if (summary is not null)
-            await OpenEditModalAsync(summary);
     }
 
     private Guid? _readerDeleteToastId;
@@ -2023,8 +2708,24 @@ else
         {
             if (_tutorLoadedReviewerId != _openReviewer.Id)
                 await LoadTutorNotesAsync(_openReviewer.Id);
-            if (_viewMode == "mindmap")
+            if (_editorMode && _editorNeedsInit)
+            {
+                _editorNeedsInit = false;
+                _edRef ??= DotNetObjectReference.Create(this);
+                try
+                {
+                    await JS.InvokeVoidAsync("taraEditor.init", "rv-doc-title-ed", "rv-doc-editor",
+                        _openReviewer.Title, BuildEditorHtml(_openReviewer), _edRef);
+                }
+                catch { }
+            }
+            if (!_editorMode && _viewMode == "mindmap")
                 try { await JS.InvokeVoidAsync("tqMindMapBind", "rv-rm-vp", "rv-rm-svg"); } catch { }
+            if (_scrollTutorPending && _tutorOpen)
+            {
+                _scrollTutorPending = false;
+                try { await JS.InvokeVoidAsync("taraTutorScroll", "rv-tutor-scroll"); } catch { }
+            }
             try { await JS.InvokeVoidAsync("tqBindReaderProgress", "rv-reader-scroll", "rv-read-progress-fill"); } catch { }
         }
     }
@@ -2168,6 +2869,7 @@ else
     {
         _tutorOpen = !_tutorOpen;
         _tutorError = null;
+        if (_tutorOpen) _scrollTutorPending = true;
         return Task.CompletedTask;
     }
 
@@ -2224,6 +2926,8 @@ else
         if (_openReviewer is null || _tutorLoading) return;
         _tutorLoading = true;
         _tutorError = null;
+        _pendingTutorQuestion = question;
+        _scrollTutorPending = true;
         StateHasChanged();
         try
         {
@@ -2283,7 +2987,9 @@ else
         }
         finally
         {
+            _pendingTutorQuestion = null;
             _tutorLoading = false;
+            _scrollTutorPending = true;
             StateHasChanged();
         }
     }
@@ -2521,12 +3227,373 @@ else
         </article>
     };
 
+    private sealed class EditorPayloadDto
+    {
+        public string Title { get; set; } = "";
+        public string Overview { get; set; } = "";
+        public List<EditorSectionDto> Sections { get; set; } = new();
+    }
+
+    private sealed class EditorSectionDto
+    {
+        public string Topic { get; set; } = "";
+        public string Summary { get; set; } = "";
+        public List<EditorKpDto> KeyPoints { get; set; } = new();
+        public List<string> Takeaways { get; set; } = new();
+        public List<EditorFigDto>? Figures { get; set; }
+    }
+
+    private sealed class EditorKpDto
+    {
+        public string Term { get; set; } = "";
+        public string Detail { get; set; } = "";
+    }
+
+    private sealed class EditorFigDto
+    {
+        public string RefId { get; set; } = "";
+        public string Caption { get; set; } = "";
+        public string MimeType { get; set; } = "";
+        public string Base64Data { get; set; } = "";
+    }
+
+    private string BuildEditorHtml(SavedReviewerDetail doc)
+    {
+        var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(doc.Overview))
+            sb.Append($"<div>{FormatInlineCode(doc.Overview)}</div>");
+        foreach (var sec in doc.Sections)
+        {
+            sb.Append($"<h2>{WebUtility.HtmlEncode(sec.Topic)}</h2>");
+            if (!string.IsNullOrWhiteSpace(sec.Summary))
+                sb.Append($"<div>{FormatInlineCode(sec.Summary)}</div>");
+            if (sec.KeyPoints.Count > 0)
+            {
+                sb.Append("<ul>");
+                foreach (var kp in sec.KeyPoints)
+                {
+                    sb.Append("<li>");
+                    if (!string.IsNullOrWhiteSpace(kp.Term))
+                        sb.Append($"<b>{FormatInlineFragment(kp.Term)}</b>{(string.IsNullOrWhiteSpace(kp.Detail) ? "" : ": ")}");
+                    sb.Append(FormatInlineCode(kp.Detail ?? ""));
+                    sb.Append("</li>");
+                }
+                sb.Append("</ul>");
+            }
+            if (sec.Figures is { Count: > 0 })
+            {
+                foreach (var fig in sec.Figures)
+                {
+                    var cap = WebUtility.HtmlEncode(fig.Caption ?? "");
+                    var mime = WebUtility.HtmlEncode(fig.MimeType ?? "image/png");
+                    sb.Append($"<figure class=\"rv-fig-card rv-ed-fig\" data-ref=\"{WebUtility.HtmlEncode(fig.RefId ?? "")}\" contenteditable=\"false\"><img src=\"data:{mime};base64,{fig.Base64Data}\" alt=\"{cap}\" /><figcaption contenteditable=\"true\">{cap}</figcaption></figure>");
+                }
+            }
+            if (sec.Takeaways.Count > 0)
+            {
+                var joined = string.Join("<br/>", sec.Takeaways.Select(FormatInlineFragment));
+                sb.Append($"<blockquote class=\"rv-ed-tip\"><strong>Exam tip:</strong> {joined}</blockquote>");
+            }
+        }
+        return sb.ToString();
+    }
+
+    private async Task ToggleEditorModeAsync()
+    {
+        if (_openReviewer is null || _docSaving) return;
+        if (!_editorMode)
+        {
+            _viewMode = "reader";
+            _isStreamingReveal = false;
+            _editorMode = true;
+            _editorNeedsInit = true;
+            _editorSessionKey++;
+            _edTextMenuOpen = false;
+            _edBlockLabel = "Text";
+        }
+        else
+        {
+            await SaveEditorContentAsync(exitAfter: true);
+        }
+    }
+
+    private async Task SaveEditorContentAsync(bool exitAfter)
+    {
+        if (_openReviewer is null || _docSaving) return;
+        _docSaving = true;
+        StateHasChanged();
+        try
+        {
+            var payload = await JS.InvokeAsync<EditorPayloadDto>("taraEditor.serialize", "rv-doc-title-ed", "rv-doc-editor");
+            var newTitle = string.IsNullOrWhiteSpace(payload?.Title) ? _openReviewer.Title : payload.Title.Trim();
+            var newOverview = payload?.Overview ?? "";
+            var newSections = (payload?.Sections ?? new()).Select(s => new ReviewerSection(
+                s.Topic,
+                s.Summary,
+                (s.KeyPoints ?? new()).Select(k => new ReviewerKeyPoint(k.Term, k.Detail)).ToList(),
+                (s.Takeaways ?? new()).ToList(),
+                s.Figures is { Count: > 0 }
+                    ? s.Figures.Select(f => new ReviewerFigureImage(f.RefId, f.Caption, f.MimeType, f.Base64Data)).ToList()
+                    : null)).ToList();
+
+            var res = await ReviewerExporter.UpdateContentAsync(UserId, _openReviewer.Id, newTitle, newOverview, newSections, Lang);
+            if (res.Ok && res.Detail is not null)
+            {
+                _openReviewer = res.Detail;
+                var idx = _items.FindIndex(x => x.Id == _openReviewer.Id);
+                if (idx >= 0)
+                {
+                    _items[idx] = _items[idx] with
+                    {
+                        Title = _openReviewer.Title,
+                        SectionCount = _openReviewer.Sections.Count,
+                        UpdatedAt = _openReviewer.UpdatedAt
+                    };
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(res.Error))
+            {
+                _toastError = true; _toastMsg = res.Error;
+            }
+        }
+        catch { }
+        finally
+        {
+            _docSaving = false;
+            if (exitAfter)
+            {
+                _editorMode = false;
+                _edTextMenuOpen = false;
+            }
+            StateHasChanged();
+        }
+    }
+
+    private async Task EditorExecAsync(string cmd)
+    {
+        _edTextMenuOpen = false;
+        try { await JS.InvokeVoidAsync("taraEditor.exec", cmd); } catch { }
+    }
+
+    private async Task EditorFormatBlockAsync(string tag, string label)
+    {
+        _edTextMenuOpen = false;
+        _edBlockLabel = label;
+        try { await JS.InvokeVoidAsync("taraEditor.exec", "formatBlock", tag); } catch { }
+    }
+
+    private sealed record EqTabDef(string Key, string Label);
+    private sealed record EqKeyDef(string Label, string Insert, string Title);
+
+    private static readonly EqTabDef[] _eqTabs = new[]
+    {
+        new EqTabDef("basic", "Basic"),
+        new EqTabDef("greek", "αβγ"),
+        new EqTabDef("caps", "ABΓ"),
+        new EqTabDef("trig", "sin cos"),
+        new EqTabDef("ops", "≥ ÷ →"),
+        new EqTabDef("chem", "H₂O")
+    };
+
+    private static IReadOnlyList<EqKeyDef> GetEquationKeys(string tab) => tab switch
+    {
+        "greek" => new EqKeyDef[]
+        {
+            new("α", "α", "alpha"), new("β", "β", "beta"), new("γ", "γ", "gamma"),
+            new("δ", "δ", "delta"), new("ε", "ε", "epsilon"), new("ζ", "ζ", "zeta"),
+            new("η", "η", "eta"), new("θ", "θ", "theta"), new("ι", "ι", "iota"),
+            new("κ", "κ", "kappa"), new("λ", "λ", "lambda"), new("μ", "μ", "mu"),
+            new("ν", "ν", "nu"), new("ξ", "ξ", "xi"), new("π", "π", "pi"),
+            new("ρ", "ρ", "rho"), new("σ", "σ", "sigma"), new("τ", "τ", "tau"),
+            new("υ", "υ", "upsilon"), new("φ", "φ", "phi"), new("χ", "χ", "chi"),
+            new("ψ", "ψ", "psi"), new("ω", "ω", "omega")
+        },
+        "caps" => new EqKeyDef[]
+        {
+            new("Γ", "Γ", "Gamma"), new("Δ", "Δ", "Delta"), new("Θ", "Θ", "Theta"),
+            new("Λ", "Λ", "Lambda"), new("Ξ", "Ξ", "Xi"), new("Π", "Π", "Pi"),
+            new("Σ", "Σ", "Sigma"), new("Φ", "Φ", "Phi"), new("Ψ", "Ψ", "Psi"),
+            new("Ω", "Ω", "Omega"), new("ℝ", "ℝ", "Real numbers"), new("ℕ", "ℕ", "Natural numbers"),
+            new("ℤ", "ℤ", "Integers"), new("ℚ", "ℚ", "Rationals"), new("ℂ", "ℂ", "Complex"),
+            new("∈", "∈", "Element of"), new("∉", "∉", "Not element of"), new("⊂", "⊂", "Subset"),
+            new("⊆", "⊆", "Subset or equal"), new("∪", "∪", "Union"), new("∩", "∩", "Intersection"),
+            new("∀", "∀", "For all"), new("∃", "∃", "There exists")
+        },
+        "trig" => new EqKeyDef[]
+        {
+            new("sin", "sin(", "Sine"), new("cos", "cos(", "Cosine"), new("tan", "tan(", "Tangent"),
+            new("cot", "cot(", "Cotangent"), new("sec", "sec(", "Secant"), new("csc", "csc(", "Cosecant"),
+            new("sin⁻¹", "sin⁻¹(", "Arcsine"), new("cos⁻¹", "cos⁻¹(", "Arccosine"),
+            new("tan⁻¹", "tan⁻¹(", "Arctangent"), new("sinh", "sinh(", "Hyperbolic sine"),
+            new("cosh", "cosh(", "Hyperbolic cosine"), new("tanh", "tanh(", "Hyperbolic tangent"),
+            new("∂", "∂", "Partial derivative"), new("∇", "∇", "Nabla"),
+            new("∫", "∫", "Integral"), new("∬", "∬", "Double integral"),
+            new("∮", "∮", "Contour integral"), new("lim", "lim", "Limit"), new("log", "log(", "Logarithm"), new("ln", "ln(", "Natural log")
+        },
+        "ops" => new EqKeyDef[]
+        {
+            new("+", " + ", "Plus"), new("−", " − ", "Minus"), new("×", " × ", "Multiply"),
+            new("÷", " ÷ ", "Divide"), new("±", " ± ", "Plus-minus"), new("=", " = ", "Equals"),
+            new("≠", " ≠ ", "Not equal"), new("≈", " ≈ ", "Approximately"), new("≡", " ≡ ", "Identical"),
+            new("<", " < ", "Less than"), new(">", " > ", "Greater than"), new("≤", " ≤ ", "Less or equal"),
+            new("≥", " ≥ ", "Greater or equal"), new("→", " → ", "Right arrow"), new("←", " ← ", "Left arrow"),
+            new("↔", " ↔ ", "Bidirectional"), new("⇒", " ⇒ ", "Implies"), new("⇔", " ⇔ ", "If and only if"),
+            new("∧", " ∧ ", "Logical AND"), new("∨", " ∨ ", "Logical OR"), new("¬", "¬", "Logical NOT"),
+            new("∴", " ∴ ", "Therefore"), new("∵", " ∵ ", "Because"), new("∝", " ∝ ", "Proportional to")
+        },
+        "chem" => new EqKeyDef[]
+        {
+            new("H₂O", "H₂O", "Water"), new("CO₂", "CO₂", "Carbon dioxide"), new("O₂", "O₂", "Oxygen"),
+            new("N₂", "N₂", "Nitrogen"), new("NH₃", "NH₃", "Ammonia"), new("CH₄", "CH₄", "Methane"),
+            new("H⁺", "H⁺", "Hydrogen ion"), new("OH⁻", "OH⁻", "Hydroxide"), new("e⁻", "e⁻", "Electron"),
+            new("⇌", " ⇌ ", "Equilibrium"), new("→", " → ", "Yields"), new("↑", "↑", "Gas evolved"),
+            new("↓", "↓", "Precipitate"), new("ΔH", "ΔH", "Enthalpy change"), new("ΔG", "ΔG", "Gibbs free energy"),
+            new("pH", "pH", "pH"), new("₀", "₀", "Sub 0"), new("₁", "₁", "Sub 1"),
+            new("₂", "₂", "Sub 2"), new("₃", "₃", "Sub 3"), new("₄", "₄", "Sub 4"),
+            new("₅", "₅", "Sub 5"), new("₆", "₆", "Sub 6"), new("⁺", "⁺", "Sup +"), new("⁻", "⁻", "Sup -")
+        },
+        _ => new EqKeyDef[]
+        {
+            new("x²", "²", "Squared"), new("xⁿ", "ⁿ", "Power n"), new("√x", "√(x)", "Square root"),
+            new("ⁿ√x", "ⁿ√(x)", "nth root"), new("a/b", "(a)/(b)", "Fraction"), new("logₙ", "log(x)", "Log"),
+            new("π", "π", "Pi"), new("θ", "θ", "Theta"), new("∞", "∞", "Infinity"),
+            new("∫", "∫", "Integral"), new("d/dx", "d/dx ", "Derivative"), new("≤", " ≤ ", "Less or equal"),
+            new("≥", " ≥ ", "Greater or equal"), new("·", " · ", "Dot multiply"), new("÷", " ÷ ", "Divide"),
+            new("eˣ", "eˣ", "Exponential"), new("(f ∘ g)", "(f ∘ g)(x)", "Composition"), new("|x|", "|x|", "Absolute value"),
+            new("f(x)", "f(x)", "Function"), new("ln", "ln(", "Natural log"), new("lim", "lim(x → ∞)", "Limit"),
+            new("Σ", "Σ", "Summation"), new("sin", "sin(", "Sine"), new("cos", "cos(", "Cosine"), new("tan", "tan(", "Tangent")
+        }
+    };
+
+    private static string FormatEquationPreview(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        var s = raw.Trim();
+        s = Regex.Replace(s, @"\\frac\{([^}]*)\}\{([^}]*)\}", "($1)/($2)");
+        s = Regex.Replace(s, @"\\sqrt\{([^}]*)\}", "√($1)");
+        s = s.Replace("\\pi", "π").Replace("\\theta", "θ").Replace("\\alpha", "α")
+             .Replace("\\beta", "β").Replace("\\gamma", "γ").Replace("\\delta", "δ")
+             .Replace("\\Delta", "Δ").Replace("\\Sigma", "Σ").Replace("\\sum", "Σ")
+             .Replace("\\int", "∫").Replace("\\infty", "∞").Replace("\\le", "≤")
+             .Replace("\\ge", "≥").Replace("\\neq", "≠").Replace("\\approx", "≈")
+             .Replace("\\cdot", "·").Replace("\\times", "×").Replace("\\div", "÷")
+             .Replace("\\to", "→").Replace("\\rightarrow", "→").Replace("^2", "²").Replace("^3", "³");
+        return s;
+    }
+
+    private async Task OpenEquationModalAsync()
+    {
+        _edTextMenuOpen = false;
+        _eqTab = "basic";
+        try
+        {
+            var sel = await JS.InvokeAsync<string>("taraEditor.getSelectedText");
+            _eqInput = sel ?? "";
+        }
+        catch { _eqInput = ""; }
+        _eqModalOpen = true;
+    }
+
+    private async Task AppendEquationTokenAsync(string token)
+    {
+        try
+        {
+            var next = await JS.InvokeAsync<string>("taraEditor.insertAtInput", "rv-eq-input", token);
+            _eqInput = next ?? (_eqInput + token);
+        }
+        catch { _eqInput += token; }
+    }
+
+    private async Task ConfirmEquationAsync()
+    {
+        var formatted = FormatEquationPreview(_eqInput);
+        if (string.IsNullOrWhiteSpace(formatted)) return;
+        _eqModalOpen = false;
+        try { await JS.InvokeVoidAsync("taraEditor.insertEquation", formatted); } catch { }
+    }
+
+    private async Task EditorUndoAsync()
+    {
+        _edTextMenuOpen = false;
+        try { await JS.InvokeVoidAsync("taraEditor.undo"); } catch { }
+    }
+
+    private async Task EditorRedoAsync()
+    {
+        _edTextMenuOpen = false;
+        try { await JS.InvokeVoidAsync("taraEditor.redo"); } catch { }
+    }
+
+    private async Task EditorInsertCalloutAsync(string kind)
+    {
+        _edTextMenuOpen = false;
+        _edBlockLabel = kind == "tip" ? "Exam Tip" : "Callout";
+        try { await JS.InvokeVoidAsync("taraEditor.insertCallout", kind); } catch { }
+    }
+
+    private async Task EditorInsertTableAsync()
+    {
+        _edTextMenuOpen = false;
+        try { await JS.InvokeVoidAsync("taraEditor.insertTable", 3, 3); } catch { }
+    }
+
+    private async Task EditorAddSectionAsync()
+    {
+        _edTextMenuOpen = false;
+        try { await JS.InvokeVoidAsync("taraEditor.addSection"); } catch { }
+    }
+
+    private async Task HandleEditorImageUploadAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file is null) return;
+        try
+        {
+            const long maxBytes = 4 * 1024 * 1024;
+            using var stream = file.OpenReadStream(maxBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var b64 = Convert.ToBase64String(ms.ToArray());
+            var mime = string.IsNullOrWhiteSpace(file.ContentType) ? "image/png" : file.ContentType;
+            var cap = Path.GetFileNameWithoutExtension(file.Name);
+            await JS.InvokeVoidAsync("taraEditor.insertImage", $"data:{mime};base64,{b64}", cap);
+        }
+        catch
+        {
+            _toastError = true; _toastMsg = IsPh ? "Masyadong malaki o hindi image ang file (max 4MB)." : "Could not insert image (max 4MB).";
+        }
+    }
+
+    [JSInvokable]
+    public void OnEditorSelectionChange(bool bold, bool italic, bool underline, bool strike, bool ul, bool ol, string block, bool canUndo, bool canRedo)
+    {
+        if (_disposed) return;
+        _edBold = bold;
+        _edItalic = italic;
+        _edUnderline = underline;
+        _edStrike = strike;
+        _edUl = ul;
+        _edOl = ol;
+        _edCanUndo = canUndo;
+        _edCanRedo = canRedo;
+        _edBlockLabel = string.IsNullOrWhiteSpace(block) ? "Text" : block;
+        InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public Task OnEditorContentDirtyAsync() => SaveEditorContentAsync(exitAfter: false);
+
+    [JSInvokable]
+    public Task SaveFromShortcutAsync() => SaveEditorContentAsync(exitAfter: false);
+
     public void Dispose()
     {
         _disposed = true;
         _ = StopReadAloudAsync();
         _ttsRef?.Dispose();
         _ttsRef = null;
+        _edRef?.Dispose();
+        _edRef = null;
         _jobPollCts?.Cancel();
         _jobPollCts?.Dispose();
         StopStudyTimer();
