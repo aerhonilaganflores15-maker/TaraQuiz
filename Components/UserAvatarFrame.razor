@@ -3,9 +3,10 @@
         position: relative;
         display: inline-grid;
         place-items: center;
+        box-sizing: border-box;
+        aspect-ratio: 1 / 1;
         border-radius: 50%;
         flex-shrink: 0;
-        padding: 3px;
         background: var(--tz-line);
         box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
     }
@@ -31,14 +32,16 @@
     }
 
     .uaf-inner {
+        box-sizing: border-box;
         width: 100%;
         height: 100%;
+        aspect-ratio: 1 / 1;
         border-radius: 50%;
         display: grid;
         place-items: center;
-        border: 2.5px solid #ffffff;
+        overflow: hidden;
         user-select: none;
-        line-height: 1;
+        line-height: 0;
     }
 
     .uaf-badge {
@@ -61,10 +64,10 @@
 </style>
 
 <div class="uaf-wrap @FrameCss"
-     style="width:@(Size)px;height:@(Size)px;"
+     style="width:@(Size)px;height:@(Size)px;padding:@(PadPx)px;"
      aria-hidden="true">
     <div class="uaf-inner"
-         style="background:@BgColor;font-size:@(FontPx)px;">
+         style="background:@BgColor;border:@(BorderPx) solid #ffffff;font-size:@(FontPx)px;">
         @Emoji
     </div>
     @if (!string.IsNullOrWhiteSpace(BadgeText))
@@ -80,7 +83,9 @@
     [Parameter] public int Size { get; set; } = 48;
     [Parameter] public string? BadgeText { get; set; }
 
-    private int FontPx => Math.Max(14, (int)Math.Round(Size * 0.48));
+    private int PadPx => Size <= 28 ? 2 : 3;
+    private string BorderPx => Size <= 28 ? "1.5px" : "2.5px";
+    private int FontPx => Size <= 28 ? Math.Max(11, (int)Math.Round(Size * 0.50)) : Math.Max(14, (int)Math.Round(Size * 0.48));
 
     private string FrameCss => (FrameKey ?? "common").Trim().ToLowerInvariant() switch
     {

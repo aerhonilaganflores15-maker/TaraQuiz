@@ -50,11 +50,11 @@
 
 html[data-theme="dark"] {
   /* Dark Mode — Modern Slate Midnight */
-  --tz-bg: #0D1117;
-  --tz-side: #0F141B;
-  --tz-surface: #161B22;
-  --tz-surface-2: #1E242D;
-  --tz-glass: rgba(15, 20, 27, 0.84);
+  --tz-bg: #111720;
+  --tz-side: #141B25;
+  --tz-surface: #1A222E;
+  --tz-surface-2: #222B3A;
+  --tz-glass: rgba(20, 27, 37, 0.84);
   --tz-main: #2F81F7;
   --tz-main-deep: #1F6FEB;
   --tz-main-hover: #539BF5;
@@ -70,8 +70,8 @@ html[data-theme="dark"] {
   --tz-accent-soft: rgba(227, 179, 65, 0.14);
   --tz-ink: #F0F6FC;
   --tz-muted: #8B949E;
-  --tz-line: #30363D;
-  --tz-line-strong: #444C56;
+  --tz-line: #313C4D;
+  --tz-line-strong: #465367;
   --tz-danger: #F85149;
   --tz-danger-soft: rgba(248, 81, 73, 0.14);
   --tz-ok: #3FB950;

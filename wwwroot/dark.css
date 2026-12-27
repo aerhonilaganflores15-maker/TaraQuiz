@@ -646,8 +646,13 @@ html[data-theme="dark"] .pst-card,
 html[data-theme="dark"] .sc-card,
 html[data-theme="dark"] .hm-disc-card,
 html[data-theme="dark"] .hm-subj-card {
-  box-shadow: none !important;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.22) !important;
   border-color: var(--tz-line) !important;
+}
+html[data-theme="dark"] .hm-disc-card:hover,
+html[data-theme="dark"] .hm-subj-card:hover {
+  border-color: var(--tz-main) !important;
+  box-shadow: 0 6px 0 color-mix(in srgb, var(--tz-main) 28%, #111720), 0 10px 22px rgba(47, 129, 247, 0.16) !important;
 }
 
 /* ---------- FIX: Invisible Reviewer & CreateReviewer body text ---------- */
@@ -1497,4 +1502,20 @@ html[data-theme="dark"] .tz-top .tz-pill.tz-streak-active {
 html[data-theme="dark"] .tz-top .tz-pill.tz-streak-active .tz-streak-flame svg {
   fill: #E3B341 !important;
   stroke: #E3B341 !important;
+}
+/* Crisp bright white text for TaraOwl replies & user chat bubbles in Dark Mode */
+html[data-theme="dark"] .tz-shell .hc-owl-msg,
+html[data-theme="dark"] .tz-shell .hc-owl-msg p,
+html[data-theme="dark"] .tz-shell .hc-owl-msg li,
+html[data-theme="dark"] .tz-shell .hc-owl-msg td,
+html[data-theme="dark"] .tz-shell .hc-md p,
+html[data-theme="dark"] .tz-shell .hc-md li,
+html[data-theme="dark"] .tz-shell .hc-md h4,
+html[data-theme="dark"] .tz-shell .hc-user-bubble {
+  color: #F0F6FC !important;
+}
+html[data-theme="dark"] .tz-shell .hc-owl-msg strong,
+html[data-theme="dark"] .tz-shell .hc-owl-msg b,
+html[data-theme="dark"] .tz-shell .hc-md strong {
+  color: #FFFFFF !important;
 }

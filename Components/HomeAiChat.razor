@@ -18,8 +18,24 @@
 
 <InputFile id="@_fileInputId"
            style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;"
-           accept=".pdf,.txt,.md,.docx,.pptx,.csv,.tsv,.png,.jpg,.jpeg,.webp"
+           accept=".pdf,.txt,.md,.docx,.pptx,.csv,.tsv,.png,.jpg,.jpeg,.webp,.gif,.bmp"
            OnChange="OnFileSelectedAsync" />
+<InputFile id="@_pdfInputId"
+           style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;"
+           accept=".pdf,application/pdf"
+           OnChange="OnPdfSelectedAsync" />
+<InputFile id="@_slidesInputId"
+           style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;"
+           accept=".pptx,.ppt,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-powerpoint"
+           OnChange="OnSlidesSelectedAsync" />
+<InputFile id="@_photoInputId"
+           style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;"
+           accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp"
+           OnChange="OnPhotoSelectedAsync" />
+<InputFile id="@_ankiInputId"
+           style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;"
+           accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
+           OnChange="OnAnkiSelectedAsync" />
 
 @if (!IsInlineStudioOpen && !Session.IsHomeExpanded)
 {
@@ -45,15 +61,15 @@
             </div>
 
             <div class="hc-src-grid" aria-label="Study sources">
-                <label for="@_fileInputId" class="hc-src-tile primary">
+                <label for="@_pdfInputId" class="hc-src-tile primary">
                     <TaraIcon Name="file" Size="18" />
                     <span>PDF</span>
                 </label>
-                <label for="@_fileInputId" class="hc-src-tile">
+                <label for="@_slidesInputId" class="hc-src-tile">
                     <TaraIcon Name="layers" Size="18" />
                     <span>Slides</span>
                 </label>
-                <label for="@_fileInputId" class="hc-src-tile">
+                <label for="@_photoInputId" class="hc-src-tile">
                     <TaraIcon Name="camera" Size="18" />
                     <span>Photo</span>
                 </label>
@@ -61,7 +77,7 @@
                     <TaraIcon Name="globe" Size="18" />
                     <span>Link</span>
                 </button>
-                <label for="@_fileInputId" class="hc-src-tile">
+                <label for="@_ankiInputId" class="hc-src-tile">
                     <TaraIcon Name="book" Size="18" />
                     <span>Anki / CSV</span>
                 </label>
@@ -266,7 +282,7 @@ else if (IsInlineStudioOpen)
                     <textarea class="hc-textarea"
                               rows="6"
                               @bind="_pasteDraft"
-                             placeholder="@(IsPh ? "I-paste dito ang notes, Quizlet list (Term - Def), o https:// link..." : "Paste lecture notes, Quizlet/Anki list, or an https:// article URL...")"></textarea>
+                             placeholder="@(IsPh ? "I-paste ang notes, flashcard list (Term - Def), o kahit anong public https:// article/webpage link..." : "Paste notes, Quizlet/Anki list, or any public https:// webpage/article URL...")"></textarea>
                     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
                         <button type="button" class="qz-btn ghost small" @onclick="CloseInlineStudio">Cancel</button>
                         <button type="button" class="qz-btn small" @onclick="ConfirmPastedNotesAsync">
@@ -1015,6 +1031,10 @@ else
     private readonly Dictionary<string, string> _inlineIdDrafts = new(StringComparer.Ordinal);
 
     private readonly string _fileInputId = $"tq-file-{Guid.NewGuid():N}";
+    private readonly string _pdfInputId = $"tq-pdf-{Guid.NewGuid():N}";
+    private readonly string _slidesInputId = $"tq-slides-{Guid.NewGuid():N}";
+    private readonly string _photoInputId = $"tq-photo-{Guid.NewGuid():N}";
+    private readonly string _ankiInputId = $"tq-anki-{Guid.NewGuid():N}";
     private string _input = "";
     private string _followUp = "";
     private string _pasteDraft = "";
@@ -1170,7 +1190,13 @@ else
         }
     }
 
-    private async Task OnFileSelectedAsync(InputFileChangeEventArgs e)
+    private Task OnPdfSelectedAsync(InputFileChangeEventArgs e) => HandleSourceFileAsync(e, "pdf");
+    private Task OnSlidesSelectedAsync(InputFileChangeEventArgs e) => HandleSourceFileAsync(e, "slides");
+    private Task OnPhotoSelectedAsync(InputFileChangeEventArgs e) => HandleSourceFileAsync(e, "photo");
+    private Task OnAnkiSelectedAsync(InputFileChangeEventArgs e) => HandleSourceFileAsync(e, "anki");
+    private Task OnFileSelectedAsync(InputFileChangeEventArgs e) => HandleSourceFileAsync(e, "any");
+
+    private async Task HandleSourceFileAsync(InputFileChangeEventArgs e, string sourceKind)
     {
         _inlineError = null;
         _precomputedOutline = null;
@@ -1179,6 +1205,42 @@ else
 
         var file = e.File;
         if (file is null) return;
+
+        var checkExt = Path.GetExtension(file.Name).ToLowerInvariant();
+        if (sourceKind == "pdf" && checkExt != ".pdf")
+        {
+            _inlineError = IsPh ? "PDF file (.pdf) lang ang pwede dito." : "Only PDF (.pdf) files are allowed here.";
+            StateHasChanged();
+            return;
+        }
+        if (sourceKind == "slides" && checkExt != ".pptx")
+        {
+            _inlineError = checkExt == ".ppt"
+                ? (IsPh ? "I-save muna ang .ppt bilang .pptx sa PowerPoint bago i-upload." : "Please save legacy .ppt files as .pptx in PowerPoint before uploading.")
+                : (IsPh ? "PowerPoint (.pptx) lang ang pwede sa Slides." : "Only PowerPoint (.pptx) files are allowed in Slides.");
+            StateHasChanged();
+            return;
+        }
+        if (sourceKind == "photo" && checkExt is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".gif" or ".bmp"))
+        {
+            _inlineError = IsPh ? "Image file lang (PNG, JPG, JPEG, WEBP, GIF, BMP) ang pwede dito." : "Only image files (PNG, JPG, JPEG, WEBP, GIF, BMP) are allowed here.";
+            StateHasChanged();
+            return;
+        }
+        if (sourceKind == "anki" && checkExt is not (".csv" or ".tsv" or ".txt"))
+        {
+            _inlineError = checkExt == ".apkg"
+                ? (IsPh ? "I-export muna mula sa Anki bilang CSV/TXT bago i-upload." : "Please export from Anki as CSV or Plain Text (.txt) first.")
+                : (IsPh ? "Anki/CSV text deck (.csv, .tsv, .txt) lang ang pwede dito." : "Only flashcard exports (.csv, .tsv, .txt) are allowed here.");
+            StateHasChanged();
+            return;
+        }
+        if (sourceKind == "any" && checkExt is not (".pdf" or ".docx" or ".pptx" or ".csv" or ".tsv" or ".txt" or ".md" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".gif" or ".bmp"))
+        {
+            _inlineError = IsPh ? $"Hindi supported ang file type na ({checkExt})." : $"Unsupported file type ({checkExt}).";
+            StateHasChanged();
+            return;
+        }
 
         _attachmentName = file.Name;
         _attachmentMeta = IsPh ? "Binabasa…" : "Reading…";
@@ -1236,12 +1298,14 @@ else
                 _pdfImages = null;
                 _attachmentMeta = $"{ext.SourceLabel} · {ext.SectionCount} slides · {_extractedText.Length:N0} chars";
             }
-            else if (extName is ".png" or ".jpg" or ".jpeg" or ".webp")
+            else if (extName is ".png" or ".jpg" or ".jpeg" or ".webp" or ".gif" or ".bmp")
             {
                 var mime = extName switch
                 {
                     ".png" => "image/png",
                     ".webp" => "image/webp",
+                    ".gif" => "image/gif",
+                    ".bmp" => "image/bmp",
                     _ => "image/jpeg"
                 };
                 _extractedText = "";

@@ -68,7 +68,6 @@ html[data-theme="dark"] {
 .tz-exam-cta-btn,
 .rv-dl-btn.pdf,
 .dl-full-btn,
-.shm-cta-big,
 .hc-magic-cta {
   background: linear-gradient(180deg, color-mix(in srgb, var(--tq-blue) 92%, #fff), var(--tq-blue)) !important;
   color: #FFFFFF !important;
@@ -83,7 +82,6 @@ html[data-theme="dark"] {
 .tz-exam-cta-btn:hover,
 .rv-dl-btn.pdf:hover,
 .dl-full-btn:hover,
-.shm-cta-big:hover,
 .hc-magic-cta:hover:not(:disabled) {
   filter: brightness(1.06);
   transform: translateY(-1.5px);
@@ -95,6 +93,24 @@ html[data-theme="dark"] {
 .hc-magic-cta:active:not(:disabled) {
   transform: translateY(2px);
   box-shadow: 0 1px 0 var(--tq-blue-deep) !important;
+}
+.shm-cta-big {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tq-blue) 92%, #fff), var(--tq-blue)) !important;
+  color: #FFFFFF !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  box-shadow: 0 10px 22px rgba(47, 129, 247, 0.28) !important;
+  font-weight: 800 !important;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease !important;
+}
+.shm-cta-big:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1.5px);
+  box-shadow: 0 14px 28px rgba(47, 129, 247, 0.36) !important;
+}
+.shm-cta-big:active:not(:disabled) {
+  transform: scale(0.99);
+  box-shadow: 0 6px 14px rgba(47, 129, 247, 0.24) !important;
 }
 
 /* ---------- 2. Sidebar, Topbar & Floating TaraOwl ---------- */
