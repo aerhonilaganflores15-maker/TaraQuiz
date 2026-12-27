@@ -8,9 +8,10 @@ public sealed class UndoDeleteItem
     public string UserId { get; init; } = "";
     public string Label { get; init; } = "";
     public string ActionText { get; init; } = "Deleting";
-    public int DurationSeconds { get; init; } = 5;
-    public int SecondsLeft { get; set; } = 5;
+    public double DurationSeconds { get; init; } = 2.5;
+    public double SecondsLeft { get; set; } = 2.5;
     public bool Committing { get; set; }
+    public IReadOnlyList<string> EntityKeys { get; init; } = Array.Empty<string>();
     public CancellationTokenSource Cts { get; } = new();
     public Func<Task> CommitAsync { get; init; } = () => Task.CompletedTask;
     public Func<Task>? OnUndoAsync { get; init; }
@@ -31,6 +32,17 @@ public sealed class UndoDeleteService
             .ToList();
     }
 
+    public HashSet<string> GetPendingKeys(string? userId, string prefix)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(userId)) return set;
+        foreach (var it in _items.Values)
+            if (it.UserId == userId)
+                foreach (var k in it.EntityKeys)
+                    if (k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) set.Add(k);
+        return set;
+    }
+
     public Guid Queue(
         string userId,
         string label,
@@ -38,15 +50,21 @@ public sealed class UndoDeleteService
         Func<Task>? onUndoAsync = null,
         Func<Task>? onCommittedAsync = null,
         string actionText = "Deleting",
-        int seconds = 5)
+        double seconds = 2.5,
+        IEnumerable<string>? entityKeys = null)
     {
+        var safeSec = Math.Max(0.5, seconds);
+        var keys = entityKeys is null
+            ? Array.Empty<string>()
+            : entityKeys.Where(k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var item = new UndoDeleteItem
         {
             UserId = userId,
             Label = label.Length > 48 ? label[..48] + "…" : label,
             ActionText = actionText,
-            DurationSeconds = seconds,
-            SecondsLeft = seconds,
+            DurationSeconds = safeSec,
+            SecondsLeft = safeSec,
+            EntityKeys = keys,
             CommitAsync = commitAsync,
             OnUndoAsync = onUndoAsync,
             OnCommittedAsync = onCommittedAsync
@@ -62,15 +80,19 @@ public sealed class UndoDeleteService
     {
         try
         {
-            for (var s = item.DurationSeconds; s > 0; s--)
+            var ms = (int)Math.Round(item.DurationSeconds * 1000.0);
+            while (ms > 0)
             {
-                item.SecondsLeft = s;
+                item.SecondsLeft = Math.Round(ms / 1000.0, 1);
                 OnChanged?.Invoke();
-                await Task.Delay(1000, item.Cts.Token);
+                var step = Math.Min(500, ms);
+                await Task.Delay(step, item.Cts.Token);
+                ms -= step;
             }
             if (item.Cts.IsCancellationRequested) return;
 
             item.Committing = true;
+            item.SecondsLeft = 0;
             OnChanged?.Invoke();
             await item.CommitAsync();
             _items.TryRemove(item.Id, out _);

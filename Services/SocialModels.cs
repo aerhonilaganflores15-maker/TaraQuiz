@@ -52,7 +52,9 @@ public sealed record DiscoverySubjectRow(
     string OwnerAvatarBg,
     string OwnerFrameKey,
     DateTime LastStudiedUtc,
-    List<PublicQuizCard> Quizzes);
+    List<PublicQuizCard> Quizzes,
+    int TopicCount = 0,
+    int ReviewerCount = 0);
 
 public sealed record PublicProfileView(
     string UserId,
@@ -196,3 +198,21 @@ public sealed record UserNotificationItem(
     string ActorEmoji,
     string ActorBg,
     string ActorFrameKey);
+
+public sealed record PublicReviewerCard(
+    int Id,
+    string Title,
+    string DetailLevel,
+    DateTime UpdatedAt);
+
+public sealed record PublicSubjectDetail(
+    int TopicCount,
+    int ReviewerCount,
+    List<PublicReviewerCard> Reviewers);
+
+public sealed record CloneSubjectResult(
+    bool Ok,
+    string? SubjectName,
+    int ClonedQuizzes,
+    int ClonedReviewers,
+    string? ErrorMessage);

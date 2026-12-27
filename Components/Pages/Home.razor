@@ -1,8 +1,12 @@
 @page "/home"
 @rendermode InteractiveServer
 @using global::TaraQuiz.Services
+@using global::TaraQuiz.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.DependencyInjection
 @inject CurrentProfile Profiles
 @inject QuizService Quizzes
+@inject IServiceScopeFactory ScopeFactory
 @inject NavigationManager Nav
 @inject Localizer L
 @inject ProgressService Progress
@@ -171,13 +175,20 @@
         background: var(--tz-surface);
         border: 1.5px solid var(--tz-line-soft);
         box-shadow: 0 3px 0 var(--tz-line-soft), 0 1px 2px rgba(31, 35, 40, 0.04);
+        color: inherit !important;
+        text-decoration: none !important;
+        cursor: pointer;
         transition: border-color 0.17s ease, transform 0.17s cubic-bezier(0.22,1,0.36,1), box-shadow 0.17s ease;
     }
     .hm-deck-card:hover {
-        border-color: color-mix(in srgb, var(--tz-main) 52%, var(--tz-line));
+        border-color: color-mix(in srgb, var(--tz-main) 58%, var(--tz-line));
         transform: translateY(-3px);
         box-shadow: 0 6.5px 0 color-mix(in srgb, var(--tz-main) 22%, var(--tz-line-soft)), 0 8px 18px rgba(9, 105, 218, 0.08);
+        color: inherit !important;
+        text-decoration: none !important;
     }
+    .hm-deck-card:hover .hm-deck-title { color: var(--tz-main); }
+    .hm-deck-card:focus-visible { outline: 2px solid var(--tz-main); outline-offset: 2px; }
     .hm-deck-top {
         display: flex;
         align-items: flex-start;
@@ -228,6 +239,27 @@
     }
     .hm-deck-tag.urgent { background: rgba(207, 34, 46, 0.14); color: #F85149; }
     .hm-deck-tag.ok { background: var(--tz-ok-soft); color: var(--tz-ok); }
+    .hm-clone-attr {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 4px;
+        font-size: 0.74rem;
+        color: var(--tz-muted);
+        font-weight: 600;
+    }
+    .hm-clone-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 0.64rem;
+        font-weight: 800;
+        background: var(--tz-main-soft);
+        color: var(--tz-main);
+    }
+    .hm-clone-owner { color: var(--tz-main); font-weight: 700; }
     .hm-deck-title {
         margin: 0;
         font-family: "Outfit", system-ui, sans-serif;
@@ -838,17 +870,11 @@
                                     var subjHref = string.IsNullOrEmpty(subj.Name)
                                         ? "/library"
                                         : $"/library?subject={Uri.EscapeDataString(subj.Name)}";
-                                    var studyHref = subj.LatestQuizId > 0
-                                        ? $"/play/{subj.LatestQuizId}"
-                                        : (subj.Id.HasValue ? $"/review?subjectId={subj.Id.Value}" : subjHref);
-                                    var notesHref = string.IsNullOrEmpty(subj.Name)
-                                        ? "/reviewers"
-                                        : $"/library?subject={Uri.EscapeDataString(subj.Name)}&tab=reviewers";
                                     var r = 20.75;
                                     var circ = 2.0 * Math.PI * r;
                                     var pctClamped = Math.Clamp(subj.Pct, 0, 100);
                                     var offset = circ - (pctClamped / 100.0) * circ;
-                                    <article class="hm-deck-card" style="--deck-c:@subj.Color">
+                                    <a class="hm-deck-card" href="@subjHref" style="--deck-c:@subj.Color">
                                         <div class="hm-deck-top">
                                             <div class="hm-deck-left">
                                                 <span class="hm-deck-ico" aria-hidden="true">
@@ -868,9 +894,14 @@
                                                             <span class="hm-deck-tag ok">Reviewed</span>
                                                         }
                                                     </div>
-                                                    <h3 class="hm-deck-title">
-                                                        <a href="@subjHref">@(subj.Name.Length == 0 ? L["library.nosubject"] : subj.Name)</a>
-                                                    </h3>
+                                                    <h3 class="hm-deck-title">@(subj.Name.Length == 0 ? L["library.nosubject"] : subj.Name)</h3>
+                                                    @if (!string.IsNullOrWhiteSpace(subj.ClonedFromName))
+                                                    {
+                                                        <div class="hm-clone-attr">
+                                                            <span class="hm-clone-pill">Cloned</span>
+                                                            <span>by <span class="hm-clone-owner">@subj.ClonedFromName</span></span>
+                                                        </div>
+                                                    }
                                                 </div>
                                             </div>
                                             <div class="hm-ring-svg" style="width:48px;height:48px;" title="@pctClamped%">
@@ -885,21 +916,11 @@
                                         </div>
 
                                         <div class="hm-deck-stats">
-                                            <span>@subj.TopicCount @(subj.TopicCount == 1 ? "topic" : "topics") · @subj.QuestionCount Qs</span>
+                                            <span>@FormatHomeSubjectMeta(subj.TopicCount, subj.QuestionCount, subj.ReviewerCount)</span>
                                             <span class="hm-deck-pill">@subj.QuizCount @(subj.QuizCount == 1 ? "quiz" : "quizzes")</span>
                                         </div>
 
-                                        <div class="hm-deck-actions">
-                                            <a class="hm-btn-study" href="@studyHref">
-                                                <TaraIcon Name="play" Size="13" />
-                                                <span>Study</span>
-                                            </a>
-                                            <a class="hm-btn-notes" href="@notesHref">
-                                                <TaraIcon Name="book" Size="13" />
-                                                <span>Notes</span>
-                                            </a>
-                                        </div>
-                                    </article>
+                                    </a>
                                 }
                             </div>
                         }
@@ -1492,7 +1513,7 @@
 
     private static DateTime LocalToday => DateTime.UtcNow.AddHours(8).Date;
 
-    private sealed record HomeSubject(int? Id, string Name, string Color, int TopicCount, int QuizCount, int QuestionCount, int Pct, bool AllDone, int? ExamDays, bool IsReviewFinished, int LatestQuizId = 0);
+    private sealed record HomeSubject(int? Id, string Name, string Color, int TopicCount, int QuizCount, int QuestionCount, int Pct, bool AllDone, int? ExamDays, bool IsReviewFinished, int LatestQuizId = 0, int ReviewerCount = 0, string? ClonedFromName = null);
     private sealed record ModalSubjectItem(int Id, string Name, string Color);
     private sealed record PersistedHomeState(
         ProfileInfo Profile,
@@ -1606,6 +1627,15 @@
         _ready = true;
     }
 
+    private static string FormatHomeSubjectMeta(int topics, int questions, int reviewers)
+    {
+        var parts = new List<string>(3);
+        if (topics > 0) parts.Add(topics == 1 ? "1 topic" : $"{topics} topics");
+        if (questions > 0) parts.Add($"{questions} Qs");
+        if (reviewers > 0) parts.Add(reviewers == 1 ? "1 reviewer" : $"{reviewers} reviewers");
+        return parts.Count > 0 ? string.Join(" · ", parts) : "Empty";
+    }
+
     private bool IsPlanFinished(ExamPlanInfo plan) =>
         plan.SubjectId.HasValue
         && _subjectStatuses.Any(s => s.SubjectId == plan.SubjectId.Value && s.IsFinished);
@@ -1638,6 +1668,25 @@
 
         var statusMap = _subjectStatuses
             .ToDictionary(s => s.SubjectId, s => s);
+
+        Dictionary<string, int> reviewerCountMap = new(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var revRows = await db.StudyReviewers.AsNoTracking()
+                .Where(r => r.UserId == _p.UserId && r.SubjectName != "")
+                .GroupBy(r => r.SubjectName)
+                .Select(g => new { Name = g.Key, Cnt = g.Count() })
+                .ToListAsync();
+            foreach (var rr in revRows)
+            {
+                var k = rr.Name.Trim();
+                if (k.Length > 0)
+                    reviewerCountMap[k] = reviewerCountMap.TryGetValue(k, out var ex) ? ex + rr.Cnt : rr.Cnt;
+            }
+        }
+        catch { }
 
         var allSubjects = await Quizzes.GetSubjectsAsync(_p.UserId);
         var subjectIdMap = allSubjects
@@ -1675,7 +1724,18 @@
                     && st.IsFinished;
 
                 var latestQuizId = g.Max(q => q.Id);
-                return new HomeSubject(subjId, g.Key, color, topicCount, quizCount, qCount, pct, allDone, examDays, isReviewFinished, latestQuizId);
+                var revCount = reviewerCountMap.TryGetValue(g.Key.Trim(), out var rc) ? rc : 0;
+                string? clonedFrom = null;
+                foreach (var it in g)
+                {
+                    var parsedMeta = SocialService.ParseCloneMeta(it.Description);
+                    if (!string.IsNullOrWhiteSpace(parsedMeta.OwnerDisplayName))
+                    {
+                        clonedFrom = parsedMeta.OwnerDisplayName;
+                        break;
+                    }
+                }
+                return new HomeSubject(subjId, g.Key, color, topicCount, quizCount, qCount, pct, allDone, examDays, isReviewFinished, latestQuizId, revCount, clonedFrom);
             })
             .OrderByDescending(s => s.LatestQuizId)
             .ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)

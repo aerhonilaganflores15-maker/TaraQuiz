@@ -1,4 +1,5 @@
 @page "/play/{Id:int}"
+@layout Components.Layout.EmptyLayout
 @inject CurrentProfile Profiles
 @inject NavigationManager Nav
 
@@ -6,7 +7,7 @@
 
 @if (_mode == Mode.Guest)
 {
-    <div class="qz-page">
+    <div style="min-height:100vh;background:var(--tz-bg);display:grid;place-items:center;padding:24px;">
         <div class="qz-guest-card">
             <div class="qz-guest-emoji" aria-hidden="true" style="display:flex;justify-content:center;">
                 <TaraOwlMascot Pose="cheer" Anim="cheer" Size="76" />
@@ -22,13 +23,19 @@
 }
 else if (_mode == Mode.Ready)
 {
-    <PlayQuiz @rendermode="InteractiveServer" QuizId="Id" UserId="@_userId" Lang="@L.Lang" />
+    <PlayQuiz @rendermode="InteractiveServer" QuizId="Id" UserId="@_userId" Lang="@L.Lang" ReturnSubject="@ReturnSubject" ReturnTab="@ReturnTab" FromSource="@FromSource" ReturnOwner="@ReturnOwner" ReturnCommunitySubjectId="@ReturnCommunitySubjectId" ReturnCommunitySubjectName="@ReturnCommunitySubjectName" />
 }
 
 @code {
     private enum Mode { Loading, Guest, Ready }
 
     [Parameter] public int Id { get; set; }
+    [SupplyParameterFromQuery(Name = "subject")] public string? ReturnSubject { get; set; }
+    [SupplyParameterFromQuery(Name = "tab")] public string? ReturnTab { get; set; }
+    [SupplyParameterFromQuery(Name = "from")] public string? FromSource { get; set; }
+    [SupplyParameterFromQuery(Name = "owner")] public string? ReturnOwner { get; set; }
+    [SupplyParameterFromQuery(Name = "csubj")] public int? ReturnCommunitySubjectId { get; set; }
+    [SupplyParameterFromQuery(Name = "cname")] public string? ReturnCommunitySubjectName { get; set; }
     private Mode _mode = Mode.Loading;
     private string _userId = "";
 

@@ -831,6 +831,13 @@ public class SocialService
 
         if (friendQuizzes.Count == 0) return new();
 
+        var friendRevCounts = await db.StudyReviewers.AsNoTracking()
+            .Where(r => pubFriendIds.Contains(r.UserId) && r.SubjectName != "")
+            .GroupBy(r => new { r.UserId, Subj = r.SubjectName.ToLower() })
+            .Select(g => new { g.Key.UserId, g.Key.Subj, Cnt = g.Count() })
+            .ToListAsync();
+        var friendRevMap = friendRevCounts.ToDictionary(x => (x.UserId, x.Subj), x => x.Cnt);
+
         var attemptStatsByKey = recentAttempts
             .GroupBy(a => (a.OwnerId, a.SubjectId))
             .ToDictionary(g => g.Key, g => (Count: g.Count(), LastUtc: g.Max(x => x.LastUtc)));
@@ -846,6 +853,8 @@ public class SocialService
                 var frame = SafeFrameKey(owner.EquippedFrameKey);
 
                 attemptStatsByKey.TryGetValue((g.Key.OwnerId, g.Key.SubjectId), out var stat);
+                var fTopicCnt = g.Select(x => (x.TopicName ?? "").Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                friendRevMap.TryGetValue((g.Key.OwnerId, g.Key.SubjectName.Trim().ToLower()), out var fRevCnt);
 
                 return new DiscoverySubjectRow(
                     SubjectId: g.Key.SubjectId,
@@ -864,7 +873,9 @@ public class SocialService
                     Quizzes: g.Select(x => new PublicQuizCard(
                         x.Id, x.Title, x.Description, x.SubjectId, x.SubjectName,
                         string.IsNullOrWhiteSpace(x.SubjectColor) ? "#0f766e" : x.SubjectColor!,
-                        x.TopicName, x.QuestionCount, owner.Id, handle, disp, emoji, bg, frame)).ToList());
+                        x.TopicName, x.QuestionCount, owner.Id, handle, disp, emoji, bg, frame)).ToList(),
+                    TopicCount: fTopicCnt,
+                    ReviewerCount: fRevCnt);
             })
             .OrderByDescending(r => r.LastStudiedUtc)
             .ThenByDescending(r => r.StudiedCount)
@@ -924,6 +935,13 @@ public class SocialService
 
         if (quizzes.Count == 0) return new();
 
+        var popRevCounts = await db.StudyReviewers.AsNoTracking()
+            .Where(r => ownerIds.Contains(r.UserId) && r.SubjectName != "")
+            .GroupBy(r => new { r.UserId, Subj = r.SubjectName.ToLower() })
+            .Select(g => new { g.Key.UserId, g.Key.Subj, Cnt = g.Count() })
+            .ToListAsync();
+        var popRevMap = popRevCounts.ToDictionary(x => (x.UserId, x.Subj), x => x.Cnt);
+
         return quizzes
             .GroupBy(q => (q.OwnerId, q.SubjectId, q.SubjectName, q.SubjectColor))
             .Select(g =>
@@ -936,6 +954,8 @@ public class SocialService
 
                 var studiedCount = g.Sum(x => x.AttemptCount);
                 var lastStudied = g.Max(x => x.LastAttemptUtc) ?? DateTime.UtcNow.AddDays(-7);
+                var pTopicCnt = g.Select(x => (x.TopicName ?? "").Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                popRevMap.TryGetValue((g.Key.OwnerId, g.Key.SubjectName.Trim().ToLower()), out var pRevCnt);
 
                 return new DiscoverySubjectRow(
                     SubjectId: g.Key.SubjectId,
@@ -954,7 +974,9 @@ public class SocialService
                     Quizzes: g.Select(x => new PublicQuizCard(
                         x.Id, x.Title, x.Description, x.SubjectId, x.SubjectName,
                         string.IsNullOrWhiteSpace(x.SubjectColor) ? "#0f766e" : x.SubjectColor!,
-                        x.TopicName, x.QuestionCount, owner.Id, handle, disp, emoji, bg, frame)).ToList());
+                        x.TopicName, x.QuestionCount, owner.Id, handle, disp, emoji, bg, frame)).ToList(),
+                    TopicCount: pTopicCnt,
+                    ReviewerCount: pRevCnt);
             })
             .OrderByDescending(r => r.LastStudiedUtc)
             .ThenByDescending(r => r.StudiedCount)
@@ -1486,5 +1508,246 @@ public class SocialService
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
         if (updated > 0)
             NotifyUsers(userId);
+    }
+
+    // ------------------------------------------------------------------
+    // COMMUNITY SUBJECT DETAILS & ONE-TAP CLONE (ZERO-MIGRATION META)
+    // ------------------------------------------------------------------
+
+    private const string CloneMetaPrefix = "[tq-clone:";
+
+    public static string AppendCloneMeta(string? description, string ownerHandle, string ownerDisplayName)
+    {
+        var safeHandle = (ownerHandle ?? "").Replace("|", "").Replace("]", "").Replace("[", "").Trim();
+        var safeName = (ownerDisplayName ?? "").Replace("|", "").Replace("]", "").Replace("[", "").Trim();
+        if (safeName.Length == 0) safeName = safeHandle.Length > 0 ? safeHandle : "classmate";
+        if (safeName.Length > 60) safeName = safeName.Substring(0, 60);
+        if (safeHandle.Length > 60) safeHandle = safeHandle.Substring(0, 60);
+
+        var (clean, existingHandle, existingName) = ParseCloneMeta(description);
+        if (!string.IsNullOrWhiteSpace(existingName))
+        {
+            safeHandle = existingHandle ?? safeHandle;
+            safeName = existingName!;
+        }
+
+        var tag = $"{CloneMetaPrefix}{safeHandle}|{safeName}]";
+        if (string.IsNullOrWhiteSpace(clean))
+            return tag;
+
+        var maxClean = Math.Max(0, 495 - tag.Length);
+        var trimmed = clean.Length > maxClean ? clean.Substring(0, maxClean).TrimEnd() : clean;
+        return string.IsNullOrWhiteSpace(trimmed) ? tag : $"{trimmed}\n{tag}";
+    }
+
+    public static (string CleanDescription, string? OwnerHandle, string? OwnerDisplayName) ParseCloneMeta(string? description)
+    {
+        if (string.IsNullOrEmpty(description))
+            return ("", null, null);
+
+        var start = description.LastIndexOf(CloneMetaPrefix, StringComparison.Ordinal);
+        if (start < 0)
+            return (description.Trim(), null, null);
+
+        var end = description.IndexOf(']', start + CloneMetaPrefix.Length);
+        if (end < 0)
+            return (description.Trim(), null, null);
+
+        var payload = description.Substring(start + CloneMetaPrefix.Length, end - (start + CloneMetaPrefix.Length));
+        var parts = payload.Split('|', 2);
+        var handle = parts.Length > 0 && !string.IsNullOrWhiteSpace(parts[0]) ? parts[0].Trim() : null;
+        var name = parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1]) ? parts[1].Trim() : handle;
+        var clean = (description.Substring(0, start) + description.Substring(end + 1)).Trim();
+        return (clean, handle, name);
+    }
+
+    public async Task<PublicSubjectDetail> GetPublicSubjectDetailsAsync(string? viewerId, string ownerId, int subjectId)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId) || subjectId <= 0)
+            return new PublicSubjectDetail(0, 0, new());
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var blocked = await GetBlockedUserIdsBothWaysAsync(db, viewerId);
+        if (blocked.Contains(ownerId))
+            return new PublicSubjectDetail(0, 0, new());
+
+        var owner = await db.Users.AsNoTracking()
+            .Where(u => u.Id == ownerId && !u.IsGuestAccount && (u.IsLibraryPublic || u.Id == viewerId))
+            .Select(u => new { u.Id })
+            .FirstOrDefaultAsync();
+        if (owner is null)
+            return new PublicSubjectDetail(0, 0, new());
+
+        var subjectName = await db.Subjects.AsNoTracking()
+            .Where(s => s.Id == subjectId)
+            .Select(s => s.Name)
+            .FirstOrDefaultAsync();
+        if (string.IsNullOrWhiteSpace(subjectName))
+            return new PublicSubjectDetail(0, 0, new());
+
+        var topicCount = await db.QuestionSets.AsNoTracking()
+            .Where(q => q.CreatedByUserId == ownerId
+                     && q.Topic != null
+                     && q.Topic.SubjectId == subjectId
+                     && q.Questions.Any())
+            .Select(q => q.TopicId)
+            .Distinct()
+            .CountAsync();
+
+        var normSubj = subjectName.Trim().ToLower();
+        var reviewers = await db.StudyReviewers.AsNoTracking()
+            .Where(r => r.UserId == ownerId && r.SubjectName.ToLower() == normSubj)
+            .OrderByDescending(r => r.UpdatedAt)
+            .Select(r => new PublicReviewerCard(r.Id, r.Title, r.DetailLevel, r.UpdatedAt))
+            .ToListAsync();
+
+        return new PublicSubjectDetail(topicCount, reviewers.Count, reviewers);
+    }
+
+    public async Task<CloneSubjectResult> ClonePublicSubjectAsync(string userId, string ownerId, int subjectId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return new CloneSubjectResult(false, null, 0, 0, "Please sign in to clone subjects.");
+        if (string.Equals(userId, ownerId, StringComparison.Ordinal))
+            return new CloneSubjectResult(false, null, 0, 0, "This subject is already yours.");
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var blocked = await GetBlockedUserIdsBothWaysAsync(db, userId);
+        if (blocked.Contains(ownerId))
+            return new CloneSubjectResult(false, null, 0, 0, "This subject is not available.");
+
+        var owner = await db.Users.AsNoTracking()
+            .Where(u => u.Id == ownerId && !u.IsGuestAccount && u.IsLibraryPublic)
+            .Select(u => new { u.Id, u.Nickname, u.FullName })
+            .FirstOrDefaultAsync();
+        if (owner is null)
+            return new CloneSubjectResult(false, null, 0, 0, "This library is private or unavailable.");
+
+        var me = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.Id, u.IsGuestAccount })
+            .FirstOrDefaultAsync();
+        if (me is null)
+            return new CloneSubjectResult(false, null, 0, 0, "Account not found.");
+
+        var subject = await db.Subjects.AsNoTracking()
+            .Where(s => s.Id == subjectId)
+            .Select(s => new { s.Id, s.Name, s.Color })
+            .FirstOrDefaultAsync();
+        if (subject is null || string.IsNullOrWhiteSpace(subject.Name))
+            return new CloneSubjectResult(false, null, 0, 0, "Subject not found.");
+
+        var normName = subject.Name.Trim().ToLower();
+
+        var alreadyHasQuiz = await db.QuestionSets.AsNoTracking()
+            .AnyAsync(q => q.CreatedByUserId == userId
+                        && q.Topic != null
+                        && q.Topic.Subject.Name.ToLower() == normName);
+        var alreadyHasReviewer = await db.StudyReviewers.AsNoTracking()
+            .AnyAsync(r => r.UserId == userId
+                        && r.SubjectName.ToLower() == normName);
+
+        if (alreadyHasQuiz || alreadyHasReviewer)
+            return new CloneSubjectResult(false, subject.Name, 0, 0, "You already have a subject with this title in your library.");
+
+        var sourceSets = await db.QuestionSets.AsNoTracking()
+            .Where(q => q.CreatedByUserId == ownerId
+                     && q.Topic != null
+                     && q.Topic.SubjectId == subjectId
+                     && q.Questions.Any())
+            .Include(q => q.Questions)
+                .ThenInclude(qq => qq.Choices)
+            .OrderBy(q => q.SortOrder)
+            .ThenBy(q => q.Id)
+            .ToListAsync();
+
+        var sourceReviewers = await db.StudyReviewers.AsNoTracking()
+            .Where(r => r.UserId == ownerId && r.SubjectName.ToLower() == normName)
+            .OrderBy(r => r.Id)
+            .ToListAsync();
+
+        if (sourceSets.Count == 0 && sourceReviewers.Count == 0)
+            return new CloneSubjectResult(false, subject.Name, 0, 0, "No quizzes or reviewers found to clone.");
+
+        if (me.IsGuestAccount)
+        {
+            var myQuizCount = await db.QuestionSets.AsNoTracking().CountAsync(q => q.CreatedByUserId == userId);
+            if (myQuizCount + sourceSets.Count > QuizService.GuestMaxQuizzes)
+                return new CloneSubjectResult(false, subject.Name, 0, 0, $"Guest accounts can keep up to {QuizService.GuestMaxQuizzes} quizzes. Sign up to clone this subject.");
+        }
+
+        var ownerHandle = BuildHandle(owner.Id, owner.Nickname);
+        var ownerDisplay = DisplayNameOf(owner.Nickname, owner.FullName);
+
+        foreach (var src in sourceSets)
+        {
+            var clonedSet = new QuestionSet
+            {
+                Title = src.Title,
+                Description = AppendCloneMeta(src.Description, ownerHandle, ownerDisplay),
+                IsPrivate = true,
+                ShareCode = null,
+                SortOrder = src.SortOrder,
+                SourceDocumentId = null,
+                CreatedByUserId = userId,
+                TopicId = src.TopicId
+            };
+
+            foreach (var q in src.Questions.OrderBy(x => x.Id))
+            {
+                var clonedQ = new Question
+                {
+                    Text = q.Text,
+                    Explanation = q.Explanation,
+                    Difficulty = q.Difficulty,
+                    Language = q.Language,
+                    Type = q.Type,
+                    SourcePassage = q.SourcePassage,
+                    MetadataJson = q.MetadataJson,
+                    SourcePageNumber = q.SourcePageNumber,
+                    PreBakedExplanationJson = q.PreBakedExplanationJson,
+                    TopicId = q.TopicId
+                };
+                foreach (var ch in q.Choices.OrderBy(x => x.Id))
+                {
+                    clonedQ.Choices.Add(new Choice
+                    {
+                        Text = ch.Text,
+                        IsCorrect = ch.IsCorrect
+                    });
+                }
+                clonedSet.Questions.Add(clonedQ);
+            }
+            db.QuestionSets.Add(clonedSet);
+        }
+
+        foreach (var rv in sourceReviewers)
+        {
+            db.StudyReviewers.Add(new StudyReviewer
+            {
+                Title = rv.Title,
+                SubjectName = subject.Name,
+                SubjectColor = string.IsNullOrWhiteSpace(rv.SubjectColor) ? (subject.Color ?? "#0969DA") : rv.SubjectColor,
+                SourceType = rv.SourceType,
+                Language = rv.Language,
+                DetailLevel = rv.DetailLevel,
+                Overview = rv.Overview,
+                SectionsJson = rv.SectionsJson,
+                ImageOcclusionsJson = rv.ImageOcclusionsJson,
+                TutorNotesJson = rv.TutorNotesJson,
+                HighlightsJson = rv.HighlightsJson,
+                SourceDocumentId = null,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow,
+                UserId = userId
+            });
+        }
+
+        await db.SaveChangesAsync();
+        return new CloneSubjectResult(true, subject.Name, sourceSets.Count, sourceReviewers.Count, null);
     }
 }

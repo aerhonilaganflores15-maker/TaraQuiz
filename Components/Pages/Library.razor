@@ -5,20 +5,26 @@
 
 <PageTitle>@L["library.title"]</PageTitle>
 
-<div class="qz-page">
-    @if (string.IsNullOrWhiteSpace(SubjectParam))
+<style>
+    .lb-wide-page { max-width: 1280px; width: 100%; margin: 0 auto; }
+    .lb-wide-page > .qz-head { align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+    .lb-wide-page > .qz-head h1 { margin: 0; font-family: "Outfit", system-ui, sans-serif; font-size: 1.72rem; font-weight: 800; letter-spacing: -0.025em; color: var(--tz-ink); line-height: 1.15; }
+    .lb-wide-page > .qz-head .qz-muted { margin: 4px 0 0; font-size: 0.9rem; color: var(--tz-muted); }
+    .lb-wide-page > .qz-head .qz-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 10px 18px; font-size: 0.88rem; }
+</style>
+
+<div class="qz-page lb-wide-page">
+    @if (string.IsNullOrWhiteSpace(SubjectParam) && !(CommunitySubjectIdParam.HasValue && !string.IsNullOrWhiteSpace(OwnerParam)))
     {
         <div class="qz-head">
-        <div style="display:flex;align-items:center;gap:14px;">
-            <TaraOwlMascot Pose="read" Anim="read" Size="60" />
             <div>
                 <h1>@L["library.title"]</h1>
                 <p class="qz-muted">@L["library.sub"]</p>
             </div>
+            <a class="qz-btn accent" href="/home?focus=1">@L["library.new"]</a>
         </div>
-        <a class="qz-btn accent" href="/home?focus=1">@L["library.new"]</a>
-    </div>
     }
+
     @if (_guestLimit is int gl)
     {
         <div class="tz-guest" style="margin-bottom:14px;">
@@ -52,7 +58,9 @@
                         UserId="@_userId"
                         Lang="@L.Lang"
                         InitialSubject="@SubjectParam"
-                        InitialTab="@TabParam" />
+                        InitialTab="@TabParam"
+                        InitialOwner="@OwnerParam"
+                        InitialCommunitySubjectId="@CommunitySubjectIdParam" />
     }
 </div>
 
@@ -63,6 +71,8 @@
     [SupplyParameterFromQuery(Name = "deleted")] public string? Deleted { get; set; }
     [SupplyParameterFromQuery(Name = "subject")] public string? SubjectParam { get; set; }
     [SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
+    [SupplyParameterFromQuery(Name = "owner")] public string? OwnerParam { get; set; }
+    [SupplyParameterFromQuery(Name = "csubj")] public int? CommunitySubjectIdParam { get; set; }
 
     private string? _userId;
     private int _quizCount;

@@ -61,7 +61,7 @@
     .pq-opt.incorrect { border-color: #ef4444; background: #fef2f2; color: #991b1b; }
     .pq-opt.incorrect .pq-opt-key { background: #ef4444; color: #fff; }
     .pq-opt.dim { opacity: 0.45; }
-    .pq-opt.gone { visibility: hidden; }
+    .pq-opt.gone { visibility: visible; }
     .pq-clue-box { background: var(--tz-main-soft); border: 1px dashed color-mix(in srgb, var(--tz-main) 28%, transparent); border-radius: 14px; padding: 14px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .pq-clue-tag { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; background: var(--tz-main); color: #fff; padding: 3px 8px; border-radius: 6px; }
     .pq-clue-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.25rem; font-weight: 700; letter-spacing: 0.15em; color: var(--tz-ink); word-break: break-all; }
@@ -468,141 +468,230 @@
     }
     .pq-opt-item:hover { background: var(--tz-surface-2); }
     .pq-opt-item.on { background: var(--tz-mint-soft); color: var(--tz-main); font-weight: 700; }
+.pq-fs-page{min-height:100vh;background:radial-gradient(820px 320px at 50% -10%,color-mix(in srgb,var(--tz-main) 9%,transparent),transparent 65%),var(--tz-bg);color:var(--tz-ink);font-family:var(--tz-font-body,"Public Sans",system-ui,sans-serif)}
+.pq-fs-top{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 22px;background:color-mix(in srgb,var(--tz-bg) 82%,transparent);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+.pq-fs-top.bordered{border-bottom:1px solid var(--tz-line)}
+.pq-fs-left{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.pq-fs-center{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;max-width:460px}
+.pq-fs-subj-pill{display:inline-flex;align-items:center;gap:7px;padding:6px 14px;border-radius:999px;background:var(--tz-surface);border:1.5px solid var(--tz-line);color:var(--tz-ink);font-size:.82rem;font-weight:700;max-width:100%;overflow:hidden}
+.pq-fs-subj-pill span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pq-fs-right{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:1;min-width:0}
+.pq-fs-back{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:12px;background:var(--tz-surface);border:1.5px solid var(--tz-line);box-shadow:0 2.5px 0 color-mix(in srgb,var(--tz-line) 85%,transparent);color:var(--tz-ink)!important;text-decoration:none!important;font-size:.84rem;font-weight:700;white-space:nowrap;flex-shrink:0;transition:transform .14s,border-color .14s,color .14s}
+.pq-fs-back:hover{border-color:var(--tz-main);color:var(--tz-main)!important;transform:translateY(-1px)}
+.pq-fs-pill{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.75rem;font-weight:800;background:var(--tz-surface);border:1.5px solid var(--tz-line);color:var(--tz-ink);white-space:nowrap}
+.pq-fs-pill.xp{background:var(--tz-main-soft);border-color:color-mix(in srgb,var(--tz-main) 32%,transparent);color:var(--tz-main)}
+.pq-fs-pill.ok{background:color-mix(in srgb,#10b981 14%,transparent);border-color:color-mix(in srgb,#10b981 36%,transparent);color:#34d399}
+html:not([data-theme="dark"]) .pq-fs-pill.ok{color:#059669}
+.pq-wrap{max-width:640px;margin:0 auto;padding:8px 18px 40px;box-sizing:border-box}
+.pq-wrap.pq-wrap-float{padding-bottom:108px}
+/* Gizmo Progress Capsule Row */
+.pq-gz-prog-row{display:flex;align-items:center;gap:12px;max-width:440px;margin:4px auto 18px;padding:8px 14px;border-radius:999px;background:var(--tz-surface);border:1.5px solid var(--tz-line)}
+.pq-gz-track{flex:1;height:8px;border-radius:999px;background:var(--tz-surface-2);overflow:hidden}
+.pq-gz-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--tz-main),var(--tz-ai,#8250DF));transition:width .28s ease}
+.pq-gz-cnt{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.76rem;font-weight:800;color:var(--tz-muted);white-space:nowrap}
+/* Gizmo Prompt Card + TaraQuiz Slate UI */
+.pq-q-card{background:var(--tz-surface);border:1.5px solid var(--tz-line);border-radius:20px;padding:18px 20px 20px;margin-bottom:14px;box-shadow:0 3.5px 0 color-mix(in srgb,var(--tz-line) 85%,transparent);transition:border-color .2s,box-shadow .2s}
+.pq-q-card.ok{border-color:#10b981;box-shadow:0 3.5px 0 color-mix(in srgb,#10b981 35%,transparent)}
+.pq-q-card.bad{border-color:#ef4444;box-shadow:0 3.5px 0 color-mix(in srgb,#ef4444 35%,transparent)}
+.pq-q-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.pq-q-badge{display:inline-flex;align-items:center;gap:5px;font-size:.76rem;font-weight:800;color:var(--tz-main)}
+.pq-q-badge.ok{color:#10b981}
+.pq-q-badge.bad{color:#f87171}
+html:not([data-theme="dark"]) .pq-q-badge.bad{color:#dc2626}
+.pq-q{font-family:"Outfit",system-ui,sans-serif;font-size:1.18rem;font-weight:800;line-height:1.38;color:var(--tz-ink);margin:0;overflow-wrap:anywhere}
+/* 4 by 1 Choices Stack */
+.pq-options{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.pq-opt{display:flex;align-items:center;gap:12px;width:100%;padding:13px 16px;border:1.5px solid var(--tz-line);border-radius:15px;background:var(--tz-surface);color:var(--tz-ink);font:inherit;text-align:left;cursor:pointer;box-shadow:0 3px 0 color-mix(in srgb,var(--tz-line) 85%,transparent);transition:transform .13s,box-shadow .13s,border-color .14s,background-color .14s}
+.pq-opt:hover:not(:disabled){border-color:var(--tz-main);background:var(--tz-main-soft);transform:translateY(-1.5px);box-shadow:0 4.5px 0 color-mix(in srgb,var(--tz-main) 26%,var(--tz-line))}
+.pq-opt:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--tz-line)}
+.pq-opt-key{width:28px;height:28px;border-radius:9px;font-size:.82rem;font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:800;display:grid;place-items:center;flex-shrink:0;background:var(--tz-main-soft);color:var(--tz-main);border:1px solid color-mix(in srgb,var(--tz-main) 26%,transparent)}
+html[data-theme="dark"] .pq-opt-key{background:var(--tz-main-soft)!important;color:var(--tz-main)!important;border:1px solid color-mix(in srgb,var(--tz-main) 28%,transparent)!important}
+html[data-theme="dark"] .pq-opt.correct .pq-opt-key{background:#10b981!important;border-color:#10b981!important;color:#fff!important}
+html[data-theme="dark"] .pq-opt.incorrect .pq-opt-key{background:#ef4444!important;border-color:#ef4444!important;color:#fff!important}
+.pq-opt.gone{visibility:visible;opacity:.48;background:var(--tz-surface-2)!important;border-color:var(--tz-line)!important;color:var(--tz-muted)!important;box-shadow:none!important;transform:none!important;cursor:pointer!important}
+.pq-opt.gone .pq-opt-key,html[data-theme="dark"] .pq-opt.gone .pq-opt-key{background:var(--tz-surface-2)!important;border-color:var(--tz-line)!important;color:var(--tz-muted)!important}
+.pq-opt-text{flex:1;font-size:.94rem;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+/* Gizmo Pill Action Row below choices */
+.pq-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:4px}
+.pq-action{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;border-radius:999px;border:1.5px solid var(--tz-line);background:var(--tz-surface);color:var(--tz-ink);font:inherit;font-size:.84rem;font-weight:700;cursor:pointer;box-shadow:0 2.5px 0 color-mix(in srgb,var(--tz-line) 85%,transparent);transition:transform .12s,border-color .14s,color .14s,background-color .14s}
+.pq-action:hover:not(:disabled){border-color:var(--tz-main);color:var(--tz-main);background:var(--tz-main-soft);transform:translateY(-1px)}
+.pq-action:disabled{opacity:.42;cursor:not-allowed}
+/* Answer Result + TaraOwl Explain Panel */
+.pq-feedback{border-radius:15px;padding:12px 15px;margin-bottom:12px;font-size:.9rem;line-height:1.45}
+.pq-explain-panel{background:var(--tz-surface);border:1.5px solid var(--tz-line);border-radius:18px;padding:16px 18px;margin-top:8px;display:flex;flex-direction:column;gap:11px;box-shadow:0 4px 18px rgba(0,0,0,.14)}
+.pq-explain-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pq-explain-brand{display:flex;align-items:center;gap:8px;font-family:"Outfit",system-ui,sans-serif;font-weight:800;font-size:.94rem;color:var(--tz-ink)}
+.pq-explain-topic{font-family:"Outfit",system-ui,sans-serif;font-weight:800;font-size:1rem;color:var(--tz-ink);display:flex;align-items:center;gap:8px}
+.pq-explain-dot{width:9px;height:9px;border-radius:50%;background:var(--tz-main);flex-shrink:0}
+.pq-explain-body{font-size:.92rem;line-height:1.6;color:var(--tz-ink);white-space:pre-wrap}
+.pq-text-input{padding:12px 14px;margin-bottom:10px;background:var(--tz-surface);color:var(--tz-ink)}
+.pq-clue-box{padding:10px 14px;margin-bottom:10px}
+.pq-timer-wrap{margin-bottom:12px}
+/* Clean Gizmo Round Complete + TaraQuiz Preview UI */
+.pq-rc-hero{text-align:center;margin:4px 0 18px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.pq-rc-kicker{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tz-muted)}
+.pq-rc-title{margin:0;font-family:"Outfit",system-ui,sans-serif;font-size:1.9rem;font-weight:900;letter-spacing:-.02em;color:var(--tz-ink);line-height:1.05}
+.pq-rc-pills{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+.pq-rc-card{background:var(--tz-surface);border:1.5px solid var(--tz-line);border-radius:22px;overflow:hidden;box-shadow:0 4px 0 color-mix(in srgb,var(--tz-line) 85%,transparent),0 12px 26px rgba(0,0,0,.14)}
+.pq-rc-card-head{padding:12px 18px;text-align:center;font-weight:700;font-size:.88rem;color:var(--tz-ink);border-bottom:1px solid var(--tz-line);background:color-mix(in srgb,var(--tz-surface-2) 65%,transparent)}
+.pq-rc-ring-wrap{padding:22px 18px 18px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.pq-rc-ring{position:relative;width:112px;height:112px;display:grid;place-items:center}
+.pq-rc-ring svg{transform:rotate(-90deg);width:112px;height:112px}
+.pq-rc-ring-val{position:absolute;font-family:"Outfit",system-ui,sans-serif;font-size:1.45rem;font-weight:900;color:var(--tz-ink)}
+.pq-rc-sub{font-size:.86rem;font-weight:700;color:var(--tz-muted)}
+.pq-rc-rows{padding:0 16px 16px;display:flex;flex-direction:column;gap:8px}
+.pq-rc-rowbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 16px;border-radius:999px;border:1.5px solid var(--tz-line);background:var(--tz-surface-2);color:var(--tz-ink);font:inherit;font-size:.88rem;font-weight:700;cursor:pointer;transition:transform .12s,border-color .14s,background-color .14s,color .14s}
+.pq-rc-rowbtn:hover{border-color:var(--tz-main);color:var(--tz-main);background:var(--tz-main-soft);transform:translateY(-1px)}
+.pq-rc-rowbtn.review{border-color:color-mix(in srgb,#f59e0b 40%,var(--tz-line));color:#fbbf24}
+html:not([data-theme="dark"]) .pq-rc-rowbtn.review{color:#b45309}
+.pq-rc-solid{text-align:center;font-size:.86rem;font-weight:700;color:#10b981;padding:4px 0 6px}
+.pq-mistakes-title{font-size:.92rem;font-weight:700;margin:22px 0 10px;color:var(--tz-muted)}
+.pq-m-card{background:var(--tz-surface);border:1.5px solid var(--tz-line);border-radius:16px;padding:14px 16px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
+.pq-m-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.pq-m-q{font-weight:700;font-size:.94rem;line-height:1.4;color:var(--tz-ink);overflow-wrap:anywhere}
+.pq-m-divider{border-top:1px dashed var(--tz-line)}
+.pq-m-ans{font-size:.9rem;font-weight:700;color:#34d399;display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}
+html:not([data-theme="dark"]) .pq-m-ans{color:#059669}
+.pq-m-yours{font-size:.84rem;font-weight:600;color:#f87171;display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}
+html:not([data-theme="dark"]) .pq-m-yours{color:#dc2626}
+.pq-m-exp{font-size:.83rem;line-height:1.45;color:var(--tz-muted)}
+.pq-m-card .pq-report{padding:2px 7px;font-size:.74rem;white-space:nowrap;flex-shrink:0;color:var(--tz-muted)}
+.pq-m-card .pq-report:hover:not(:disabled){color:#f87171;background:color-mix(in srgb,#ef4444 12%,transparent)}
+/* Transparent Locked Floating Bottom Bar */
+.pq-fixed-bar{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:10px 18px 20px;display:flex;justify-content:center;pointer-events:none;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+.pq-fixed-bar-inner{width:min(640px,100%);display:flex;gap:10px;pointer-events:auto}
+.pq-btn-pri,.pq-btn-sec{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 20px;border-radius:999px;font:inherit;font-size:.94rem;font-weight:800;text-decoration:none!important;cursor:pointer;box-sizing:border-box;white-space:nowrap;transition:transform .12s,box-shadow .12s,filter .14s,border-color .14s,color .14s}
+.pq-btn-pri{color:#fff!important;background:linear-gradient(180deg,color-mix(in srgb,var(--tz-main) 92%,#fff),var(--tz-main));border:1.5px solid color-mix(in srgb,var(--tz-main) 78%,#000);box-shadow:0 3.5px 0 color-mix(in srgb,var(--tz-main) 62%,#000),0 10px 24px rgba(0,0,0,.35)}
+.pq-btn-pri:hover{filter:brightness(1.06);transform:translateY(-1.5px)}
+.pq-btn-pri:active{transform:translateY(2px);box-shadow:0 1px 0 color-mix(in srgb,var(--tz-main) 62%,#000)}
+.pq-btn-sec{color:var(--tz-ink)!important;background:var(--tz-surface);border:1.5px solid var(--tz-line-strong,var(--tz-line));box-shadow:0 3.5px 0 color-mix(in srgb,var(--tz-line) 85%,transparent),0 10px 24px rgba(0,0,0,.32)}
+.pq-btn-sec:hover{border-color:var(--tz-main);color:var(--tz-main)!important;transform:translateY(-1.5px)}
+.pq-btn-sec:active{transform:translateY(2px);box-shadow:0 1px 0 var(--tz-line)}
+@@media (max-width:600px){.pq-fs-top{padding:10px 14px}.pq-fs-center{display:none}.pq-wrap{padding:6px 12px 34px}.pq-actions{grid-template-columns:1fr}.pq-fixed-bar{padding:16px 12px 14px}.pq-btn-pri,.pq-btn-sec{padding:12px 14px;font-size:.88rem}}
 </style>
 
 @if (_phase == Phase.Loading)
 {
-    <div class="pq-wrap"><p class="pq-muted">…</p></div>
+ <div class="pq-fs-page"><div class="pq-wrap"><p class="pq-muted">…</p></div></div>
 }
 else if (_phase == Phase.NotFound || _phase == Phase.Empty)
 {
-    <div class="pq-wrap">
-        <div class="pq-card pq-center">
-            <div class="pq-big-emoji" aria-hidden="true" style="display:flex;justify-content:center;margin-bottom:8px;">
-                <TaraOwlMascot Pose="think" Anim="think" Size="74" />
-            </div>
-            <h1>@(_phase == Phase.NotFound ? T("play.notfound") : T("play.noquestions"))</h1>
-            <a class="pq-primary pq-link" href="/library">@T("play.results.library")</a>
-        </div>
-    </div>
+ <div class="pq-fs-page">
+  <div class="pq-fs-top"><div class="pq-fs-left"><a class="pq-fs-back" href="@BackHref">&larr; @BackBtnText</a></div></div>
+  <div class="pq-wrap"><div class="pq-card pq-center" style="margin-top:20px;">
+   <div style="display:flex;justify-content:center;margin-bottom:8px;"><TaraOwlMascot Pose="think" Anim="think" Size="70" /></div>
+   <h1 style="margin:0 0 14px;">@(_phase == Phase.NotFound ? T("play.notfound") : T("play.noquestions"))</h1>
+   <a class="pq-btn-pri" style="max-width:260px;" href="@BackHref">@BackBtnText</a>
+  </div></div>
+ </div>
 }
 else if (_phase == Phase.Done)
 {
-    <div class="pq-wrap">
-        <div class="pq-card pq-center">
-            <div class="pq-big-emoji" aria-hidden="true" style="display:flex;justify-content:center;margin-bottom:8px;">
-                @if (_correct == _total)
-                {
-                    <TaraOwlMascot Pose="trophy" Anim="trophy" Size="84" />
-                }
-                else
-                {
-                    <TaraOwlMascot Pose="cheer" Anim="cheer" Size="84" />
-                }
-            </div>
-            <h1>@T("play.results.title")</h1>
-            <div class="pq-score">@_correct / @_total</div>
-            <div class="pq-score-pct">@Percent%</div>
-            <div class="pq-metrics-row" style="gap:8px;flex-wrap:wrap;">
-                @if (_earnedXp > 0)
-                {
-                    <span class="pq-speed-pill" style="background:#fff7ed;border-color:#fed7aa;color:#c2410c;">
-                        ⚡ +@_earnedXp XP @(Lang == "ph" ? "nakuha!" : "earned!")
-                    </span>
-                }
-                <span class="pq-speed-pill" title="@T("play.results.speed")">
-                    ⚡ @F("play.results.speed.val", AvgDuration)
-                </span>
-                @if (_dailyGoal is not null)
-                {
-                    <span class="pq-speed-pill" style="@(_dailyGoal.IsReached ? "background:#ecfdf5;border-color:#a7f3d0;color:#047857;" : "")">
-                        🎯 @_dailyGoal.CompletedToday / @_dailyGoal.Target today
-                    </span>
-                }
-            </div>
-            @if (_newBadges.Count > 0)
-            {
-                <div style="background:#ecfdf5;border:1.5px solid #a7f3d0;border-radius:16px;padding:14px 16px;margin-bottom:14px;text-align:left;">
-                    <div style="font-weight:900;color:#065f46;margin-bottom:8px;">
-                        🏅 @(Lang == "ph" ? "May Bagong Badge Ka!" : "Badge Unlocked!")
-                    </div>
-                    <div style="display:flex;flex-direction:column;gap:8px;">
-                        @foreach (var b in _newBadges)
-                        {
-                            <div style="display:flex;align-items:center;gap:10px;background:var(--tz-surface);border:1px solid #d1fae5;border-radius:12px;padding:8px 12px;">
-                                <span style="font-size:1.5rem;">@b.Icon</span>
-                                <div>
-                                    <div style="font-weight:800;color:var(--tz-ink);font-size:0.92rem;">@b.Name (+30 XP)</div>
-                                    <div style="font-size:0.8rem;color:var(--tz-muted);">@b.Description</div>
-                                </div>
-                            </div>
-                        }
-                    </div>
-                </div>
-            }
-            @if (SmartReviewCount > 0)
-            {
-                <div class="pq-review-alert-box">
-                    <p class="pq-review-alert">@F("play.results.reviewneeded", SmartReviewCount, Mistakes.Count, HesitantAnswers.Count)</p>
-                    <button type="button" class="pq-smart-btn" @onclick="StartSmartReview">
-                        @F("play.results.smartreview", SmartReviewCount)
-                    </button>
-                </div>
-            }
-            else
-            {
-                <p class="pq-review-solid">@T("play.results.allmastered")</p>
-            }
-            @if (_saving)
-            {
-                <p class="pq-muted">@(Lang == "ph" ? "Sine-save ang score mo…" : "Saving your score…")</p>
-            }
-            else if (_saveFailed)
-            {
-                <div class="pq-save-warn">@T("play.err.save")</div>
-            }
-        </div>
-
-        @if (Mistakes.Count > 0)
-        {
-            <h2 class="pq-mistakes-title">@T("play.results.mistakes") (@Mistakes.Count)</h2>
-            @foreach (var m in Mistakes)
-            {
-                var mq = m.Q;
-                <div class="pq-mistake">
-                    <div class="pq-mistake-q">@mq.Text</div>
-                    <div class="pq-mistake-row bad">
-                        <small>@T("play.results.yours")</small>
-                        <span>@MistakeYours(m)</span>
-                    </div>
-                    <div class="pq-mistake-row good">
-                        <small>@(F("play.answer.is", "").TrimEnd(' ', ':'))</small>
-                        <span>@CorrectText(mq)</span>
-                    </div>
-                    @if (!string.IsNullOrWhiteSpace(mq.Explanation))
-                    {
-                        <div class="pq-explain"><small>@T("play.explain")</small> @mq.Explanation</div>
-                    }
-                    <div class="pq-report-row">
-                        <button type="button" class="pq-report"
-                                disabled="@_reportedIds.Contains(mq.Id)"
-                                @onclick="() => OpenReportModal(mq)">
-                            @(_reportedIds.Contains(mq.Id) ? T("play.reported") : $"🚩 {T("play.report")}")
-                        </button>
-                    </div>
-                </div>
-            }
-        }
-
-        <div class="pq-end-actions">
-            <button type="button" class="pq-primary" @onclick="Restart">@T("play.results.again")</button>
-            <a class="pq-ghost" href="/library">@T("play.results.library")</a>
-        </div>
+ var ringDash = Math.Round(Percent * 2.89, 1);
+ var ringColor = Percent >= 75 ? "#10b981" : Percent >= 40 ? "var(--tz-main)" : "#f59e0b";
+ <div class="pq-fs-page">
+  <header class="pq-fs-top">
+   <div class="pq-fs-left">
+    <a class="pq-fs-back" href="@BackHref">&larr; @BackBtnText</a>
+   </div>
+   <div class="pq-fs-center"></div>
+   <div class="pq-fs-right"></div>
+  </header>
+  <div class="pq-wrap pq-wrap-float">
+   <div class="pq-rc-hero">
+    <TaraOwlMascot Pose="@(_correct == _total ? "trophy" : "cheer")" Anim="@(_correct == _total ? "trophy" : "cheer")" Size="56" />
+    <span class="pq-rc-kicker">@(Lang == "ph" ? "Tapos Na" : "Round")</span>
+    <h1 class="pq-rc-title">@(Lang == "ph" ? "Quiz Complete" : "Complete")</h1>
+    <div class="pq-rc-pills">
+     @if (_earnedXp > 0) { <span class="pq-fs-pill ok"><TaraIcon Name="zap" Size="12" /> +@_earnedXp XP</span> }
+     <span class="pq-fs-pill"><TaraIcon Name="clock" Size="12" /> @F("play.results.speed.val", AvgDuration)</span>
+     @if (_dailyGoal is not null) { <span class="pq-fs-pill @(_dailyGoal.IsReached ? "ok" : "")"><TaraIcon Name="@(_dailyGoal.IsReached ? "check" : "target")" Size="12" /> @_dailyGoal.CompletedToday / @_dailyGoal.Target</span> }
     </div>
+   </div>
+
+   <div class="pq-rc-card">
+    <div class="pq-rc-card-head">@_topicLabel</div>
+    <div class="pq-rc-ring-wrap">
+     <div class="pq-rc-ring">
+      <svg viewBox="0 0 112 112" aria-hidden="true">
+       <circle cx="56" cy="56" r="46" fill="none" stroke="var(--tz-surface-2)" stroke-width="11" />
+       <circle cx="56" cy="56" r="46" fill="none" stroke="@ringColor" stroke-width="11" stroke-linecap="round"
+               stroke-dasharray="@ringDash.ToString(CultureInfo.InvariantCulture) 289" />
+      </svg>
+      <span class="pq-rc-ring-val">@Percent%</span>
+     </div>
+     <span class="pq-rc-sub">@F("play.results.score", _correct, _total)</span>
+    </div>
+
+    <div class="pq-rc-rows">
+     @if (_newBadges.Count > 0)
+     {
+      @foreach (var b in _newBadges)
+      {
+       <div style="display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,#10b981 10%,var(--tz-surface-2));border:1px solid color-mix(in srgb,#10b981 30%,transparent);font-size:.82rem;font-weight:700;color:var(--tz-ink);">
+        <span>@b.Icon</span>
+        <span>@b.Name (+30 XP)</span>
+       </div>
+      }
+     }
+     @if (SmartReviewCount > 0)
+     {
+      <button type="button" class="pq-rc-rowbtn review" @onclick="StartSmartReview">
+       @F("play.results.smartreview", SmartReviewCount)
+      </button>
+     }
+     else
+     {
+      <div class="pq-rc-solid">@T("play.results.allmastered")</div>
+     }
+     @if (_saving) { <div class="pq-muted" style="text-align:center;font-size:.8rem;">@T("play.results.saving")</div> }
+     else if (_saveFailed) { <div class="pq-save-warn" style="margin-top:0;">@T("play.err.save")</div> }
+    </div>
+   </div>
+
+   @if (Mistakes.Count > 0)
+   {
+    <h2 class="pq-mistakes-title">@T("play.results.mistakes") (@Mistakes.Count)</h2>
+    @foreach (var m in Mistakes)
+    {
+     var mq = m.Q;
+     <div class="pq-m-card">
+      <div class="pq-m-head">
+       <div class="pq-m-q">@mq.Text</div>
+       <button type="button" class="pq-report" disabled="@_reportedIds.Contains(mq.Id)" @onclick="() => OpenReportModal(mq)">
+        @(_reportedIds.Contains(mq.Id) ? T("play.reported") : T("play.report"))
+       </button>
+      </div>
+      <div class="pq-m-divider"></div>
+      <div class="pq-m-ans">
+       <TaraIcon Name="check" Size="14" />
+       <span>@CorrectText(mq)</span>
+      </div>
+      @if (!m.Revealed)
+      {
+       <div class="pq-m-yours">
+        <TaraIcon Name="x" Size="14" />
+        <span>@MistakeYours(m)</span>
+       </div>
+      }
+      @if (!string.IsNullOrWhiteSpace(mq.Explanation))
+      {
+       <div class="pq-m-exp">@mq.Explanation</div>
+      }
+     </div>
+    }
+   }
+  </div>
+  <div class="pq-fixed-bar"><div class="pq-fixed-bar-inner">
+   <button type="button" class="pq-btn-pri" @onclick="Restart">@T("play.results.again")</button>
+   <a class="pq-btn-sec" href="@BackHref">@BackBtnText</a>
+  </div></div>
+ </div>
 }
 else if (_phase == Phase.FlashcardsDone)
 {
-    <div class="pq-wrap">
+ <div class="pq-fs-page"><header class="pq-fs-top"><div class="pq-fs-left"><a class="pq-fs-back" href="@BackHref">&larr; @BackBtnText</a></div><div class="pq-fs-line"><div class="pq-fs-fill" style="width:100%;"></div></div></header>
+ <div class="pq-wrap pq-wrap-done">
         <div class="pq-card pq-center">
             <div class="pq-big-emoji" aria-hidden="true" style="display:flex;justify-content:center;margin-bottom:8px;">
                 <TaraOwlMascot Pose="@(_fcRetryQueue.Count == 0 ? "trophy" : "cheer")"
@@ -675,7 +764,7 @@ else if (_phase == Phase.FlashcardsDone)
                             🔄 @(Lang == "ph" ? "Palitan ang Mode" : "Switch Mode")
                         </button>
                     </div>
-                    <a class="pq-fc-back-link" href="/library">← @T("play.results.library")</a>
+                    <a class="pq-fc-back-link" href="@BackHref">&larr; @BackBtnText</a>
                 }
                 else
                 {
@@ -686,339 +775,389 @@ else if (_phase == Phase.FlashcardsDone)
                         <button type="button" class="pq-fc-sub teal" @onclick="Restart">
                             🔄 @(Lang == "ph" ? "Palitan ang Mode" : "Switch Mode")
                         </button>
-                        <a class="pq-fc-sub" href="/library">
-                            📚 @T("play.results.library")
+                        <a class="pq-fc-sub" href="@BackHref">
+                            @BackBtnText
                         </a>
                     </div>
                 }
             </div>
         </div>
     </div>
+ <div class="pq-fixed-bar"><div class="pq-fixed-bar-inner"><button type="button" class="pq-btn-pri" @onclick="RestartFlashcardsFullDeck">@T("play.results.again")</button><a class="pq-btn-sec" href="@BackHref">@BackBtnText</a></div></div>
+ </div>
 }
 else if (_phase == Phase.SmartReviewDone)
 {
-    <div class="pq-wrap">
+ <div class="pq-fs-page"><header class="pq-fs-top"><div class="pq-fs-left"><a class="pq-fs-back" href="@BackHref">&larr; @BackBtnText</a></div><div class="pq-fs-line"><div class="pq-fs-fill" style="width:100%;"></div></div></header>
+ <div class="pq-wrap">
         <div class="pq-card pq-center">
             <div class="pq-big-emoji" aria-hidden="true" style="display:flex;justify-content:center;margin-bottom:8px;">
                 <TaraOwlMascot Pose="trophy" Anim="trophy" Size="92" />
             </div>
             <h1>@T("play.results.smartreview.done")</h1>
             <p class="pq-muted" style="font-size:0.96rem;">@T("smartreview.done.msg")</p>
-            <div class="pq-end-actions" style="margin-top: 24px;">
-                <button type="button" class="pq-primary" @onclick="Restart">@T("play.results.again")</button>
-                <a class="pq-ghost" href="/home">@T("review.back")</a>
-            </div>
+            <div class="pq-end-actions" style="margin-top:20px;"><button type="button" class="pq-btn-pri" @onclick="Restart">@T("play.results.again")</button><a class="pq-btn-sec" href="/home">@T("review.back")</a></div>
         </div>
     </div>
+ </div>
 }
 else
 {
-    var currentItem = Current;
-    <div class="pq-wrap" tabindex="-1" @onkeydown="OnQuizKeyDown">
-        <a class="pq-back" href="/library">@T("play.back")</a>
-        <div class="pq-card">
-            <div class="pq-top">
-                <div class="pq-topic">
-                    <TaraOwlMascot Pose="@PlayOwlPose" Anim="@PlayOwlAnim" Size="34" />
-                    <span>@(_phase == Phase.SmartReview ? $"🧠 {T("smartreview.title")}" : _topicLabel)</span>
-                </div>
-                <div class="pq-bar"><div class="pq-fill" style="width:@Progress%"></div></div>
-                @if (_phase == Phase.SmartReview)
-                {
-                    <span class="pq-xp">@_smartMastered / @_smartTotal</span>
-                }
-                else if (_mode == StudyMode.Flashcards)
-                {
-                    <span class="pq-xp">🃏 @(_index + 1) / @_fcDeck.Count</span>
-                }
-                else
-                {
-                    <span class="pq-xp">⚡ +@ProgressService.ComputeQuizAttemptXp(_results.Count(r => r.Correct), 0m, _isQuizRetry) XP@(_isQuizRetry ? " · Retry 25%" : "")</span>
-                }
-            </div>
-
-            @if (_phase == Phase.SmartReview)
-            {
-                <div class="pq-sr-banner">
-                    <span>⚡ @(Lang == "ph" ? "Sagutin nang tama at mabilis (≤10s) sa unang subok para ma-master!" : "Answer accurately and fast (≤10s) on first try to master!")</span>
-                </div>
-            }
-            else if (_modeSelected)
-            {
-                <div class="pq-session-strip">
-                    <span class="pq-mode-locked @(_directDrill ? "drill" : _mode == StudyMode.Timed ? "timed" : _mode == StudyMode.Flashcards ? "flash" : "")">
-                        @if (_directDrill)
-                        {
-                            <span>🎯 @(Lang == "ph" ? "Weak Topic AI Drill · Multiple Choice" : "Weak Topic AI Drill · Multiple Choice")</span>
-                        }
-                        else if (_mode == StudyMode.Quiz)
-                        {
-                            <span>📝 @(Lang == "ph" ? "Standard Quiz · Locked" : "Standard Quiz · Locked")</span>
-                        }
-                        else if (_mode == StudyMode.Timed)
-                        {
-                            <span>⏱️ @(Lang == "ph" ? "Timed (10s) · Locked" : "Timed (10s) · Locked")</span>
-                        }
-                        else
-                        {
-                            <span>🃏 @(Lang == "ph" ? "Flashcards (Ungraded) · Locked" : "Flashcards (Ungraded) · Locked")</span>
-                        }
-                    </span>
-                    <div class="pq-opt-wrap">
-                        @if (_mode == StudyMode.Flashcards)
-                        {
-                            <span class="pq-round-chip">
-                                @($"Round {_fcRound} · {_fcGotItIds.Count} ok · {_fcRetryQueue.Count} retry")
-                            </span>
-                        }
-                        else
-                        {
-                            <span class="pq-round-chip">@(_index + 1) / @_items.Count</span>
-                            <button type="button" class="pq-opt-btn" @onclick="() => _showFormatMenu = !_showFormatMenu" aria-label="Quiz options">
-                                <TaraIcon Name="settings" Size="13" />
-                                <span>Options</span>
-                            </button>
-                            @if (_showFormatMenu)
-                            {
-                                <div class="pq-opt-menu" role="menu">
-                                    <button type="button" class="pq-opt-item @(_formatMode == FormatMode.MultipleChoice ? "on" : "")"
-                                            @onclick="() => SetFormatMode(FormatMode.MultipleChoice)">
-                                        <span>Multiple Choice only</span>
-                                        @if (_formatMode == FormatMode.MultipleChoice) { <TaraIcon Name="check" Size="13" /> }
-                                    </button>
-                                    <button type="button" class="pq-opt-item @(_formatMode == FormatMode.Identification ? "on" : "")"
-                                            @onclick="() => SetFormatMode(FormatMode.Identification)">
-                                        <span>Identification only</span>
-                                        @if (_formatMode == FormatMode.Identification) { <TaraIcon Name="check" Size="13" /> }
-                                    </button>
-                                    <button type="button" class="pq-opt-item @(_formatMode == FormatMode.Mixed ? "on" : "")"
-                                            @onclick="() => SetFormatMode(FormatMode.Mixed)">
-                                        <span>Mixed (70% MC / 30% ID)</span>
-                                        @if (_formatMode == FormatMode.Mixed) { <TaraIcon Name="check" Size="13" /> }
-                                    </button>
-                                </div>
-                            }
-                        }
-                    </div>
-                </div>
-
-                @if (_mode == StudyMode.Timed)
-                {
-                    var timerCss = _timeLeft <= 3 ? "danger" : (_timeLeft <= 5 ? "warn" : "");
-                    <div class="pq-timer-wrap" aria-live="polite">
-                        <span class="pq-timer-pill @timerCss">⏱ @_timeLeft s</span>
-                        <div class="pq-timer-bar">
-                            <div @key="@($"pq-timer-{_index}-{_timerGen}")"
-                                 class="pq-timer-fill @timerCss @(_checked ? "paused" : "")"></div>
-                        </div>
-                    </div>
-                }
-            }
-
-            @if (_phase == Phase.Playing && _modeSelected && _mode == StudyMode.Flashcards)
-            {
-                <div class="pq-fc-scene">
-                    <div class="pq-fc-card @(_fcFlipped ? "flipped" : "")"
-                         role="button"
-                         tabindex="0"
-                         aria-label="Flip flashcard"
-                         @onclick="ToggleFlashcard"
-                         @onkeydown="OnFlashcardKeyDown">
-                        <div class="pq-fc-face pq-fc-front">
-                            <span class="pq-fc-tag">@(Lang == "ph" ? "Tanong" : "Question") · @(_index + 1)/@_fcDeck.Count</span>
-                            <div class="pq-fc-question">@currentItem.Q.Text</div>
-                            <span class="pq-fc-hint">👆 @(Lang == "ph" ? "I-tap para makita ang sagot" : "Tap card to reveal answer")</span>
-                        </div>
-                        <div class="pq-fc-face pq-fc-back">
-                            <span class="pq-fc-tag">@(Lang == "ph" ? "Tamang Sagot" : "Answer")</span>
-                            <div class="pq-fc-answer">@CorrectText(currentItem.Q)</div>
-                            @if (!string.IsNullOrWhiteSpace(currentItem.Q.Explanation))
-                            {
-                                <div class="pq-explain" style="margin-top:4px;">@currentItem.Q.Explanation</div>
-                            }
-                            <span class="pq-fc-hint">👆 @(Lang == "ph" ? "I-tap para bumalik" : "Tap card to flip back")</span>
-                        </div>
-                    </div>
-                </div>
-
-                @if (!_fcFlipped)
-                {
-                    <button type="button" class="pq-primary" @onclick="ToggleFlashcard">
-                        🔄 @(Lang == "ph" ? "I-flip ang Card" : "Flip Card")
-                    </button>
-                }
-                else
-                {
-                    <div class="pq-fc-actions">
-                        <button type="button" class="pq-fc-btn again" @onclick="() => RateFlashcardAsync(false)">
-                            🔁 @(Lang == "ph" ? "Practice Pa" : "Needs Practice")
-                        </button>
-                        <button type="button" class="pq-fc-btn gotit" @onclick="() => RateFlashcardAsync(true)">
-                            ✅ @(Lang == "ph" ? "Alam Ko Na!" : "Got It!")
-                        </button>
-                    </div>
-                }
-            }
-            else if (_modeSelected || _phase == Phase.SmartReview)
-            {
-                <h1 class="pq-q">@currentItem.Q.Text</h1>
-
-                @if (IsText)
-                {
-                    <div class="pq-clue-box" aria-label="Clue">
-                        <span class="pq-clue-tag">@T("play.clue")</span>
-                        <span class="pq-clue-text">@ClueText</span>
-                    </div>
-                    <div class="pq-input-wrap">
-                        <input @ref="_input" class="pq-text-input @(_inputWrong ? "wrong" : "")"
-                               placeholder="@T("play.type")"
-                               value="@_typed"
-                               disabled="@_checked"
-                               @oninput="OnInput"
-                               @onkeydown="OnKeyDown" />
-                    </div>
-                }
-                else if (_phase == Phase.SmartReview && !_checked && !_recallRevealed)
-                {
-                    <div class="pq-recall-box">
-                        <p>@(Lang == "ph"
-                            ? "Isipin muna ang tamang sagot bago makita ang choices."
-                            : "Think of the answer first before viewing the options.")</p>
-                        <button type="button" class="pq-primary" style="max-width:220px;margin:0 auto;"
-                                @onclick="() => _recallRevealed = true">
-                            <TaraIcon Name="eye" Size="15" />
-                            <span>@(Lang == "ph" ? "Ipakita ang options" : "Show options")</span>
-                        </button>
-                    </div>
-                }
-                else
-                {
-                    <div class="pq-options">
-                        @for (var i = 0; i < currentItem.Choices.Count; i++)
-                        {
-                            var c = currentItem.Choices[i];
-                            <button type="button" class="pq-opt @OptionClass(c)"
-                                    disabled="@(_checked || _gone.Contains(c.Id) || _wrongIds.Contains(c.Id))"
-                                    @onclick="() => Pick(c)">
-                                <span class="pq-opt-key">@((char)('A' + i))</span>
-                                <span class="pq-opt-text">@c.Text</span>
-                            </button>
-                        }
-                    </div>
-                }
-
-                @if (!_checked && _wrongCount > 0)
-                {
-                    <div class="pq-retry" role="status" aria-live="polite">@F("play.tries", TriesLeft)</div>
-                }
-
-                @if (_checked)
-                {
-                    <div class="pq-feedback @(_isCorrect ? "ok" : "bad")" role="status" aria-live="polite">
-                        <div class="pq-feedback-head">
-                            <b>@(_revealed ? T("play.revealed") : _isCorrect ? T("play.correct") : T("play.wrong"))</b>
-                            <span class="pq-duration-tag">⏱ @_lastItemDuration s</span>
-                        </div>
-                        @if (!string.IsNullOrEmpty(_smartFeedback))
-                        {
-                            <div class="pq-sr-note">@_smartFeedback</div>
-                        }
-                        @if (!_isCorrect)
-                        {
-                            <div style="margin-top:4px;">@F("play.answer.is", CorrectText(currentItem.Q))</div>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(currentItem.Q.Explanation))
-                        {
-                            <div class="pq-explain"><small>@T("play.explain")</small> @currentItem.Q.Explanation</div>
-                        }
-                        <div class="pq-report-row">
-                            <button type="button" class="pq-report"
-                                    disabled="@_reportedIds.Contains(currentItem.Q.Id)"
-                                    @onclick="() => OpenReportModal(currentItem.Q)">
-                                @(_reportedIds.Contains(currentItem.Q.Id) ? T("play.reported") : $"🚩 {T("play.report")}")
-                            </button>
-                        </div>
-                    </div>
-
-                    <button type="button" class="pq-primary" @onclick="Next">
-                        @(IsLast && _phase != Phase.SmartReview ? T("play.finish") : T("play.next"))
-                    </button>
-                }
-                else
-                {
-                    @if (IsText)
-                    {
-                        <button type="button" class="pq-primary" @onclick="CheckText" disabled="@(string.IsNullOrWhiteSpace(_typed))">
-                            @T("play.check")
-                        </button>
-                    }
-                    <div class="pq-actions">
-                        <button type="button" class="pq-action @(_shake ? "shake" : "")" @onclick="Hint" disabled="@(!HintAvailable)">
-                            <TaraIcon Name="sparkles" Size="14" /> @T("quiz.hint") (@HintsLeft)
-                        </button>
-                        <button type="button" class="pq-action" disabled="@_clarifyLoading" @onclick="ToggleClarifyAsync">
-                            <TaraIcon Name="info" Size="14" /> @(_clarifyLoading ? "Thinking..." : (Lang == "ph" ? "Ipaliwanag" : "Explain"))
-                        </button>
-                        <button type="button" class="pq-action" @onclick="Reveal">
-                            <TaraIcon Name="eye" Size="14" /> @T("quiz.reveal")
-                        </button>
-                    </div>
-                    @if (_showClarify)
-                    {
-                        <div class="pq-explain" style="margin-top:10px;">
-                            <small>@(Lang == "ph" ? "Explain · Zero Hint Penalty" : "Explain · Zero Hint Penalty")</small>
-                            @if (_clarifyLoading)
-                            {
-                                <span>@(Lang == "ph" ? "Binubuo ang paliwanag..." : "Generating a clear breakdown...")</span>
-                            }
-                            else
-                            {
-                                <div class="pq-explain-body">@GetClarifyDisplay(currentItem.Q)</div>
-                            }
-                            <div class="pq-explain-chips">
-                                <button type="button" class="pq-ex-chip @(_explainStyle == "eli5" ? "on" : "")"
-                                        disabled="@_clarifyLoading"
-                                        @onclick='() => AskExplainStyleAsync("eli5")'>
-                                    @(Lang == "ph" ? "Explain like I'm 5" : "Explain like I'm 5")
-                                </button>
-                                <button type="button" class="pq-ex-chip @(_explainStyle == "detail" ? "on" : "")"
-                                        disabled="@_clarifyLoading"
-                                        @onclick='() => AskExplainStyleAsync("detail")'>
-                                    @(Lang == "ph" ? "More detail" : "More detail")
-                                </button>
-                                <button type="button" class="pq-ex-chip @(_explainStyle == "example" ? "on" : "")"
-                                        disabled="@_clarifyLoading"
-                                        @onclick='() => AskExplainStyleAsync("example")'>
-                                    @(Lang == "ph" ? "Worked example" : "Worked example")
-                                </button>
-                            </div>
-                            <form style="display:flex;gap:6px;margin-top:8px;" @onsubmit="AskQuizFollowUpAsync">
-                                <input @bind="_quizFollowUp"
-                                       @bind:event="oninput"
-                                       @onkeydown:stopPropagation="true"
-                                       disabled="@_clarifyLoading"
-                                       placeholder="@(Lang == "ph" ? "Magtanong kay TaraOwl..." : "Ask a follow-up question...")"
-                                       style="flex:1;min-width:0;border-radius:9px;border:1px solid var(--tz-line,#D0D7DE);padding:6px 10px;font-size:0.82rem;background:var(--tz-surface,#fff);color:var(--tz-ink);" />
-                                <button type="submit" class="pq-ex-chip on"
-                                        disabled="@(_clarifyLoading || string.IsNullOrWhiteSpace(_quizFollowUp))">
-                                    @(_clarifyLoading ? "..." : "Ask")
-                                </button>
-                            </form>
-                        </div>
-                    }
-                }
-            }
-            else
-            {
-                <div class="pq-center" style="padding:36px 12px;">
-                    <TaraOwlMascot Pose="read" Anim="read" Size="64" />
-                    <p class="pq-muted" style="margin-top:12px;font-weight:700;">
-                        @(Lang == "ph" ? "Piliin ang study mode para makapagsimula…" : "Choose your study mode to begin…")
-                    </p>
-                </div>
-            }
-        </div>
+ var currentItem = Current;
+ var cardStateCss = _checked ? (_isCorrect ? "ok" : "bad") : "";
+ <div class="pq-fs-page" tabindex="-1" @onkeydown="OnQuizKeyDown">
+  <header class="pq-fs-top">
+   <div class="pq-fs-left">
+    <a class="pq-fs-back" href="@BackHref">&larr; @BackBtnText</a>
+   </div>
+   <div class="pq-fs-center">
+    <div class="pq-fs-subj-pill" title="@_topicLabel">
+     <TaraOwlMascot Pose="@PlayOwlPose" Anim="@PlayOwlAnim" Size="22" />
+     <span>@(_phase == Phase.SmartReview ? T("smartreview.title") : _topicLabel)</span>
     </div>
+   </div>
+   <div class="pq-fs-right">
+    @if (_phase == Phase.SmartReview)
+    {
+     <span class="pq-fs-pill xp">@_smartMastered / @_smartTotal</span>
+    }
+    else if (_mode == StudyMode.Flashcards && _modeSelected)
+    {
+     <span class="pq-fs-pill xp">@(_index + 1) / @_fcDeck.Count</span>
+    }
+    else if (_modeSelected)
+    {
+     <span class="pq-fs-pill xp"><TaraIcon Name="zap" Size="12" /> +@ProgressService.ComputeQuizAttemptXp(_results.Count(r => r.Correct), 0m, _isQuizRetry) XP</span>
+     <div class="pq-opt-wrap">
+      <button type="button" class="pq-opt-btn" @onclick="() => _showFormatMenu = !_showFormatMenu" aria-label="Quiz options">
+       <TaraIcon Name="settings" Size="13" />
+       <span>Options</span>
+      </button>
+      @if (_showFormatMenu)
+      {
+       <div class="pq-opt-menu" role="menu">
+        <button type="button" class="pq-opt-item @(_formatMode == FormatMode.MultipleChoice ? "on" : "")"
+                @onclick="() => SetFormatMode(FormatMode.MultipleChoice)">
+         <span>Multiple Choice only</span>
+         @if (_formatMode == FormatMode.MultipleChoice) { <TaraIcon Name="check" Size="13" /> }
+        </button>
+        <button type="button" class="pq-opt-item @(_formatMode == FormatMode.Identification ? "on" : "")"
+                @onclick="() => SetFormatMode(FormatMode.Identification)">
+         <span>Identification only</span>
+         @if (_formatMode == FormatMode.Identification) { <TaraIcon Name="check" Size="13" /> }
+        </button>
+        <button type="button" class="pq-opt-item @(_formatMode == FormatMode.Mixed ? "on" : "")"
+                @onclick="() => SetFormatMode(FormatMode.Mixed)">
+         <span>Mixed (70% MC / 30% ID)</span>
+         @if (_formatMode == FormatMode.Mixed) { <TaraIcon Name="check" Size="13" /> }
+        </button>
+       </div>
+      }
+     </div>
+    }
+   </div>
+  </header>
+
+  <div class="pq-wrap @(_checked && _mode != StudyMode.Flashcards ? "pq-wrap-float" : "")">
+   @if (_phase == Phase.SmartReview)
+   {
+    <div class="pq-gz-prog-row">
+     <div class="pq-gz-track"><div class="pq-gz-fill" style="width:@Progress%"></div></div>
+     <span class="pq-gz-cnt">@_smartMastered / @_smartTotal</span>
+    </div>
+    <div class="pq-sr-banner" style="margin-bottom:12px;">
+     <span>@(Lang == "ph" ? "Sagutin nang tama at mabilis (≤10s) sa unang subok para ma-master!" : "Answer accurately and fast (≤10s) on first try to master!")</span>
+    </div>
+   }
+   else if (_modeSelected)
+   {
+    <div class="pq-gz-prog-row">
+     <div class="pq-gz-track"><div class="pq-gz-fill" style="width:@Progress%"></div></div>
+     @if (_mode == StudyMode.Flashcards)
+     {
+      <span class="pq-gz-cnt">@(_index + 1) / @_fcDeck.Count</span>
+     }
+     else
+     {
+      <span class="pq-gz-cnt">@(_index + 1) / @_items.Count</span>
+     }
+    </div>
+    @if (_mode == StudyMode.Timed)
+    {
+     var timerCss = _timeLeft <= 3 ? "danger" : (_timeLeft <= 5 ? "warn" : "");
+     <div class="pq-timer-wrap" aria-live="polite">
+      <span class="pq-timer-pill @timerCss"><TaraIcon Name="clock" Size="13" /> @_timeLeft s</span>
+      <div class="pq-timer-bar">
+       <div @key="@($"pq-timer-{_index}-{_timerGen}")"
+            class="pq-timer-fill @timerCss @(_checked ? "paused" : "")"></div>
+      </div>
+     </div>
+    }
+   }
+
+   @if (_phase == Phase.Playing && _modeSelected && _mode == StudyMode.Flashcards)
+   {
+    <div class="pq-fc-scene">
+     <div class="pq-fc-card @(_fcFlipped ? "flipped" : "")"
+          role="button"
+          tabindex="0"
+          aria-label="Flip flashcard"
+          @onclick="ToggleFlashcard"
+          @onkeydown="OnFlashcardKeyDown">
+      <div class="pq-fc-face pq-fc-front">
+       <span class="pq-fc-tag">@(Lang == "ph" ? "Tanong" : "Question") · @(_index + 1)/@_fcDeck.Count</span>
+       <div class="pq-fc-question">@currentItem.Q.Text</div>
+       <span class="pq-fc-hint">@(Lang == "ph" ? "I-tap para makita ang sagot" : "Tap card to reveal answer")</span>
+      </div>
+      <div class="pq-fc-face pq-fc-back">
+       <span class="pq-fc-tag">@(Lang == "ph" ? "Tamang Sagot" : "Answer")</span>
+       <div class="pq-fc-answer">@CorrectText(currentItem.Q)</div>
+       @if (!string.IsNullOrWhiteSpace(currentItem.Q.Explanation))
+       {
+        <div class="pq-explain" style="margin-top:4px;">@currentItem.Q.Explanation</div>
+       }
+       <span class="pq-fc-hint">@(Lang == "ph" ? "I-tap para bumalik" : "Tap card to flip back")</span>
+      </div>
+     </div>
+    </div>
+    @if (!_fcFlipped)
+    {
+     <button type="button" class="pq-btn-pri" style="width:100%;" @onclick="ToggleFlashcard">
+      @(Lang == "ph" ? "Ipakita ang Sagot (Space)" : "Reveal Answer (Space)")
+     </button>
+    }
+    else
+    {
+     <div class="pq-fc-actions">
+      <button type="button" class="pq-fc-btn again" @onclick="() => RateFlashcardAsync(false)">
+       @(Lang == "ph" ? "Practice Ulit" : "Needs Practice")
+      </button>
+      <button type="button" class="pq-fc-btn gotit" @onclick="() => RateFlashcardAsync(true)">
+       @(Lang == "ph" ? "Alam Ko Na!" : "Got It!")
+      </button>
+     </div>
+    }
+   }
+   else if (_modeSelected || _phase == Phase.SmartReview)
+   {
+    <div class="pq-q-card @cardStateCss">
+     <div class="pq-q-meta">
+      <span class="pq-q-badge @cardStateCss">
+       @if (_checked)
+       {
+        @(_revealed ? T("play.revealed") : _isCorrect ? T("play.correct") : T("play.wrong"))
+       }
+       else if (_directDrill)
+       {
+        <span>Weak Topic Drill</span>
+       }
+       else if (_mode == StudyMode.Timed)
+       {
+        <span>Timed Drill</span>
+       }
+       else
+       {
+        <span>@F("quiz.counter", _index + 1, _items.Count)</span>
+       }
+      </span>
+      @if (_checked)
+      {
+       <div style="display:flex;align-items:center;gap:10px;">
+        <span class="pq-duration-tag">@_lastItemDuration s</span>
+        <button type="button" class="pq-report" style="padding:2px 6px;font-size:.76rem;"
+                disabled="@_reportedIds.Contains(currentItem.Q.Id)"
+                @onclick="() => OpenReportModal(currentItem.Q)">
+         @(_reportedIds.Contains(currentItem.Q.Id) ? T("play.reported") : T("play.report"))
+        </button>
+       </div>
+      }
+     </div>
+     <h1 class="pq-q">@currentItem.Q.Text</h1>
+    </div>
+
+    @if (IsText)
+    {
+     <div class="pq-clue-box" aria-label="Clue">
+      <span class="pq-clue-tag">@T("play.clue")</span>
+      <span class="pq-clue-text">@ClueText</span>
+     </div>
+     <div class="pq-input-wrap">
+      <input @ref="_input" class="pq-text-input @(_inputWrong ? "wrong" : "")"
+             placeholder="@T("play.type")"
+             value="@_typed"
+             disabled="@_checked"
+             @oninput="OnInput"
+             @onkeydown="OnKeyDown" />
+     </div>
+    }
+    else if (_phase == Phase.SmartReview && !_checked && !_recallRevealed)
+    {
+     <div class="pq-recall-box">
+      <p>@(Lang == "ph"
+          ? "Isipin muna ang tamang sagot bago makita ang choices."
+          : "Think of the answer first before viewing the options.")</p>
+      <button type="button" class="pq-btn-pri" style="max-width:220px;margin:0 auto;"
+              @onclick="() => _recallRevealed = true">
+       <TaraIcon Name="eye" Size="15" />
+       <span>@(Lang == "ph" ? "Ipakita ang options" : "Show options")</span>
+      </button>
+     </div>
+    }
+    else
+    {
+     <div class="pq-options">
+      @for (var i = 0; i < currentItem.Choices.Count; i++)
+      {
+       var c = currentItem.Choices[i];
+       <button type="button" class="pq-opt @OptionClass(c)"
+               disabled="@(_checked || _gone.Contains(c.Id) || _wrongIds.Contains(c.Id))"
+               @onclick="() => Pick(c)">
+        <span class="pq-opt-key">@((char)('A' + i))</span>
+        <span class="pq-opt-text">@c.Text</span>
+       </button>
+      }
+     </div>
+    }
+
+    @if (!_checked && _wrongCount > 0)
+    {
+     <div class="pq-retry" role="status" aria-live="polite">@F("play.tries", TriesLeft)</div>
+    }
+
+    @if (!_checked)
+    {
+     @if (IsText)
+     {
+      <button type="button" class="pq-btn-pri" style="width:100%;margin-bottom:10px;" @onclick="CheckText" disabled="@(string.IsNullOrWhiteSpace(_typed))">
+       @T("play.check")
+      </button>
+     }
+     <div class="pq-actions">
+      <button type="button" class="pq-action @(_shake ? "shake" : "")" @onclick="Hint" disabled="@(!HintAvailable)">
+       <TaraIcon Name="sparkles" Size="14" /> @T("quiz.hint") (@HintsLeft)
+      </button>
+      <button type="button" class="pq-action" disabled="@_clarifyLoading" @onclick="ToggleClarifyAsync">
+       <TaraIcon Name="info" Size="14" /> @(_clarifyLoading ? "Thinking..." : (Lang == "ph" ? "Ipaliwanag" : "Explain"))
+      </button>
+      <button type="button" class="pq-action" @onclick="Reveal">
+       <TaraIcon Name="eye" Size="14" /> @T("quiz.reveal")
+      </button>
+     </div>
+    }
+    else
+    {
+     @if (!_isCorrect || !string.IsNullOrWhiteSpace(currentItem.Q.Explanation) || !string.IsNullOrEmpty(_smartFeedback))
+     {
+      <div class="pq-feedback @(_isCorrect ? "ok" : "bad")" role="status" aria-live="polite">
+       <div class="pq-feedback-head">
+        <b>@(_revealed ? T("play.revealed") : _isCorrect ? T("play.correct") : T("play.wrong"))</b>
+        @if (!_showClarify)
+        {
+         <button type="button" class="pq-ex-chip" disabled="@_clarifyLoading" @onclick="ToggleClarifyAsync">
+          <TaraIcon Name="info" Size="12" /> @(Lang == "ph" ? "Ipaliwanag" : "Explain")
+         </button>
+        }
+       </div>
+       @if (!string.IsNullOrEmpty(_smartFeedback))
+       {
+        <div class="pq-sr-note">@_smartFeedback</div>
+       }
+       @if (!_isCorrect)
+       {
+        <div style="margin-top:4px;font-weight:700;">@F("play.answer.is", CorrectText(currentItem.Q))</div>
+       }
+       @if (!string.IsNullOrWhiteSpace(currentItem.Q.Explanation) && !_showClarify)
+       {
+        <div class="pq-explain" style="margin-top:6px;"><small>@T("play.explain")</small> @currentItem.Q.Explanation</div>
+       }
+      </div>
+     }
+     else if (!_showClarify)
+     {
+      <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+       <button type="button" class="pq-ex-chip" disabled="@_clarifyLoading" @onclick="ToggleClarifyAsync">
+        <TaraIcon Name="info" Size="12" /> @(Lang == "ph" ? "Ipaliwanag" : "Explain")
+       </button>
+      </div>
+     }
+
+     @if (_showClarify)
+     {
+      <div class="pq-explain-panel">
+       <div class="pq-explain-head">
+        <div class="pq-explain-brand">
+         <TaraOwlMascot Pose="read" Anim="idle" Size="26" />
+         <span>TaraOwl</span>
+        </div>
+        <span class="pq-fs-pill xp">@T("play.explain")</span>
+       </div>
+       <div class="pq-explain-topic">
+        <span class="pq-explain-dot" aria-hidden="true"></span>
+        <span>@_topicLabel</span>
+       </div>
+       @if (_clarifyLoading)
+       {
+        <div class="pq-muted" style="font-size:.9rem;">@(Lang == "ph" ? "Binubuo ang paliwanag..." : "Generating a clear explanation...")</div>
+       }
+       else
+       {
+        <div class="pq-explain-body">@GetClarifyDisplay(currentItem.Q)</div>
+       }
+       <div class="pq-explain-chips">
+        <button type="button" class="pq-ex-chip @(_explainStyle == "eli5" ? "on" : "")"
+                disabled="@_clarifyLoading"
+                @onclick='() => AskExplainStyleAsync("eli5")'>
+         Explain like I'm 5
+        </button>
+        <button type="button" class="pq-ex-chip @(_explainStyle == "detail" ? "on" : "")"
+                disabled="@_clarifyLoading"
+                @onclick='() => AskExplainStyleAsync("detail")'>
+         More detail
+        </button>
+        <button type="button" class="pq-ex-chip @(_explainStyle == "example" ? "on" : "")"
+                disabled="@_clarifyLoading"
+                @onclick='() => AskExplainStyleAsync("example")'>
+         Worked example
+        </button>
+       </div>
+       <form style="display:flex;gap:8px;" @onsubmit="AskQuizFollowUpAsync">
+        <input @bind="_quizFollowUp"
+               @bind:event="oninput"
+               @onkeydown:stopPropagation="true"
+               disabled="@_clarifyLoading"
+               placeholder="@(Lang == "ph" ? "Magtanong kay TaraOwl..." : "Ask a follow-up question...")"
+               style="flex:1;min-width:0;border-radius:999px;border:1.5px solid var(--tz-line);padding:8px 14px;font-size:.84rem;background:var(--tz-bg);color:var(--tz-ink);" />
+        <button type="submit" class="pq-ex-chip on" style="padding:7px 14px;"
+                disabled="@(_clarifyLoading || string.IsNullOrWhiteSpace(_quizFollowUp))">
+         @(_clarifyLoading ? "..." : "Ask")
+        </button>
+       </form>
+      </div>
+     }
+    }
+   }
+   else
+   {
+    <div class="pq-q-card pq-center" style="padding:32px 16px;">
+     <TaraOwlMascot Pose="read" Anim="read" Size="64" />
+     <p class="pq-muted" style="margin-top:12px;font-weight:700;">
+      @(Lang == "ph" ? "Piliin ang study mode para makapagsimula…" : "Choose your study mode to begin…")
+     </p>
+    </div>
+   }
+  </div>
+
+  @if (_checked && _mode != StudyMode.Flashcards && (_modeSelected || _phase == Phase.SmartReview))
+  {
+   <div class="pq-fixed-bar">
+    <div class="pq-fixed-bar-inner">
+     <button type="button" class="pq-btn-pri" @onclick="Next">
+      @(IsLast && _phase != Phase.SmartReview ? T("play.finish") : T("play.next"))
+     </button>
+    </div>
+   </div>
+  }
+ </div>
 }
 
 @if (_phase == Phase.Playing && !_modeSelected && !_directDrill)
@@ -1037,7 +1176,7 @@ else
                         </p>
                     </div>
                 </div>
-                <a href="/library" class="qz-icon" style="text-decoration:none;display:inline-grid;place-items:center;" aria-label="Back to library">✕</a>
+                <a href="@BackHref" class="qz-icon" style="text-decoration:none;display:inline-grid;place-items:center;" aria-label="@BackBtnText">✕</a>
             </div>
 
             <div class="pq-mode-list">
@@ -1196,6 +1335,12 @@ else
     [Parameter, EditorRequired] public int QuizId { get; set; }
     [Parameter, EditorRequired] public string UserId { get; set; } = "";
     [Parameter] public string Lang { get; set; } = "en";
+    [Parameter] public string? ReturnSubject { get; set; }
+    [Parameter] public string? ReturnTab { get; set; }
+    [Parameter] public string? FromSource { get; set; }
+    [Parameter] public string? ReturnOwner { get; set; }
+    [Parameter] public int? ReturnCommunitySubjectId { get; set; }
+    [Parameter] public string? ReturnCommunitySubjectName { get; set; }
 
     private enum Phase { Loading, NotFound, Empty, Playing, Done, FlashcardsDone, SmartReview, SmartReviewDone }
     private enum StudyMode { Quiz, Timed, Flashcards }
@@ -1208,7 +1353,10 @@ else
         string UserId,
         Phase InitialPhase,
         string TopicLabel,
-        List<PersistedPlayQuestion> Items);
+        List<PersistedPlayQuestion> Items,
+        string? SubjectName = null,
+        string? OwnerUserId = null,
+        int? SubjectId = null);
 
     private Phase _phase = Phase.Loading;
     private List<Item> _items = new();
@@ -1230,6 +1378,25 @@ else
     private bool _fcStreakSynced;
 
     private string _topicLabel = "";
+    private string? _subjectName;
+    private string? _quizOwnerId;
+    private int? _quizSubjectId;
+    private string BackHref
+    {
+        get
+        {
+            if (string.Equals(FromSource, "community", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(ReturnOwner) && ReturnCommunitySubjectId is int csId)
+                return $"/library?tab=community&owner={Uri.EscapeDataString(ReturnOwner)}&csubj={csId}";
+            if (!string.IsNullOrWhiteSpace(ReturnSubject))
+                return $"/library?subject={Uri.EscapeDataString(ReturnSubject)}&tab=quizzes";
+            if (!string.IsNullOrWhiteSpace(_quizOwnerId) && !string.Equals(_quizOwnerId, UserId, StringComparison.Ordinal) && _quizSubjectId is int qSubId)
+                return $"/library?tab=community&owner={Uri.EscapeDataString(_quizOwnerId)}&csubj={qSubId}";
+            if (!string.IsNullOrWhiteSpace(_subjectName))
+                return $"/library?subject={Uri.EscapeDataString(_subjectName)}&tab=quizzes";
+            return "/library";
+        }
+    }
+    private string BackBtnText => Lang == "ph" ? "Balik" : "Back";
     private int _index;
     private enum FormatMode { MultipleChoice, Identification, Mixed }
     private FormatMode _formatMode = FormatMode.MultipleChoice;
@@ -1358,8 +1525,8 @@ else
                 _ => "Give a structured mini breakdown: 1) Common misconception, 2) Key points (short bullets), 3) One quick tip."
             };
             var sys = Lang == "ph"
-                ? $"Respond ONLY with JSON {{\"explanation\":\"...\"}}. Write in clear Taglish. {styleGuide} Do NOT spoil the exact answer letter directly if not yet answered."
-                : $"Respond ONLY with JSON {{\"explanation\":\"...\"}}. {styleGuide} Do NOT spoil the exact answer letter directly if not yet answered.";
+                ? $"Respond ONLY with JSON {{\"explanation\":\"...\"}}. Write in clear Taglish. {styleGuide}"
+                : $"Respond ONLY with JSON {{\"explanation\":\"...\"}}. {styleGuide}";
             var prompt = $"Question: {q.Text}\nOptions: {opts}";
             var res = await AiRouter.CompleteChatJsonAsync(UserId, sys, Array.Empty<ChatTurn>(), prompt, $"[explain-{style}] ");
             if (res.Ok)
@@ -1427,6 +1594,9 @@ else
             _showClarify = false;
             return;
         }
+        if (!_checked)
+            await Reveal();
+
         _showClarify = true;
         var q = Current.Q;
         if (_clarifyCache.ContainsKey(q.Id) ||
@@ -1442,10 +1612,11 @@ else
                 ? string.Join(", ", Current.Choices.Where(c => _wrongIds.Contains(c.Id)).Select(c => c.Text))
                 : "";
             var opts = string.Join(" | ", Current.Choices.Select(c => c.Text));
+            var correctAns = CorrectText(q);
             var sys = Lang == "ph"
-                ? "Respond ONLY with JSON {\"explanation\":\"...\"}. In 2 short clear Taglish sentences, explain the core concept and why a wrong pick does not fit. Do NOT spoil the exact answer letter directly if not yet answered."
-                : "Respond ONLY with JSON {\"explanation\":\"...\"}. In 2 short clear sentences, explain the core concept of the question and clarify what distinguishes the right idea from wrong picks.";
-            var prompt = $"Question: {q.Text}\nOptions: {opts}\n{(string.IsNullOrWhiteSpace(pickedWrong) ? "" : $"Wrong pick so far: {pickedWrong}")}";
+                ? "Respond ONLY with JSON {\"explanation\":\"...\"}. Give a clear, student-friendly Taglish explanation with 2-3 short key points explaining why the correct answer is right."
+                : "Respond ONLY with JSON {\"explanation\":\"...\"}. Give a clear, student-friendly explanation with 2-3 short key points explaining why the correct answer is right.";
+            var prompt = $"Question: {q.Text}\nCorrect Answer: {correctAns}\nOptions: {opts}\n{(string.IsNullOrWhiteSpace(pickedWrong) ? "" : $"Wrong pick so far: {pickedWrong}")}";
             var res = await AiRouter.CompleteChatJsonAsync(UserId, sys, Array.Empty<ChatTurn>(), prompt, "[clarify] ");
             if (res.Ok)
             {
@@ -1547,6 +1718,9 @@ else
             restored.UserId == UserId)
         {
             _topicLabel = restored.TopicLabel;
+            _subjectName = restored.SubjectName;
+            _quizOwnerId = restored.OwnerUserId;
+            _quizSubjectId = restored.SubjectId;
             _items = restored.Items
                 .Select(pq => new Item(
                     new Question
@@ -1623,6 +1797,9 @@ else
             .ToList();
 
         var subject = set.Topic?.Subject?.Name;
+        _subjectName = string.IsNullOrWhiteSpace(subject) ? null : subject.Trim();
+        _quizOwnerId = set.CreatedByUserId;
+        _quizSubjectId = set.Topic?.SubjectId;
         _topicLabel = string.IsNullOrWhiteSpace(subject) ? set.Title : subject;
 
         if (_items.Count == 0)
@@ -1665,7 +1842,10 @@ else
                 UserId,
                 _phase,
                 _topicLabel,
-                dtoItems));
+                dtoItems,
+                _subjectName,
+                _quizOwnerId,
+                _quizSubjectId));
         }
         return Task.CompletedTask;
     }

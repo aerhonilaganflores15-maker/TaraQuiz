@@ -1,3 +1,4 @@
+@using System.Globalization
 @using global::TaraQuiz.Services
 @inject UndoDeleteService UndoSvc
 @implements IDisposable
@@ -16,7 +17,7 @@
                     <small class="tq-undo-sub tz-num">
                         @(item.Committing
                             ? (IsPh ? "Binubura..." : "Removing...")
-                            : (IsPh ? $"Mabubura sa {item.SecondsLeft}s" : $"Removing in {item.SecondsLeft}s"))
+                            : (IsPh ? $"Mabubura sa {item.SecondsLeft.ToString("0.#", CultureInfo.InvariantCulture)}s" : $"Removing in {item.SecondsLeft.ToString("0.#", CultureInfo.InvariantCulture)}s"))
                     </small>
                 </div>
                 <button type="button"
@@ -26,7 +27,7 @@
                     @(IsPh ? "I-undo" : "Undo")
                 </button>
                 <div class="tq-undo-bar" aria-hidden="true">
-                    <div class="tq-undo-bar-fill" style="animation-duration:@(item.DurationSeconds)s;"></div>
+                    <div class="tq-undo-bar-fill" style="animation-duration:@(item.DurationSeconds.ToString("0.###", CultureInfo.InvariantCulture))s;"></div>
                 </div>
             </div>
         }
