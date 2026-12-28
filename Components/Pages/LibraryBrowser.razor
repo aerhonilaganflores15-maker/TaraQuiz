@@ -1112,14 +1112,16 @@ else
         try
         {
             await Task.Delay(ms, cts.Token);
-            if (!cts.IsCancellationRequested)
+            if (!_disposed && !cts.IsCancellationRequested)
             {
                 _toastMsg = null;
                 await InvokeAsync(StateHasChanged);
             }
         }
         catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
     }
+    private bool _disposed;
     private string? _loadedKey;
     private PersistingComponentStateSubscription? _persistSub;
 
@@ -1143,15 +1145,16 @@ else
     }
     private void OnLibraryChanged(string? changedUserId)
     {
+        if (_disposed) return;
         if (!string.IsNullOrWhiteSpace(changedUserId) &&
             !string.Equals(changedUserId, UserId, StringComparison.Ordinal))
             return;
         _ = InvokeAsync(async () =>
         {
-            if (string.IsNullOrEmpty(UserId)) return;
+            if (_disposed || string.IsNullOrEmpty(UserId)) return;
             _items = FilterPendingQuizzes(await Quizzes.GetLibraryAsync(UserId));
             _reviewerSubjects = FilterPendingRevSubjs(await LoadReviewerSubjectSummariesAsync(UserId));
-            StateHasChanged();
+            if (!_disposed) StateHasChanged();
         });
     }
 
@@ -1595,17 +1598,23 @@ else
             commitAsync: () => Quizzes.DeleteAsync(UserId, quizId),
             onUndoAsync: async () =>
             {
-                await InvokeAsync(() =>
+                if (_disposed) return;
+                try
                 {
-                    if (!_items.Any(x => x.Id == quizId))
+                    await InvokeAsync(() =>
                     {
-                        var insertAt = Math.Clamp(idx, 0, _items.Count);
-                        _items.Insert(insertAt, removed);
-                    }
-                    if (hadDone && doneSummary is not null)
-                        _done[quizId] = doneSummary;
-                    StateHasChanged();
-                });
+                        if (_disposed) return;
+                        if (!_items.Any(x => x.Id == quizId))
+                        {
+                            var insertAt = Math.Clamp(idx, 0, _items.Count);
+                            _items.Insert(insertAt, removed);
+                        }
+                        if (hadDone && doneSummary is not null)
+                            _done[quizId] = doneSummary;
+                        StateHasChanged();
+                    });
+                }
+                catch (ObjectDisposedException) { }
             },
             seconds: 2.5,
             entityKeys: new[] { $"quiz:{quizId}" });
@@ -1958,12 +1967,18 @@ else
             },
             onUndoAsync: async () =>
             {
-                await InvokeAsync(() =>
+                if (_disposed) return;
+                try
                 {
-                    foreach (var bi in backupItems) if (!_items.Any(x => x.Id == bi.Id)) _items.Add(bi);
-                    foreach (var br in backupRevSubjs) if (!_reviewerSubjects.Any(x => string.Equals(x.SubjectName, br.SubjectName, StringComparison.OrdinalIgnoreCase))) _reviewerSubjects.Add(br);
-                    StateHasChanged();
-                });
+                    await InvokeAsync(() =>
+                    {
+                        if (_disposed) return;
+                        foreach (var bi in backupItems) if (!_items.Any(x => x.Id == bi.Id)) _items.Add(bi);
+                        foreach (var br in backupRevSubjs) if (!_reviewerSubjects.Any(x => string.Equals(x.SubjectName, br.SubjectName, StringComparison.OrdinalIgnoreCase))) _reviewerSubjects.Add(br);
+                        StateHasChanged();
+                    });
+                }
+                catch (ObjectDisposedException) { }
             },
             seconds: 2.5,
             entityKeys: quizIds.Select(q => $"quiz:{q}").Append($"subject:{target.ToLowerInvariant()}").ToArray());
@@ -1997,6 +2012,7 @@ else
 
     public void Dispose()
     {
+        _disposed = true;
         _toastCts?.Cancel();
         _toastCts?.Dispose();
         RefreshSvc.OnChanged -= OnLibraryChanged;

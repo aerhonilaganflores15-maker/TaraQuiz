@@ -1660,6 +1660,7 @@ else
     private int _timeLeft = TimedSeconds;
     private int _timerGen;
     private CancellationTokenSource? _timerCts;
+    private bool _disposed;
 
     private string PersistKey => $"pq_{QuizId}_{UserId}";
     private string PlayOwlPose => !_checked ? "read" : (_isCorrect ? "cheer" : "think");
@@ -2293,11 +2294,12 @@ else
         try
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-            while (await timer.WaitForNextTickAsync(cts.Token))
+            while (!_disposed && await timer.WaitForNextTickAsync(cts.Token))
             {
+                if (_disposed || cts.IsCancellationRequested) break;
                 await InvokeAsync(async () =>
                 {
-                    if (cts.IsCancellationRequested || _phase != Phase.Playing || !_modeSelected || _mode != StudyMode.Timed || _checked || _index != questionIndex)
+                    if (_disposed || cts.IsCancellationRequested || _phase != Phase.Playing || !_modeSelected || _mode != StudyMode.Timed || _checked || _index != questionIndex)
                         return;
 
                     _timeLeft = Math.Max(0, _timeLeft - 1);
@@ -2307,11 +2309,14 @@ else
                         _lastItemDuration = TimedSeconds;
                         await RecordAsync(false, revealed: true, choiceId: null, text: null, duration: TimedSeconds);
                     }
-                    StateHasChanged();
+                    if (!_disposed) StateHasChanged();
                 });
             }
         }
         catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
         {
         }
     }
@@ -2555,6 +2560,7 @@ else
 
     public void Dispose()
     {
+        _disposed = true;
         StopTimer();
         _persistSub.Dispose();
     }

@@ -258,6 +258,7 @@
         to   { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
     }
     .rv-gz-ed-dd { position: relative; display: inline-flex; flex-shrink: 0; }
+    .rv-ed-dd-back { position: fixed; inset: 0; z-index: 55; background: transparent; }
     .rv-gz-ed-menu {
         position: absolute; left: 0; top: calc(100% + 8px); z-index: 60; min-width: 192px;
         background: var(--tz-surface); border: 1.5px solid var(--tz-line-strong, var(--tz-line));
@@ -675,10 +676,20 @@
         border-left: 3.5px solid #B86B1D !important;
     }
     .rv-reader-inner.paper-on .rv-takeaways b,
+    .rv-reader-inner.paper-on .rv-takeaways strong,
     .rv-reader-inner.paper-on .rv-takeaways li,
+    .rv-reader-inner.paper-on .rv-takeaways *:not(pre):not(code),
     html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways b,
-    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways li {
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways strong,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways li,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-takeaways *:not(pre):not(code) {
         color: #2B2114 !important;
+    }
+    .rv-reader-inner.paper-on code.tq-inline-code,
+    html[data-theme="dark"] .rv-reader-inner.paper-on code.tq-inline-code {
+        background: rgba(92, 74, 48, 0.12) !important;
+        color: #2B2114 !important;
+        border: 1px solid rgba(92, 74, 48, 0.22) !important;
     }
     .rv-reader-inner.paper-on .tq-table td,
     .rv-reader-inner.paper-on .tq-table th,
@@ -761,10 +772,12 @@
         font-family: "Lora", Georgia, serif !important; color: #7C4A1D !important;
     }
     .rv-reader-inner.paper-on .rv-glossary-card p,
-    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-glossary-card p {
+    .rv-reader-inner.paper-on .rv-glossary-card .rv-glossary-body,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-glossary-card p,
+    html[data-theme="dark"] .rv-reader-inner.paper-on .rv-glossary-card .rv-glossary-body {
         font-family: "Lora", Georgia, serif !important; color: #2E2922 !important;
     }
-    .rv-gl-tip-line { margin-top: 4px; line-height: 1.48; }
+    .rv-gl-tip-line { margin-top: 5px; line-height: 1.68; }
     .rv-reader-inner.paper-on .rv-gl-tip,
     html[data-theme="dark"] .rv-reader-inner.paper-on .rv-gl-tip {
         font-family: "Lora", Georgia, serif !important;
@@ -830,28 +843,34 @@
         border: 1px solid var(--tz-line);
     }
 
-    /* Chronological Grouped Glossary */
-    .rv-gl-group { margin-bottom: 22px; }
+    /* Chronological Grouped Glossary (Matched to Reader Text Scale) */
+    .rv-gl-group { margin-bottom: 28px; }
     .rv-gl-sec-head {
-        display: flex; align-items: center; gap: 9px;
-        margin: 0 0 10px; padding-bottom: 6px;
+        display: flex; align-items: center; gap: 11px;
+        margin: 0 0 14px; padding-bottom: 8px;
         border-bottom: 1.5px solid var(--tz-line);
-        font-family: var(--tz-font-display); font-size: 0.98rem; font-weight: 800;
+        font-family: var(--tz-font-display); font-size: 1.42rem; font-weight: 800; line-height: 1.35;
         color: var(--tz-ink);
     }
-    .rv-glossary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 11px; }
+    .rv-gl-sec-head .rv-mm-num { width: 30px; height: 30px; font-size: 0.9rem; border-radius: 9px; }
+    .rv-glossary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
     .rv-glossary-card {
         background: var(--tz-surface, #fff);
         border: 1.5px solid var(--tz-line, #D0D7DE);
         border-bottom: 3px solid var(--tz-line-strong, #BFC7D1);
-        border-radius: 14px; padding: 13px 15px;
+        border-radius: 14px; padding: 16px 18px;
     }
-    .rv-glossary-card b { display: block; font-size: 0.91rem; color: var(--tz-main, #0969DA); margin-bottom: 5px; line-height: 1.3; }
-    .rv-glossary-card p { margin: 0; font-size: 0.84rem; line-height: 1.52; color: var(--tz-ink); }
+    .rv-glossary-card b { display: block; font-size: 1.12rem; color: var(--tz-main, #0969DA); margin-bottom: 7px; line-height: 1.36; }
+    .rv-glossary-card p,
+    .rv-glossary-card .rv-glossary-body { margin: 0; font-size: 1.08rem; line-height: 1.74; color: var(--tz-ink); }
+    .rv-glossary-card .rv-glossary-body ul,
+    .rv-glossary-card .rv-glossary-body ol { font-size: 1.06rem; line-height: 1.72; padding-left: 22px; margin: 6px 0; }
+    .rv-glossary-card .rv-glossary-body .rv-takeaways { font-size: 0.98rem; line-height: 1.62; }
+    .rv-glossary-card .tq-code-block { font-size: 0.93rem; line-height: 1.56; }
     .rv-gl-tip {
-        margin-top: 9px; padding: 8px 12px; border-radius: 10px;
+        margin-top: 12px; padding: 12px 16px; border-radius: 10px;
         background: rgba(227, 179, 65, 0.10); border-left: 3px solid #E3B341;
-        font-size: 0.81rem; line-height: 1.48; color: var(--tz-ink);
+        font-size: 1.01rem; line-height: 1.7; color: var(--tz-ink);
     }
 
     /* Fixed Slide-Over Inline TaraTutor Drawer (ALWAYS visible on click!) */
@@ -1288,6 +1307,7 @@ else
                                 </button>
                                 @if (_edTextMenuOpen)
                                 {
+                                    <div class="rv-ed-dd-back" @onclick="() => _edTextMenuOpen = false"></div>
                                     <div class="rv-gz-ed-menu" role="menu">
                                         <button type="button" class="rv-gz-ed-opt" @onclick='() => EditorFormatBlockAsync("H1", "Title")'>Title (H1)</button>
                                         <button type="button" class="rv-gz-ed-opt" @onclick='() => EditorFormatBlockAsync("H2", "Heading")'>Section Heading (H2)</button>
@@ -1360,21 +1380,21 @@ else
                             <div class="rv-dock-scroll">
                                 <button type="button"
                                         class="rv-ed-btn @(_viewMode == "reader" ? "on" : "")"
-                                        @onclick='() => _viewMode = "reader"'
+                                        @onclick='() => SetViewModeAsync("reader")'
                                         title="Editorial reader">
                                     <TaraIcon Name="book" Size="14" />
                                     <span>Reader</span>
                                 </button>
                                 <button type="button"
                                         class="rv-ed-btn @(_viewMode == "mindmap" ? "on" : "")"
-                                        @onclick="OpenMindMapAsync"
+                                        @onclick='() => SetViewModeAsync("mindmap")'
                                         title="Auto mind map from sections">
                                     <TaraIcon Name="layers" Size="14" />
                                     <span>Mind Map</span>
                                 </button>
                                 <button type="button"
                                         class="rv-ed-btn @(_viewMode == "glossary" ? "on" : "")"
-                                        @onclick='() => _viewMode = "glossary"'
+                                        @onclick='() => SetViewModeAsync("glossary")'
                                         title="All key terms & exam tips">
                                     <TaraIcon Name="list" Size="14" />
                                     <span>Glossary</span>
@@ -1514,9 +1534,9 @@ else
                                 </span>
                                 <span class="rv-rm-pill">
                                     <button type="button" class="rv-rm-btn" @onclick='() => ZoomMapAsync("out")'>−</button>
-                                    <span id="rv-rm-zoom" style="min-width:40px;text-align:center;">88%</span>
+                                    <span id="rv-rm-zoom" style="min-width:44px;text-align:center;">100%</span>
                                     <button type="button" class="rv-rm-btn" @onclick='() => ZoomMapAsync("in")'>+</button>
-                                    <button type="button" class="rv-rm-btn" @onclick='() => ZoomMapAsync("reset")'>Fit</button>
+                                    <button type="button" class="rv-rm-btn" @onclick='() => ZoomMapAsync("reset")'>Reset</button>
                                 </span>
                             </div>
                             <div id="rv-rm-vp" class="rv-rm-viewport">
@@ -1530,7 +1550,7 @@ else
                                         <path d="@b.BranchPath" fill="none" stroke="@b.Color" stroke-width="5.5" stroke-linecap="round" opacity="0.92" />
                                         @foreach (var leaf in b.Leaves)
                                         {
-                                            <path d="@leaf.Path" fill="none" stroke="@b.Color" stroke-width="2.4" stroke-linecap="round" opacity="0.68" />
+                                            <path d="@leaf.Path" fill="none" stroke="@b.Color" stroke-width="2.6" stroke-linecap="round" opacity="0.68" />
                                         }
                                     }
                                     @foreach (var b in mapData.Branches)
@@ -1540,12 +1560,12 @@ else
                                             var curLeaf = leaf;
                                             var curColor = b.Color;
                                             <g class="rv-rm-node" @onclick="() => SelectMapNode(curLeaf.Title, curLeaf.Detail, b.Topic, curColor)">
-                                                <rect x="@F1(leaf.X)" y="@F1(leaf.Y - 13)" width="@F1(leaf.W)" height="26" rx="9"
-                                                      fill="@leafFill" stroke="@b.Color" stroke-width="1.4" opacity="0.98" />
-                                                <circle cx="@F1(b.IsRight ? leaf.X + 10 : leaf.X + leaf.W - 10)" cy="@F1(leaf.Y)" r="3.4" fill="@b.Color" />
-                                                <text x="@F1(b.IsRight ? leaf.X + 20 : leaf.X + leaf.W - 20)" y="@F1(leaf.Y + 4)"
+                                                <rect x="@F1(leaf.X)" y="@F1(leaf.Y - 19)" width="@F1(leaf.W)" height="38" rx="11"
+                                                      fill="@leafFill" stroke="@b.Color" stroke-width="1.6" opacity="0.98" />
+                                                <circle cx="@F1(b.IsRight ? leaf.X + 14 : leaf.X + leaf.W - 14)" cy="@F1(leaf.Y)" r="4.2" fill="@b.Color" />
+                                                <text x="@F1(b.IsRight ? leaf.X + 26 : leaf.X + leaf.W - 26)" y="@F1(leaf.Y + 5.5)"
                                                       text-anchor="@(b.IsRight ? "start" : "end")"
-                                                      fill="@mapInk" font-size="11.5" font-weight="600"
+                                                      fill="@mapInk" font-size="16.5" font-weight="600"
                                                       font-family="Public Sans, system-ui, sans-serif">@leaf.Label</text>
                                             </g>
                                         }
@@ -1554,12 +1574,12 @@ else
                                     {
                                         var curB = b;
                                         <g class="rv-rm-node" @onclick="() => SelectMapNode(curB.Topic, curB.Summary, curB.SubCountLabel, curB.Color)">
-                                            <rect x="@F1(b.X)" y="@F1(b.Y - 21)" width="@F1(b.W)" height="42" rx="14"
-                                                  fill="@branchFill" stroke="@b.Color" stroke-width="2.4" />
-                                            <circle cx="@F1(b.IsRight ? b.X + 16 : b.X + b.W - 16)" cy="@F1(b.Y)" r="5.5" fill="@b.Color" />
-                                            <text x="@F1(b.IsRight ? b.X + 28 : b.X + b.W - 28)" y="@F1(b.Y + 4.5)"
+                                            <rect x="@F1(b.X)" y="@F1(b.Y - 25)" width="@F1(b.W)" height="50" rx="15"
+                                                  fill="@branchFill" stroke="@b.Color" stroke-width="2.6" />
+                                            <circle cx="@F1(b.IsRight ? b.X + 18 : b.X + b.W - 18)" cy="@F1(b.Y)" r="6.2" fill="@b.Color" />
+                                            <text x="@F1(b.IsRight ? b.X + 32 : b.X + b.W - 32)" y="@F1(b.Y + 6)"
                                                   text-anchor="@(b.IsRight ? "start" : "end")"
-                                                  fill="@mapInk" font-size="13" font-weight="800"
+                                                  fill="@mapInk" font-size="18.5" font-weight="800"
                                                   font-family="Outfit, system-ui, sans-serif">@b.Label</text>
                                         </g>
                                     }
@@ -1570,18 +1590,18 @@ else
                                         </linearGradient>
                                     </defs>
                                     <g class="rv-rm-node" @onclick="() => SelectMapNode(CleanPlainText(_openReviewer.Title), _openReviewer.Overview, _openReviewer.SubjectName, mapData.RootColor)">
-                                        <rect x="@F1(mapData.Cx - 118)" y="@F1(mapData.Cy - 40)" width="236" height="80" rx="22"
-                                              fill="url(#rvRmHubGrad)" stroke="rgba(255,255,255,0.28)" stroke-width="2" />
-                                        <text x="@F1(mapData.Cx)" y="@F1(mapData.Cy - 6)" text-anchor="middle"
-                                              fill="#FFFFFF" font-size="14" font-weight="800"
+                                        <rect x="@F1(mapData.Cx - 146)" y="@F1(mapData.Cy - 49)" width="292" height="98" rx="24"
+                                              fill="url(#rvRmHubGrad)" stroke="rgba(255,255,255,0.28)" stroke-width="2.2" />
+                                        <text x="@F1(mapData.Cx)" y="@F1(mapData.Cy - 8)" text-anchor="middle"
+                                              fill="#FFFFFF" font-size="19.5" font-weight="800"
                                               font-family="Outfit, system-ui, sans-serif">@mapData.RootLine1</text>
                                         @if (!string.IsNullOrEmpty(mapData.RootLine2))
                                         {
-                                            <g>@((MarkupString)$"<text x=\"{F1(mapData.Cx)}\" y=\"{F1(mapData.Cy + 14)}\" text-anchor=\"middle\" fill=\"rgba(255,255,255,0.92)\" font-size=\"13\" font-weight=\"700\" font-family=\"Outfit, system-ui, sans-serif\">{WebUtility.HtmlEncode(mapData.RootLine2)}</text>")</g>
+                                            <g>@((MarkupString)$"<text x=\"{F1(mapData.Cx)}\" y=\"{F1(mapData.Cy + 19)}\" text-anchor=\"middle\" fill=\"rgba(255,255,255,0.92)\" font-size=\"17.5\" font-weight=\"700\" font-family=\"Outfit, system-ui, sans-serif\">{WebUtility.HtmlEncode(mapData.RootLine2)}</text>")</g>
                                         }
                                         else
                                         {
-                                            <g>@((MarkupString)$"<text x=\"{F1(mapData.Cx)}\" y=\"{F1(mapData.Cy + 15)}\" text-anchor=\"middle\" fill=\"rgba(255,255,255,0.82)\" font-size=\"11\" font-weight=\"600\" font-family=\"Public Sans, system-ui, sans-serif\">{_openReviewer.Sections.Count} topics</text>")</g>
+                                            <g>@((MarkupString)$"<text x=\"{F1(mapData.Cx)}\" y=\"{F1(mapData.Cy + 20)}\" text-anchor=\"middle\" fill=\"rgba(255,255,255,0.85)\" font-size=\"14\" font-weight=\"600\" font-family=\"Public Sans, system-ui, sans-serif\">{_openReviewer.Sections.Count} topics</text>")</g>
                                         }
                                     </g>
                                 </svg>
@@ -1589,15 +1609,15 @@ else
                             @if (_selectedMapTitle is not null)
                             {
                                 <div class="rv-rm-inspector">
-                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">
-                                        <span style="display:inline-flex;align-items:center;gap:6px;font-size:0.72rem;font-weight:800;text-transform:uppercase;color:@_selectedMapColor;">
-                                            <span style="width:8px;height:8px;border-radius:99px;background:@_selectedMapColor;"></span>
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                                        <span style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;font-weight:800;text-transform:uppercase;color:@_selectedMapColor;">
+                                            <span style="width:9px;height:9px;border-radius:99px;background:@_selectedMapColor;"></span>
                                             @_selectedMapMeta
                                         </span>
                                         <button type="button" class="rv-rm-btn" @onclick="() => _selectedMapTitle = null" aria-label="Close">✕</button>
                                     </div>
-                                    <b style="display:block;font-size:0.95rem;margin-bottom:4px;">@_selectedMapTitle</b>
-                                    <p style="margin:0;font-size:0.83rem;line-height:1.5;">
+                                    <b style="display:block;font-size:1.18rem;line-height:1.35;margin-bottom:6px;">@_selectedMapTitle</b>
+                                    <p style="margin:0;font-size:1.08rem;line-height:1.68;">
                                         @(string.IsNullOrWhiteSpace(_selectedMapDetail) ? "Click any connected branch or term to inspect details." : _selectedMapDetail)
                                     </p>
                                 </div>
@@ -1634,7 +1654,7 @@ else
                                             {
                                                 <div class="rv-glossary-card">
                                                     <b>@(string.IsNullOrWhiteSpace(item.Term) ? "Key Point" : item.Term)</b>
-                                                    <p>@((MarkupString)FormatInlineCode(item.Detail))</p>
+                                                    <div class="rv-glossary-body">@((MarkupString)FormatInlineCode(item.Detail))</div>
                                                 </div>
                                             }
                                         </div>
@@ -2182,8 +2202,16 @@ else
             }
             if (trimmed.StartsWith("> ", StringComparison.Ordinal))
             {
-                sb.Append("<div class=\"rv-takeaways\" style=\"margin:8px 0;\">").Append(FormatInlineFragment(trimmed[2..])).Append("</div>");
-                i++;
+                sb.Append("<div class=\"rv-takeaways\" style=\"margin:8px 0;\">");
+                var firstQuote = true;
+                while (i < lines.Length && lines[i].Trim().StartsWith("> ", StringComparison.Ordinal))
+                {
+                    if (!firstQuote) sb.Append("<br/>");
+                    sb.Append(FormatInlineFragment(lines[i].Trim()[2..]));
+                    firstQuote = false;
+                    i++;
+                }
+                sb.Append("</div>");
                 continue;
             }
             if (trimmed.Length == 0)
@@ -2235,13 +2263,15 @@ else
         StateHasChanged();
 
         await Task.Delay(320); // Static skeleton shimmer moment before text streams in
+        if (_disposed || _openReviewer is null) return;
         for (var n = 1; n <= _openReviewer.Sections.Count; n++)
         {
-            if (!_isStreamingReveal) break;
+            if (_disposed || !_isStreamingReveal) break;
             _visibleSections = n;
             StateHasChanged();
             await Task.Delay(340);
         }
+        if (_disposed) return;
         _isStreamingReveal = false;
         StateHasChanged();
     }
@@ -2744,11 +2774,11 @@ else
 
     private static string Trunc(string s, int max) => s.Length > max ? s[..(max - 1)].Trim() + "…" : s;
 
-    private Task OpenMindMapAsync()
+    private async Task SetViewModeAsync(string mode)
     {
-        _viewMode = "mindmap";
-        _selectedMapTitle = null;
-        return Task.CompletedTask;
+        _viewMode = mode;
+        if (mode == "mindmap") _selectedMapTitle = null;
+        try { await JS.InvokeVoidAsync("tqScrollTop", "rv-reader-scroll"); } catch { }
     }
 
     private async Task ZoomMapAsync(string dir)
@@ -2777,13 +2807,13 @@ else
 
         double CalcHeight(List<ReviewerSection> list)
         {
-            if (list.Count == 0) return 220;
-            return list.Sum(s => Math.Max(78, Math.Min(5, s.KeyPoints.Count) * 34 + 30)) + (list.Count - 1) * 18;
+            if (list.Count == 0) return 260;
+            return list.Sum(s => Math.Max(104, Math.Min(5, s.KeyPoints.Count) * 46 + 38)) + (list.Count - 1) * 24;
         }
 
         var maxSideH = Math.Max(CalcHeight(rightSecs), CalcHeight(leftSecs));
-        var width = 1520.0;
-        var height = Math.Max(640.0, maxSideH + 140.0);
+        var width = 1780.0;
+        var height = Math.Max(680.0, maxSideH + 160.0);
         var cx = width / 2.0;
         var cy = height / 2.0;
         var branches = new List<RadialBranch>();
@@ -2800,14 +2830,14 @@ else
                     .Where(kp => !string.IsNullOrWhiteSpace(kp.Term) || !string.IsNullOrWhiteSpace(kp.Detail))
                     .Take(5)
                     .ToList();
-                var slotH = Math.Max(78, rawLeaves.Count * 34 + 30);
+                var slotH = Math.Max(104, rawLeaves.Count * 46 + 38);
                 var by = yCursor + slotH / 2.0;
                 var topicClean = CleanPlainText(sec.Topic);
-                var topicLabel = Trunc(topicClean, 24);
-                var bw = Math.Clamp(topicLabel.Length * 7.8 + 46, 150, 232);
-                var bx = isRight ? cx + 195 : cx - 195 - bw;
+                var topicLabel = Trunc(topicClean, 25);
+                var bw = Math.Clamp(topicLabel.Length * 11.2 + 60, 185, 315);
+                var bx = isRight ? cx + 228 : cx - 228 - bw;
 
-                var rxStart = isRight ? cx + 118 : cx - 118;
+                var rxStart = isRight ? cx + 146 : cx - 146;
                 var rxEnd = isRight ? bx : bx + bw;
                 var mx = (rxStart + rxEnd) / 2.0;
                 var branchPath = $"M {F1(rxStart)} {F1(cy)} C {F1(mx)} {F1(cy)}, {F1(mx)} {F1(by)}, {F1(rxEnd)} {F1(by)}";
@@ -2815,16 +2845,16 @@ else
                 var leaves = new List<RadialLeaf>();
                 if (rawLeaves.Count > 0)
                 {
-                    var leafSpan = (rawLeaves.Count - 1) * 34.0;
+                    var leafSpan = (rawLeaves.Count - 1) * 46.0;
                     var ly0 = by - leafSpan / 2.0;
                     for (var li = 0; li < rawLeaves.Count; li++)
                     {
                         var kp = rawLeaves[li];
                         var tTitle = CleanPlainText(string.IsNullOrWhiteSpace(kp.Term) ? kp.Detail : kp.Term);
-                        var tLabel = Trunc(tTitle, 27);
-                        var lw = Math.Clamp(tLabel.Length * 6.5 + 34, 120, 224);
-                        var ly = ly0 + li * 34.0;
-                        var lx = isRight ? bx + bw + 56 : bx - 56 - lw;
+                        var tLabel = Trunc(tTitle, 29);
+                        var lw = Math.Clamp(tLabel.Length * 9.5 + 46, 150, 305);
+                        var ly = ly0 + li * 46.0;
+                        var lx = isRight ? bx + bw + 62 : bx - 62 - lw;
                         var sx = isRight ? bx + bw : bx;
                         var ex = isRight ? lx : lx + lw;
                         var lmx = (sx + ex) / 2.0;
@@ -2837,7 +2867,7 @@ else
                     ? $"{sec.KeyPoints.Count} key terms (top 5 shown)"
                     : $"{sec.KeyPoints.Count} key terms";
                 branches.Add(new RadialBranch(topicClean, topicLabel, sec.Summary ?? "", subLbl, color, isRight, bx, by, bw, branchPath, leaves));
-                yCursor += slotH + 18;
+                yCursor += slotH + 24;
             }
         }
 

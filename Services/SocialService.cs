@@ -683,7 +683,8 @@ public class SocialService
         string? fullName,
         string emoji,
         string bg,
-        string frameKey)
+        string frameKey,
+        bool includeClones = false)
     {
         var quizzes = await db.QuestionSets.AsNoTracking()
             .Where(q => q.CreatedByUserId == ownerId && q.Topic != null)
@@ -707,7 +708,7 @@ public class SocialService
         var displayName = DisplayNameOf(nickname, fullName);
 
         return quizzes
-            .Where(q => q.QuestionCount > 0)
+            .Where(q => q.QuestionCount > 0 && (includeClones || !IsClonedDescription(q.Description)))
             .GroupBy(q => new { q.SubjectId, q.SubjectName, q.SubjectColor })
             .Select(g => new DiscoverySubjectRow(
                 SubjectId: g.Key.SubjectId,
@@ -789,27 +790,30 @@ public class SocialService
         var pubFriendMap = publicFriends.ToDictionary(u => u.Id, StringComparer.Ordinal);
         var pubFriendIds = publicFriends.Select(u => u.Id).ToList();
 
-        // Recent quiz attempts by friends on their own public library subjects
-        var recentAttempts = await db.Attempts.AsNoTracking()
+        // Recent quiz attempts by friends on their own non-cloned public library subjects
+        var recentAttempts = (await db.Attempts.AsNoTracking()
             .Where(a => pubFriendIds.Contains(a.UserId)
                      && a.IsCompleted
                      && a.QuestionSet != null
                      && a.QuestionSet.CreatedByUserId == a.UserId
                      && a.QuestionSet.Topic != null)
             .OrderByDescending(a => a.CompletedAt ?? DateTime.UtcNow)
-            .Take(80)
+            .Take(120)
             .Select(a => new
             {
                 OwnerId = a.UserId,
+                SetDescription = a.QuestionSet!.Description,
                 SubjectId = a.QuestionSet!.Topic!.SubjectId,
                 SubjectName = a.QuestionSet.Topic.Subject.Name,
                 SubjectColor = a.QuestionSet.Topic.Subject.Color,
                 LastUtc = a.CompletedAt ?? DateTime.UtcNow
             })
-            .ToListAsync();
+            .ToListAsync())
+            .Where(a => !IsClonedDescription(a.SetDescription))
+            .ToList();
 
-        // All quizzes in those friends' public libraries (to populate Subject cards + fallback if friends created but haven't attempted recently)
-        var friendQuizzes = await db.QuestionSets.AsNoTracking()
+        // Original (non-cloned) quizzes in those friends' public libraries
+        var friendQuizzes = (await db.QuestionSets.AsNoTracking()
             .Where(q => q.CreatedByUserId != null
                      && pubFriendIds.Contains(q.CreatedByUserId)
                      && q.Topic != null
@@ -827,7 +831,9 @@ public class SocialService
                 TopicName = q.Topic.Name,
                 QuestionCount = q.Questions.Count
             })
-            .ToListAsync();
+            .ToListAsync())
+            .Where(q => !IsClonedDescription(q.Description))
+            .ToList();
 
         if (friendQuizzes.Count == 0) return new();
 
@@ -909,7 +915,7 @@ public class SocialService
         var ownerMap = publicUsers.ToDictionary(u => u.Id, StringComparer.Ordinal);
         var ownerIds = publicUsers.Select(u => u.Id).ToList();
 
-        var quizzes = await db.QuestionSets.AsNoTracking()
+        var quizzes = (await db.QuestionSets.AsNoTracking()
             .Where(q => q.CreatedByUserId != null
                      && ownerIds.Contains(q.CreatedByUserId)
                      && q.Topic != null
@@ -931,7 +937,9 @@ public class SocialService
                     .Where(a => a.QuestionSetId == q.Id && a.IsCompleted)
                     .Max(a => (DateTime?)a.CompletedAt)
             })
-            .ToListAsync();
+            .ToListAsync())
+            .Where(q => !IsClonedDescription(q.Description))
+            .ToList();
 
         if (quizzes.Count == 0) return new();
 
@@ -1437,7 +1445,7 @@ public class SocialService
 
         var (emoji, bg) = ResolveAvatar(owner.AvatarUrl);
         var all = await LoadUserPublicSubjectsAsync(
-            db, owner.Id, owner.Nickname, owner.FullName, emoji, bg, SafeFrameKey(owner.EquippedFrameKey));
+            db, owner.Id, owner.Nickname, owner.FullName, emoji, bg, SafeFrameKey(owner.EquippedFrameKey), includeClones: true);
         return all.FirstOrDefault(s => s.SubjectId == subjectId);
     }
 
@@ -1516,6 +1524,10 @@ public class SocialService
 
     private const string CloneMetaPrefix = "[tq-clone:";
 
+    public static bool IsClonedDescription(string? description)
+        => !string.IsNullOrEmpty(description)
+           && description.Contains(CloneMetaPrefix, StringComparison.Ordinal);
+
     public static string AppendCloneMeta(string? description, string ownerHandle, string ownerDisplayName)
     {
         var safeHandle = (ownerHandle ?? "").Replace("|", "").Replace("]", "").Replace("[", "").Trim();
@@ -1587,14 +1599,20 @@ public class SocialService
         if (string.IsNullOrWhiteSpace(subjectName))
             return new PublicSubjectDetail(0, 0, new());
 
-        var topicCount = await db.QuestionSets.AsNoTracking()
+        var originalTopicIds = (await db.QuestionSets.AsNoTracking()
             .Where(q => q.CreatedByUserId == ownerId
                      && q.Topic != null
                      && q.Topic.SubjectId == subjectId
                      && q.Questions.Any())
+            .Select(q => new { q.TopicId, q.Description })
+            .ToListAsync())
+            .Where(q => !IsClonedDescription(q.Description))
             .Select(q => q.TopicId)
             .Distinct()
-            .CountAsync();
+            .ToList();
+        var topicCount = originalTopicIds.Count;
+        if (topicCount == 0)
+            return new PublicSubjectDetail(0, 0, new());
 
         var normSubj = subjectName.Trim().ToLower();
         var reviewers = await db.StudyReviewers.AsNoTracking()
@@ -1654,7 +1672,7 @@ public class SocialService
         if (alreadyHasQuiz || alreadyHasReviewer)
             return new CloneSubjectResult(false, subject.Name, 0, 0, "You already have a subject with this title in your library.");
 
-        var sourceSets = await db.QuestionSets.AsNoTracking()
+        var sourceSets = (await db.QuestionSets.AsNoTracking()
             .Where(q => q.CreatedByUserId == ownerId
                      && q.Topic != null
                      && q.Topic.SubjectId == subjectId
@@ -1663,7 +1681,9 @@ public class SocialService
                 .ThenInclude(qq => qq.Choices)
             .OrderBy(q => q.SortOrder)
             .ThenBy(q => q.Id)
-            .ToListAsync();
+            .ToListAsync())
+            .Where(q => !IsClonedDescription(q.Description))
+            .ToList();
 
         var sourceReviewers = await db.StudyReviewers.AsNoTracking()
             .Where(r => r.UserId == ownerId && r.SubjectName.ToLower() == normName)
